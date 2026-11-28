@@ -140,7 +140,7 @@ export async function prepararDia(id: string): Promise<PreparadoDia> {
     const sem = await cargarSemanaParaPublicar(comoCliente(s), d.eventos ?? [], ahora);
     nombre = sem?.titulo ?? "Esta semana";
     ubicacion = sem?.ubicacion ? { nombre: sem.ubicacion.nombre } : null;
-    contenido = { tipo: "semana", texto: sem ? textoDeSemana(sem, ahora) : "", imagenes: 1 + (sem?.eventos.filter((e) => e.imagen).length ?? 0) };
+    contenido = { tipo: "semana", texto: sem ? textoDeSemana(sem, ahora) : "", imagenes: 1 + (sem?.eventos.length ?? 0) };
   }
   const cuandoSale = cuandoEnFrase(d.fecha, ahora, zona);
   const aviso =
@@ -207,12 +207,12 @@ export async function candidatosDia(id: string): Promise<Candidatos> {
   if (d.tipo === "evento") {
     const { data } = await s.rpc("instagram_sugerencias", { p_ciudad: d.ciudad, p_dias: 14 });
     const lista = ((data ?? []) as EventoCandidato[])
-      // OL-488: solo con material: un evento sin cartel (o con uno que la app no puede bajar) no entra a «Cambiar».
-      .filter((e) => e.id !== d.evento_id && e.clase !== "festival" && diaLocal(new Date(e.inicio), e.zona) === d.fecha && cartelPublicable(e))
-      .sort((a, b) => porSenal({ ...a, conCartel: !!a.imagen }, { ...b, conCartel: !!b.imagen }))
+      // OL-518: también los que no tienen cartel (o uno que la app no puede bajar, OL-488): salen con el cartel de la app y, a igual señal, van después.
+      .filter((e) => e.id !== d.evento_id && e.clase !== "festival" && diaLocal(new Date(e.inicio), e.zona) === d.fecha)
+      .sort((a, b) => porSenal({ ...a, conCartel: cartelPublicable(a) }, { ...b, conCartel: cartelPublicable(b) }))
       .slice(0, 20)
-      .map((e) => ({ id: e.id, nombre: e.titulo, foto: e.imagen, linea: lineaDeSenal({ destacado: e.destacado, van: e.van, interesa: e.interesa, conCartel: !!e.imagen, inicio: e.inicio }), redonda: false, href: `/eventos/${e.slug ?? e.id}` }));
-    return { ok: true, titulo, nota: "Los eventos de ese día con cartel, primero los de más señal (destacados, «Voy» y «Me interesa»).", lista, fuera: null };
+      .map((e) => ({ id: e.id, nombre: e.titulo, foto: cartelPublicable(e) ? e.imagen : `/api/instagram/${e.id}?mini=1`, linea: lineaDeSenal({ destacado: e.destacado, van: e.van, interesa: e.interesa, conCartel: cartelPublicable(e), inicio: e.inicio }), redonda: false, href: `/eventos/${e.slug ?? e.id}` }));
+    return { ok: true, titulo, nota: "Los eventos de ese día, primero los de más señal (destacados, «Voy» y «Me interesa»). Los que no tienen cartel salen con el cartel de la app.", lista, fuera: null };
   }
   const tipo = d.tipo === "descanso" ? "lugar" : d.tipo === "lugar" ? "lugar" : "artista";
   if (d.tipo === "semana") return { ok: false, mensaje: "«Esta semana» lleva los eventos del fin con más señal; se arma sola." };
@@ -258,7 +258,7 @@ async function poner(s: Supabase, d: FilaDia, tipo: "artista" | "lugar" | "event
   if (tipo === "evento") {
     const { data } = await s.rpc("instagram_sugerencias", { p_ciudad: d.ciudad, p_dias: 14 });
     const e = ((data ?? []) as EventoCandidato[]).find((x) => x.id === fichaId);
-    if (e) motivo = motivoDeEvento(e);
+    if (e) motivo = motivoDeEvento(e, !cartelPublicable(e));
   } else {
     const c = (await candidatos(s, d.ciudad, tipo, lunesDe(d.fecha))).find((x) => x.id === fichaId);
     if (c) motivo = motivoDe(c, tipo, d.fecha, ahora);

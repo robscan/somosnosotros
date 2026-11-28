@@ -108,7 +108,14 @@ export type EventoCandidato = { id: string; slug?: string | null; titulo: string
 /** Un día armado, como lo guarda `instagram_semana_guardar`. */
 export type CasillaNueva = { fecha: string; tipo: TipoDia; hora: string | null; artista_id?: string; lugar_id?: string; evento_id?: string; eventos?: string[]; motivo: string | null };
 
-const senal = (e: EventoCandidato): Senal => ({ destacado: e.destacado, van: e.van, interesa: e.interesa, conCartel: !!e.imagen, inicio: e.inicio });
+/** La señal de un evento; `conCartel` dice si su cartel es material (OL-488: uno que la app no puede bajar cuenta como sin cartel). */
+const senal = (e: EventoCandidato, conCartel: (e: EventoCandidato) => boolean = (x) => !!x.imagen): Senal => ({ destacado: e.destacado, van: e.van, interesa: e.interesa, conCartel: conCartel(e), inicio: e.inicio });
+
+/**
+ * OL-518: lo que dice el motivo (y el renglón de la semana) cuando lo elegido no tiene cartel: sale con el cartel que dibuja la app (el diseño de
+ * «Crear cartel», `armarImagen`). El founder, el 2026-11-28: «Si los eventos no tienen cartel publicamos con el nuestro.»
+ */
+export const CON_CARTEL_DE_LA_APP = "con el cartel de la app";
 
 /** «hace 8 meses», «nunca»: cuándo salió por última vez en Instagram. */
 export function ultimaVezTexto(iso: string | null, ahora: Date): string {
@@ -152,15 +159,29 @@ const conFechaElFin = (c: Candidato, lunes: string) => !!c.proxima_inicio && !!c
   return dia >= sumar(lunes, 4) && dia <= sumar(lunes, 6);
 })();
 
-/** El evento del día: el de ese día con más señal (destacado, «Voy», «Me interesa», con cartel), que no esté ya en Instagram ni en la semana. */
-function eventoDelDia(eventos: readonly EventoCandidato[], fecha: string, usados: Set<string>): EventoCandidato | null {
-  return eventos.filter((e) => !usados.has(e.id) && !e.publicado_en && e.clase !== "festival" && diaLocal(new Date(e.inicio), e.zona) === fecha).sort((a, b) => porSenal(senal(a), senal(b)))[0] ?? null;
+/**
+ * El evento del día: el de ese día con más señal (destacado, «Voy», «Me interesa», con cartel), que no esté ya en Instagram ni en la semana. OL-518:
+ * uno sin cartel también entra (sale con el cartel de la app); a igual señal gana el que tiene cartel.
+ */
+function eventoDelDia(eventos: readonly EventoCandidato[], fecha: string, usados: Set<string>, conCartel: (e: EventoCandidato) => boolean): EventoCandidato | null {
+  return eventos.filter((e) => !usados.has(e.id) && !e.publicado_en && e.clase !== "festival" && diaLocal(new Date(e.inicio), e.zona) === fecha).sort((a, b) => porSenal(senal(a, conCartel), senal(b, conCartel)))[0] ?? null;
 }
 
 /** «El evento de ese día con más señal: destacado, 4 les interesa.» (sin lo que vale cero). */
-export function motivoDeEvento(e: Pick<EventoCandidato, "destacado" | "van" | "interesa">): string {
+export function motivoDeEvento(e: Pick<EventoCandidato, "destacado" | "van" | "interesa">, sinCartel = false): string {
   const partes = [e.destacado ? "destacado" : null, e.van ? `${e.van} van` : null, e.interesa ? `${e.interesa} les interesa` : null].filter(Boolean);
-  return partes.length ? `El evento de ese día con más señal: ${partes.join(", ")}.` : "El evento de ese día con más señal.";
+  const motivo = partes.length ? `El evento de ese día con más señal: ${partes.join(", ")}.` : "El evento de ese día con más señal.";
+  // OL-518: sin cartel (o con uno que la app no puede bajar), lo dice en llano.
+  return sinCartel ? `${motivo} No tiene cartel: sale ${CON_CARTEL_DE_LA_APP}.` : motivo;
+}
+
+/** OL-518: el motivo de «Esta semana»: «Carrusel de 4 imágenes: la portada y los carteles de los 3 eventos con más señal del fin.» (y cuántos
+ *  salen con el cartel de la app). */
+export function motivoDeSemana(n: number, sinCartel: number): string {
+  const base = `Carrusel de ${n + 1} imágenes: la portada y ${n === 1 ? "el cartel del evento" : `los carteles de los ${n} eventos`} con más señal del fin.`;
+  if (!sinCartel) return base;
+  const cuantos = sinCartel === n ? (n === 1 ? "No tiene cartel: sale" : "Ninguno tiene cartel: salen") : sinCartel === 1 ? "Uno no tiene cartel: sale" : `${sinCartel} no tienen cartel: salen`;
+  return `${base} ${cuantos} ${CON_CARTEL_DE_LA_APP}.`;
 }
 
 /**
@@ -180,16 +201,18 @@ export function armarSemana(o: {
   usados?: ReadonlySet<string>;
   /** OL-488: los días que se arman aunque su hora ya haya pasado (la sugerencia de un día sin publicación, para «Publicar ahora»). */
   forzar?: ReadonlySet<string>;
-  /** OL-488: ¿el cartel del evento es material que se puede publicar (del Storage de la app)? Por omisión, que tenga cartel. */
+  /** OL-488: ¿el cartel del evento es material que se puede publicar (del Storage de la app)? Por omisión, que tenga cartel. OL-518: el que no
+   *  lo es ya no se descarta: sale con el cartel de la app y pesa menos. */
   conCartel?: (e: EventoCandidato) => boolean;
 }): CasillaNueva[] {
   const usados = new Set(o.usados ?? []);
   const libre = (c: Candidato) => !c.ocupado_en && !usados.has(c.id);
   const dias = diasDe(o.lunes);
   const porHacer = (fecha: string, hora: string | null) => !o.existentes.has(fecha) && (!hora || !!o.forzar?.has(fecha) || new Date(salePara(fecha, hora, o.zona)) > o.ahora);
-  // OL-488: solo con material. Un evento sin cartel (o con uno que la app no puede bajar) no sale el día del evento ni en «Esta semana».
+  // OL-518: todos los eventos son candidatos. Uno sin cartel (o con uno que la app no puede bajar, OL-488) sale con el cartel de la app y, a
+  // igual señal, pierde ante uno con cartel.
   const conCartel = o.conCartel ?? ((e: EventoCandidato) => !!e.imagen);
-  const eventos = o.eventos.filter(conCartel);
+  const eventos = o.eventos;
   const casillas: CasillaNueva[] = [];
   const poner = (c: CasillaNueva) => casillas.push(c);
   const descanso = (fecha: string, motivo: string | null): CasillaNueva => ({ fecha, tipo: "descanso", hora: null, motivo });
@@ -220,27 +243,23 @@ export function armarSemana(o: {
       const fin = [sumar(o.lunes, 4), sumar(o.lunes, 5), sumar(o.lunes, 6)];
       const delFin = eventos
         .filter((e) => e.clase !== "festival" && !usados.has(e.id) && fin.includes(diaLocal(new Date(e.inicio), e.zona)))
-        .sort((a, b) => porSenal(senal(a), senal(b)))
+        .sort((a, b) => porSenal(senal(a, conCartel), senal(b, conCartel)))
         .slice(0, EVENTOS_SEMANA)
         .sort((a, b) => a.inicio.localeCompare(b.inicio));
-      const hayEnElFin = o.eventos.some((e) => e.clase !== "festival" && fin.includes(diaLocal(new Date(e.inicio), e.zona)));
-      if (!delFin.length) poner(descanso(fecha, hayEnElFin ? SIN_CARTEL_FIN : "No hay eventos el fin de semana."));
-      else poner({ fecha, tipo: "semana", hora: r.hora, eventos: delFin.map((e) => e.id), motivo: `Carrusel de ${delFin.length + 1} imágenes: la portada y ${delFin.length === 1 ? "el cartel del evento" : `los carteles de los ${delFin.length} eventos`} con más señal del fin.` });
+      if (!delFin.length) poner(descanso(fecha, "No hay eventos el fin de semana."));
+      else poner({ fecha, tipo: "semana", hora: r.hora, eventos: delFin.map((e) => e.id), motivo: motivoDeSemana(delFin.length, delFin.filter((e) => !conCartel(e)).length) });
     } else {
-      const e = eventoDelDia(eventos, fecha, usados);
-      if (!e) poner(descanso(fecha, eventoDelDia(o.eventos, fecha, usados) ? SIN_CARTEL_DIA : "No hay eventos ese día."));
+      const e = eventoDelDia(eventos, fecha, usados, conCartel);
+      if (!e) poner(descanso(fecha, "No hay eventos ese día."));
       else {
         usados.add(e.id);
-        poner({ fecha, tipo: "evento", hora: r.hora, evento_id: e.id, motivo: motivoDeEvento(e) });
+        poner({ fecha, tipo: "evento", hora: r.hora, evento_id: e.id, motivo: motivoDeEvento(e, !conCartel(e)) });
       }
     }
   }
   return casillas.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
-/** OL-488: lo que dice un día de evento (o «Esta semana») que tiene eventos, pero ninguno con cartel. */
-export const SIN_CARTEL_DIA = "Ningún evento de ese día tiene cartel.";
-export const SIN_CARTEL_FIN = "Ningún evento del fin de semana tiene cartel.";
 /** OL-488: los motivos con que descansa un día de artista o de lugar porque nadie tiene la ficha completa (con material). */
 export const NADIE_ARTISTA = "No hay artistas con la ficha completa por salir.";
 export const NADIE_LUGAR = "No hay lugares con la ficha completa por salir.";

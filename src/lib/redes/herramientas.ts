@@ -1,7 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cargarParaHoja } from "@/app/admin/instagram/datos";
-import { cargarParaCartel } from "../carteles/cargar";
 import { publicarEnPagina } from "../facebook/api";
 import { cupo, publicar, publicarCarrusel } from "../instagram/api";
 import { PORTADA, type ImagenCarrusel } from "../instagram/carrusel";
@@ -50,7 +49,10 @@ export function herramientasReales(): Herramientas {
   return {
     cargar: (db, eventoId, ahora) => cargarParaHoja(comoServidor(db), eventoId, ahora),
     dibujar: async (db, h, o) => {
-      const [cartel, datos] = await Promise.all([bajarCartel(h.imagen), o.perfilId ? cargarParaCartel(comoServidor(db), h.id, { perfilId: o.perfilId }) : null]);
+      // OL-518: sin cartel (o con uno que no se puede bajar), siempre el cartel de la app: lo del evento para el diseño a nombre de quien lo pidió
+      // o, si nadie lo pidió (un día de la semana de Instagram: `pedido_por` null), de nadie (solo dibuja, `datosDelEvento`).
+      const cartel = await bajarCartel(h.imagen);
+      const datos = cartel ? null : await datosDelEvento(db, h.id, o.perfilId)();
       const portada = async () => {
         if (!cartel && !datos) throw new Error("sin datos para el diseño");
         return armarImagen({ cartel: cartel?.bytes ?? null, datos: datos!, formato: o.formato, recorte: o.recorte, diseno: o.diseno });
@@ -81,7 +83,7 @@ export function herramientasReales(): Herramientas {
       return hechas.filter((x): x is { item: ImagenCarrusel; bytes: Buffer } => !!x.bytes);
     },
     cargarSemana: (db, eventos, ahora) => cargarSemana(db, eventos, ahora),
-    imagenesSemana: (s, ahora) => imagenesDeSemana(s, ahora),
+    imagenesSemana: (db, s, ahora) => imagenesDeSemana(s, ahora, (id) => datosDelEvento(db, id, null)()),
     avisar: avisarAlTelefono,
   };
 }
