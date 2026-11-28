@@ -138,8 +138,6 @@ export async function run({ as, check, expectError, query }) {
     await falla({ fecha: await dia(-1), tipo: "lugar", hora: "19:00", lugar_id: L_OK }, true, "22023", "un día que ya pasó no se publica");
     await falla({ fecha: futuro, tipo: "lugar", hora: "19:00", lugar_id: L_OK }, true, "22023", "«Publicar ahora» solo lo de hoy");
     await falla({ fecha: futuro, tipo: "artista", hora: "19:00", artista_id: AJENO }, false, "22023", "un artista con la foto de otra página no se programa");
-    await falla({ fecha: futuro, tipo: "evento", hora: "09:00", evento_id: E2 }, false, "22023", "un evento sin cartel, tampoco");
-    await falla({ fecha: futuro, tipo: "semana", hora: "09:00", eventos: [E1, E2] }, false, "22023", "«Esta semana» con un evento sin cartel, tampoco");
     await falla({ fecha: futuro, tipo: "lugar", hora: "19:00", lugar_id: L_OK }, false, "42501", "una cuenta cualquiera no programa", OTRA);
     // OL-505: un lugar sin portada ya se programa (su tarjeta sale L1).
     const t1 = (await programar(ADMIN, { fecha: futuro, tipo: "lugar", hora: "19:00", lugar_id: L_SIN, motivo: "Lugar con 1 evento esta semana." }, false))[0].t;
@@ -156,6 +154,22 @@ export async function run({ as, check, expectError, query }) {
     const t2 = (await programar(ADMIN, { fecha: otro, tipo: "artista", hora: "19:00", artista_id: SIN_FOTO, motivo: "Artista con fecha." }, false))[0].t;
     const c2 = await uno("select tipo, estado, artista_id, hora::text, trabajo_id from public.instagram_semana where ciudad = $1 and fecha = $2", [CIUDAD, otro]);
     check(c2.tipo === "artista" && c2.estado === "programado" && c2.artista_id === SIN_FOTO && c2.hora === "19:00:00" && c2.trabajo_id === t2, "el día que descansaba sin material pasa a la sugerencia (el artista que ya subió su foto)", c2);
+    // OL-518: un evento sin cartel ya se programa (sale con el cartel de la app), y «Esta semana» con uno sin cartel también.
+    const siguienteLibre = async (desde) => {
+      let d = (await uno("select ($1::date + 1)::text as d", [desde])).d;
+      while ((await isodow(d)) === 7 || d === libre) d = (await uno("select ($1::date + 1)::text as d", [d])).d;
+      return d;
+    };
+    const diaEvento = await siguienteLibre(otro);
+    const t4 = (await programar(ADMIN, { fecha: diaEvento, tipo: "evento", hora: "09:00", evento_id: E2, motivo: "El evento de ese día con más señal. No tiene cartel: sale con el cartel de la app." }, false))[0].t;
+    const c4 = await uno("select tipo, estado, evento_id, trabajo_id from public.instagram_semana where ciudad = $1 and fecha = $2", [CIUDAD, diaEvento]);
+    check(!!t4 && c4.tipo === "evento" && c4.estado === "programado" && c4.evento_id === E2 && c4.trabajo_id === t4, "OL-518: un evento sin cartel se programa (sale con el cartel de la app)", c4);
+    const diaSemana = await siguienteLibre(diaEvento);
+    const t5 = (await programar(ADMIN, { fecha: diaSemana, tipo: "semana", hora: "09:00", eventos: [E1, E2], motivo: "Carrusel." }, false))[0].t;
+    check(!!t5, "OL-518: «Esta semana» con un evento sin cartel, también");
+    await servicio("update public.eventos set visible = false where id = $1", [E2]);
+    await falla({ fecha: await siguienteLibre(diaSemana), tipo: "evento", hora: "09:00", evento_id: E2 }, false, "22023", "un evento que ya no se ve, no");
+    await servicio("update public.eventos set visible = true where id = $1", [E2]);
     if (hoyEsDomingo) {
       await falla({ fecha: hoy, tipo: "lugar", hora: "00:00", lugar_id: L_OK }, true, "22023", "hoy es domingo: descansa (también con «Publicar ahora»)");
     } else {
@@ -166,7 +180,7 @@ export async function run({ as, check, expectError, query }) {
     }
   } finally {
     await query("delete from public.instagram_semana where ciudad = $1", [CIUDAD]);
-    await query("delete from public.redes_trabajos where lugar_id = any($1::uuid[]) or artista_id = any($2::uuid[]) or evento_id = $3", [[L_OK, L_SIN], [COMPLETA, SIN_PORTADA, SIN_FOTO], E1]);
+    await query("delete from public.redes_trabajos where lugar_id = any($1::uuid[]) or artista_id = any($2::uuid[]) or evento_id = any($3::uuid[])", [[L_OK, L_SIN], [COMPLETA, SIN_PORTADA, SIN_FOTO], [E1, E2]]);
   }
 
   // --- 8. Las funciones: definer, search_path vacío, sin visitantes; las internas, sin cuentas.
