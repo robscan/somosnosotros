@@ -91,8 +91,11 @@ describe("dónde", () => {
     const sitio = sitioAlEditar(viejo, null, LUGARES);
     expect(sitio.otro).toMatchObject({ direccionRetirada: true, direccionPrivada: "" });
     expect(dondeResuelto(sitio)).toBe(true);
-    // Uno que todavía no vence y no trae su dirección (no debería pasar): falta.
-    expect(dondeResuelto(sitioAlEditar({ ...viejo, inicio: EVENTO.inicio, fin: EVENTO.fin }, null, LUGARES))).toBe(false);
+    // Uno que todavía no vence y no trae su dirección (no debería pasar): falta. Con fechas relativas a hoy: con las fijas de EVENTO la prueba
+    // caducó sola el 21 de noviembre de 2026 (siete días después del evento) y rompió la CI de todo PR.
+    const manana = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    const pasadoManana = new Date(Date.now() + 48 * 3600 * 1000).toISOString();
+    expect(dondeResuelto(sitioAlEditar({ ...viejo, inicio: manana, fin: pasadoManana }, null, LUGARES))).toBe(false);
   });
 
   it("horas para revelar: las que se ofrecen; otra cuenta o ninguna, 24", () => {
