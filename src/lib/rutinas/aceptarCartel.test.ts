@@ -69,6 +69,9 @@ describe("aceptar un cartel (OL-444)", () => {
     expect(await ponerCartel(sinEvento.dep, datos(), YO)).toEqual({ ok: false, error: "Ese evento ya no está. Recházala." });
     const rota = mundo();
     expect(await ponerCartel(rota.dep, datos({ imagen: "https://forositio.mx/ya-no.jpg" }), YO)).toEqual({ ok: false, error: "La imagen ya no se pudo bajar de esa página. Recházala." });
+    // OL-519: la de una publicación de Instagram caducó (sus direcciones duran días): la tarjeta lo dice en una frase.
+    const caducada = datos({ imagen: "https://scontent.cdninstagram.com/v/t51/caducada.jpg?oe=1", pagina: "https://www.instagram.com/p/DAbc123/" });
+    expect(await ponerCartel(rota.dep, caducada, YO)).toEqual({ ok: false, error: "La imagen de Instagram ya no está: recházala y vuelve a buscar." });
     const mala = mundo();
     expect(await ponerCartel(mala.dep, datos({ imagen: "http://forositio.mx/x.jpg" }), YO)).toEqual({ ok: false, error: "A esta propuesta le falta el evento o la imagen. Recházala." });
     expect(await ponerCartel(mala.dep, datos({ evento_id: "E1" }), YO)).toEqual({ ok: false, error: "A esta propuesta le falta el evento o la imagen. Recházala." });

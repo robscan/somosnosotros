@@ -4,6 +4,8 @@ import { z } from "zod";
 import { normalizarRedes } from "../enlaces";
 import { llamarConEntrega } from "./claude";
 import { ESPERA_MINIMA_MS } from "./carteleraCdmx";
+import { candidatasDe } from "./cartelInstagram";
+import { leerCuenta, usuarioDeEnlace, type CuentaGraph } from "./descubrir";
 import { ANCHO_MINIMO_CARTEL, anchoDeImagen, bajarImagen, bajarPagina, direccionPublica, imagenDePagina, PLAZO_IMAGEN_MS } from "./imagenWeb";
 import { COSTO_ESTIMADO_LLAMADA, FalloCorrida, nombresDe, TIEMPO_PARA_LLAMADA_MS, type Contexto, type SalidaPaso } from "./lugares";
 
@@ -29,17 +31,30 @@ import { COSTO_ESTIMADO_LLAMADA, FalloCorrida, nombresDe, TIEMPO_PARA_LLAMADA_MS
  * y mide 600 px de ancho o más, se propone como `cartel` con costo 0 y la fuente «Página del evento» (`datos.gratis`). NO se acepta sola: el 2
  * de noviembre tres `og:image` eran fachadas o el cartel de otra exposición. Solo lo que siga sin propuesta va a las llamadas pagadas;
  * `resumen.gratis` cuenta las propuestas que salieron sin la API.
+ *
+ * El Instagram del lugar (OL-519; founder, 28 de noviembre: «propongo una búsqueda de carteles en las redes sociales de los lugares donde es
+ * el evento»): después de las páginas de los eventos y antes de pagar, otro paso gratis lee con Business Discovery (`leerCuenta`, la cuenta de
+ * «Conectar Instagram», como «Completar fichas») las últimas publicaciones de cada lugar con Instagram en su ficha y eventos sin cartel, una
+ * lectura por lugar y por corrida. Casa publicaciones con eventos sin modelo (`cartelInstagram.ts`: el título o la fecha en el texto, imagen o
+ * carrusel de los últimos 60 días, la más reciente) y propone la imagen, si se baja y mide 600 px de ancho o más, con la fuente «Instagram del
+ * lugar» y la publicación como página. Una cuenta personal, privada o que no devuelve nada se cuenta en `resumen.instagram_sin_leer`; si
+ * Meta dice que no hay cupo, el paso para. Los lugares solo con Instagram ya no se apartan sin más: se leen, y lo que quede sin cartel se
+ * revisa a mano.
+ *
+ * Solo lo gratis (OL-519): una corrida con `parametros.solo_gratis` (la hoja con tope 0) hace la lista, las páginas de los eventos y el
+ * Instagram de los lugares y termina sin llamar al modelo (ni cuenta tope ni falta de llave).
  */
 
 export const EVENTOS_POR_LLAMADA = 4;
 /** Como mucho, cuántos eventos mira una corrida (los más próximos primero); lo demás espera a la siguiente (`descartados.de_mas`). */
 export const MAX_EVENTOS = 120;
-/** El tope por omisión de la hoja (pedido del gestor). */
-export const TOPE_CARTELES = 2;
+/** El tope por omisión de la hoja: 0, solo lo gratis (OL-519; el founder, 11 de noviembre: no usar créditos de momento). Antes, 2. */
+export const TOPE_CARTELES = 0;
 
 export const FUENTE_SITIO = "Sitio del lugar";
 export const FUENTE_EVENTO = "Página del evento";
 export const FUENTE_WEB = "Búsqueda web";
+export const FUENTE_INSTAGRAM = "Instagram del lugar";
 
 export type EventoSinCartel = { id: string; titulo: string; inicio: string; enlace: string | null };
 /** Una llamada: un lugar (o un sitio sin ficha) con algunos de sus eventos sin cartel. */
@@ -47,7 +62,9 @@ export type TareaCarteles = { lugar: string; sitio: string | null; redes: string
 export type SoloRedes = { lugar: string; redes: string[]; eventos: number };
 /** Una página de evento por leer en el paso gratis (OL-509). */
 export type PaginaEvento = EventoSinCartel & { enlace: string; lugar: string };
-export type CursorCarteles = { tareas: TareaCarteles[]; total: number; fallosSeguidos: number; paginas?: PaginaEvento[]; ultima?: number };
+/** Un lugar con Instagram en su ficha y eventos sin cartel, por leer en el paso del Instagram del lugar (OL-519). */
+export type CuentaLugar = { lugar: string; usuario: string; eventos: EventoSinCartel[] };
+export type CursorCarteles = { tareas: TareaCarteles[]; total: number; fallosSeguidos: number; paginas?: PaginaEvento[]; ultima?: number; cuentas?: CuentaLugar[] };
 /** Lo que se guarda al final del paso gratis para escribir en la base. */
 const RESERVA_GRATIS_MS = 15_000;
 
@@ -75,7 +92,7 @@ const host = (url: string | null): string | null => {
  * Agrupa por lugar los eventos sin cartel y separa lo que no se puede buscar desde el servidor: un lugar con Instagram o Facebook y sin sitio,
  * cuyos eventos tampoco traen página. Un lugar sin ninguna red sí se busca (notas de prensa, agendas). Pura, para probarla.
  */
-export function agruparPorLugar(eventos: readonly FilaEvento[], lugares: readonly FilaLugar[]): { tareas: TareaCarteles[]; soloRedes: SoloRedes[] } {
+export function agruparPorLugar(eventos: readonly FilaEvento[], lugares: readonly FilaLugar[]): { tareas: TareaCarteles[]; soloRedes: SoloRedes[]; cuentas: CuentaLugar[] } {
   const deLugar = new Map(lugares.map((l) => [l.id, l]));
   const grupos = new Map<string, { lugar: string; sitio: string | null; redes: string[]; eventos: EventoSinCartel[] }>();
   for (const e of eventos) {
@@ -95,7 +112,11 @@ export function agruparPorLugar(eventos: readonly FilaEvento[], lugares: readonl
   }
   const tareas: TareaCarteles[] = [];
   const soloRedes: SoloRedes[] = [];
+  const cuentas: CuentaLugar[] = [];
   for (const g of grupos.values()) {
+    // OL-519: cada lugar con Instagram (el primero de su ficha) se lee una vez, con todos sus eventos sin cartel.
+    const usuario = g.redes.map(usuarioDeEnlace).find((u): u is string => !!u);
+    if (usuario) cuentas.push({ lugar: g.lugar, usuario, eventos: g.eventos });
     const buscable = !!g.sitio || g.eventos.some((e) => e.enlace) || g.redes.length === 0;
     if (!buscable) {
       soloRedes.push({ lugar: g.lugar, redes: g.redes, eventos: g.eventos.length });
@@ -103,7 +124,7 @@ export function agruparPorLugar(eventos: readonly FilaEvento[], lugares: readonl
     }
     for (let i = 0; i < g.eventos.length; i += EVENTOS_POR_LLAMADA) tareas.push({ ...g, eventos: g.eventos.slice(i, i + EVENTOS_POR_LLAMADA) });
   }
-  return { tareas, soloRedes };
+  return { tareas, soloRedes, cuentas };
 }
 
 /** «12 eventos de lugares solo con Instagram o Facebook: se revisan a mano». */
@@ -115,6 +136,7 @@ export function avisoSoloRedes(solo: readonly SoloRedes[]): string | null {
 
 /** Lo ya propuesto en la ciudad: eventos con un cartel por revisar o aceptado (no se repiten) e imágenes rechazadas por evento. */
 async function propuestosAntes(ctx: Contexto): Promise<{ ocupados: Set<string>; rechazadas: Map<string, Set<string>> }> {
+  // `rechazadas`: por evento, las imágenes rechazadas y sus páginas (una publicación de Instagram rechazada no vuelve aunque su imagen cambie de dirección).
   const corridas = await ctx.db.from("rutinas_corridas").select("id").eq("ciudad", ctx.ciudad.slug).eq("tipo", "carteles").order("creado_en", { ascending: false }).limit(200);
   if (corridas.error) throw new Error("No se pudieron leer las corridas de la ciudad");
   const ids = (corridas.data ?? []).map((r: { id: string }) => r.id);
@@ -128,15 +150,16 @@ async function propuestosAntes(ctx: Contexto): Promise<{ ocupados: Set<string>; 
     const evento = texto(d.evento_id, 60);
     if (!evento) continue;
     if (p.estado === "rechazada") {
-      const imagen = texto(d.imagen, 1000);
-      if (imagen) rechazadas.set(evento, (rechazadas.get(evento) ?? new Set()).add(imagen));
+      const ya = rechazadas.get(evento) ?? new Set<string>();
+      for (const v of [texto(d.imagen, 1000), texto(d.pagina, 1000)]) if (v) ya.add(v);
+      if (ya.size) rechazadas.set(evento, ya);
     } else ocupados.add(evento);
   }
   return { ocupados, rechazadas };
 }
 
 /** El primer paso, gratis: los eventos próximos sin cartel de la ciudad, por lugar. */
-async function iniciar(ctx: Contexto, cont: Contadores): Promise<{ cursor: CursorCarteles; soloRedes: SoloRedes[] }> {
+async function iniciar(ctx: Contexto, cont: Contadores, conInstagram: boolean): Promise<{ cursor: CursorCarteles; soloRedes: SoloRedes[] }> {
   const ahora = ctx.ahora().toISOString();
   const ev = await ctx.db
     .from("eventos")
@@ -169,10 +192,13 @@ async function iniciar(ctx: Contexto, cont: Contadores): Promise<{ cursor: Curso
     if (l.error) throw new Error("No se pudieron leer los lugares de la ciudad");
     lugares = (l.data ?? []) as FilaLugar[];
   }
-  const { tareas, soloRedes } = agruparPorLugar(libres, lugares);
-  // OL-509: las páginas de los eventos que las tienen se leen primero, gratis.
+  const { tareas, soloRedes, cuentas } = agruparPorLugar(libres, lugares);
+  // OL-509: las páginas de los eventos que las tienen se leen primero, gratis. OL-519: luego el Instagram de los lugares (si hay cuenta con qué leer).
   const paginas: PaginaEvento[] = tareas.flatMap((t) => t.eventos.filter((e): e is EventoSinCartel & { enlace: string } => !!e.enlace).map((e) => ({ ...e, lugar: t.lugar })));
-  return { cursor: { tareas, total: tareas.length, fallosSeguidos: 0, ...(paginas.length ? { paginas, ultima: 0 } : {}) }, soloRedes };
+  return {
+    cursor: { tareas, total: tareas.length, fallosSeguidos: 0, ...(paginas.length ? { paginas, ultima: 0 } : {}), ...(conInstagram && cuentas.length ? { cuentas } : {}) },
+    soloRedes,
+  };
 }
 
 // ---------- lo que se le pide a la API ----------
@@ -259,6 +285,10 @@ type Contadores = {
   usd: number;
   /** OL-509: las propuestas que salieron del paso gratis (sin la API). */
   gratis: number;
+  /** OL-519: cuentas de lugares leídas en Instagram, las que no devolvieron nada y las propuestas que salieron de ahí. */
+  instagram_leidos: number;
+  instagram_sin_leer: number;
+  instagram_propuestos: number;
 };
 
 function leerContadores(r: Record<string, unknown>): Contadores {
@@ -272,6 +302,9 @@ function leerContadores(r: Record<string, unknown>): Contadores {
     cortadas: numero(r.cortadas),
     usd: 0,
     gratis: numero(r.gratis),
+    instagram_leidos: numero(r.instagram_leidos),
+    instagram_sin_leer: numero(r.instagram_sin_leer),
+    instagram_propuestos: numero(r.instagram_propuestos),
   };
 }
 
@@ -283,6 +316,8 @@ export function leerCursorCarteles(v: unknown): CursorCarteles | null {
     cursor.paginas = (c.paginas as PaginaEvento[]).filter((p) => p && typeof p.id === "string" && typeof p.enlace === "string");
     cursor.ultima = numero(c.ultima);
   }
+  if (Array.isArray(c.cuentas))
+    cursor.cuentas = (c.cuentas as CuentaLugar[]).filter((x) => x && typeof x.usuario === "string" && Array.isArray(x.eventos) && x.eventos.length);
   return cursor;
 }
 
@@ -294,7 +329,7 @@ export function fuenteDe(pagina: string, t: TareaCarteles, e: EventoSinCartel): 
   return FUENTE_WEB;
 }
 
-export async function pasoCarteles(ctx: Contexto): Promise<SalidaPaso> {
+export async function pasoCarteles(ctx: Contexto & { cuentaInstagram?: () => Promise<CuentaGraph | null> }): Promise<SalidaPaso> {
   const previo = ctx.corrida.resumen;
   const cont = leerContadores(previo);
   const avisos = new Set((Array.isArray(previo.avisos) ? previo.avisos : []).filter((a): a is string => typeof a === "string"));
@@ -302,15 +337,19 @@ export async function pasoCarteles(ctx: Contexto): Promise<SalidaPaso> {
   let soloRedes: SoloRedes[] = Array.isArray(previo.solo_redes) ? (previo.solo_redes as SoloRedes[]) : [];
   let cursor = leerCursorCarteles(previo.cursor);
   const descartar = (m: Motivo, n = 1) => (cont.descartados[m] += n);
+  const soloGratis = ctx.corrida.parametros.solo_gratis === true;
 
   if (!cursor) {
-    const inicio = await iniciar(ctx, cont);
+    const inicio = await iniciar(ctx, cont, !!ctx.cuentaInstagram);
     cursor = inicio.cursor;
     soloRedes = inicio.soloRedes;
-    const aviso = avisoSoloRedes(soloRedes);
-    if (aviso) avisos.add(aviso);
   } else if (cursor.paginas?.length) {
     await gratis(cursor);
+  } else if (cursor.cuentas?.length) {
+    await instagram(cursor);
+  } else if (cursor.tareas.length && soloGratis) {
+    // Solo lo gratis (OL-519): lo que no salió de las páginas ni del Instagram del lugar espera a una corrida con tope.
+    cursor.tareas = [];
   } else if (cursor.tareas.length) {
     const cabe = () => ctx.corrida.gasto_usd + ctx.gastado() + COSTO_ESTIMADO_LLAMADA <= ctx.corrida.tope_usd;
     const tarea = cursor.tareas[0];
@@ -368,8 +407,84 @@ export async function pasoCarteles(ctx: Contexto): Promise<SalidaPaso> {
     cont.propuestos += filas.length;
     cont.gratis += filas.length;
     const hechos = new Set(filas.map((f) => f.datos.evento_id as string));
+    quitarHechos(c, hechos);
+  }
+
+  /** Lo que ya tiene propuesta gratis sale de lo que falta: de las llamadas pagadas y de las cuentas por leer. */
+  function quitarHechos(c: CursorCarteles, hechos: Set<string>) {
     c.tareas = c.tareas.map((t) => ({ ...t, eventos: t.eventos.filter((e) => !hechos.has(e.id)) })).filter((t) => t.eventos.length);
     c.total = Math.max(1, c.tareas.length);
+    if (c.cuentas) c.cuentas = c.cuentas.map((x) => ({ ...x, eventos: x.eventos.filter((e) => !hechos.has(e.id)) })).filter((x) => x.eventos.length);
+  }
+
+  /**
+   * El Instagram del lugar (OL-519): una cuenta a la vez, una lectura por lugar y por corrida. De sus últimas publicaciones, la que casa con
+   * cada evento (`candidatasDe`, la más reciente primero) se baja y, si es JPEG, PNG o WebP de 600 px de ancho o más y no se rechazó antes
+   * para ese evento, se propone con costo 0. Si Meta dice que no hay cupo, para: lo que falta va a la búsqueda de siempre.
+   */
+  async function instagram(c: CursorCarteles) {
+    const cuenta = await ctx.cuentaInstagram?.().catch(() => null);
+    if (!cuenta) {
+      avisos.add("Instagram no está conectado: no se leyeron las cuentas de los lugares");
+      c.cuentas = [];
+      return;
+    }
+    const { rechazadas } = await propuestosAntes(ctx);
+    const leida = ctx.ahora().toISOString();
+    const filas: { corrida_id: string; tipo: "cartel"; fuente: string; datos: Record<string, unknown> }[] = [];
+    const porLugar = new Map<string, number>();
+    while (c.cuentas?.length && ctx.hasta - Date.now() > RESERVA_GRATIS_MS) {
+      const x = c.cuentas.shift()!;
+      const r = await leerCuenta(x.usuario, cuenta, ctx.pedir);
+      if (r.limite) {
+        avisos.add("Instagram dijo que ya no hay cupo de lecturas: lo que faltó espera a la siguiente corrida");
+        c.cuentas = [];
+        break;
+      }
+      const pubs = r.perfil?.publicaciones ?? [];
+      if (!r.perfil || !pubs.length) {
+        cont.instagram_sin_leer++;
+        continue;
+      }
+      cont.instagram_leidos++;
+      // Una publicación puede ser el cartel de dos eventos (un programa del mes): se baja una vez.
+      const bajadas = new Map<string, boolean>();
+      for (const e of x.eventos) {
+        const rechazo = rechazadas.get(e.id);
+        const candidatas = candidatasDe(pubs, e, { lugar: x.lugar, zona: ctx.ciudad.zona, ahora: ctx.ahora() }).filter((p) => !rechazo?.has(p.imagen!) && !rechazo?.has(p.enlace!));
+        for (const p of candidatas.slice(0, 3)) {
+          if (!bajadas.has(p.id)) {
+            const queda = ctx.hasta - Date.now() - RESERVA_GRATIS_MS;
+            const bytes = queda > 1_000 ? await bajarImagen(p.imagen!, ctx.pedir, Math.min(PLAZO_IMAGEN_MS, queda)) : null;
+            const ancho = bytes ? await anchoDeImagen(bytes) : null;
+            bajadas.set(p.id, !!ancho && ancho >= ANCHO_MINIMO_CARTEL);
+          }
+          if (!bajadas.get(p.id)) continue;
+          filas.push({
+            corrida_id: ctx.corrida.id,
+            tipo: "cartel",
+            fuente: FUENTE_INSTAGRAM,
+            datos: { evento_id: e.id, titulo: e.titulo, inicio: e.inicio, lugar: x.lugar, imagen: p.imagen, pagina: p.enlace, url: p.enlace, ciudad: ctx.ciudad.nombre, leida, gratis: true, instagram: x.usuario, publicada: p.fecha },
+          });
+          porLugar.set(x.lugar, (porLugar.get(x.lugar) ?? 0) + 1);
+          break;
+        }
+      }
+    }
+    if (!filas.length || !(await ctx.sigueCorriendo())) return;
+    const { error } = await ctx.db.from("propuestas").insert(filas);
+    if (error) {
+      // No se pierde nada: esos eventos siguen en las llamadas pagadas.
+      cont.errores++;
+      avisos.add("No se pudieron guardar algunos carteles del Instagram de los lugares");
+      return;
+    }
+    cont.propuestos += filas.length;
+    cont.gratis += filas.length;
+    cont.instagram_propuestos += filas.length;
+    quitarHechos(c, new Set(filas.map((f) => f.datos.evento_id as string)));
+    // Lo que salió de su Instagram ya no se revisa a mano.
+    soloRedes = soloRedes.map((s) => ({ ...s, eventos: s.eventos - (porLugar.get(s.lugar) ?? 0) })).filter((s) => s.eventos > 0);
   }
 
   async function buscar(t: TareaCarteles) {
@@ -443,14 +558,24 @@ export async function pasoCarteles(ctx: Contexto): Promise<SalidaPaso> {
   }
 
   const leyendo = cursor.paginas?.length ?? 0;
-  const terminada = !cursor.tareas.length && !leyendo;
+  const cuentas = cursor.cuentas?.length ?? 0;
+  const terminada = !cursor.tareas.length && !leyendo && !cuentas;
+  // El aviso de los lugares solo con redes, cuando ya se leyó su Instagram (lo que salió de ahí ya no se revisa a mano).
+  if (!cuentas) {
+    const aviso = avisoSoloRedes(soloRedes);
+    if (aviso) avisos.add(aviso);
+  }
   const hechas = cursor.total - cursor.tareas.length;
   const resumen: Record<string, unknown> = {
     paso: leyendo
       ? `páginas de los eventos: ${leyendo} por leer`
-      : cursor.total
-        ? `${Math.min(cursor.total, hechas + (terminada ? 0 : 1))} de ${cursor.total} ${cursor.total === 1 ? "búsqueda" : "búsquedas"}`
-        : "sin eventos que buscar",
+      : cuentas
+        ? `Instagram de los lugares: ${cuentas} por leer`
+        : soloGratis && cont.eventos_sin_cartel
+          ? "solo lo gratis: páginas e Instagram de los lugares"
+          : cursor.total
+            ? `${Math.min(cursor.total, hechas + (terminada ? 0 : 1))} de ${cursor.total} ${cursor.total === 1 ? "búsqueda" : "búsquedas"}`
+            : "sin eventos que buscar",
     avance: terminada ? 1 : Math.round(Math.min(0.99, hechas / cursor.total) * 100) / 100,
     propuestos: cont.propuestos,
     errores: cont.errores,
@@ -460,6 +585,12 @@ export async function pasoCarteles(ctx: Contexto): Promise<SalidaPaso> {
   };
   if (cont.cortadas) resumen.cortadas = cont.cortadas;
   if (cont.gratis) resumen.gratis = cont.gratis;
+  if (cont.instagram_leidos + cont.instagram_sin_leer) {
+    resumen.instagram_leidos = cont.instagram_leidos;
+    resumen.instagram_sin_leer = cont.instagram_sin_leer;
+    resumen.instagram_propuestos = cont.instagram_propuestos;
+  }
+  if (soloGratis) resumen.solo_gratis = true;
   if (tope) resumen.tope = true;
   if (soloRedes.length) resumen.solo_redes = soloRedes.slice(0, 40);
   if (avisos.size) resumen.avisos = [...avisos].slice(0, 8);

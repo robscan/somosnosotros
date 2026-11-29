@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { CIUDAD_INICIAL, slugDeCiudad } from "@/lib/ciudad";
-import { BOTONES_PANEL, estadoVisible, HOJAS, leerPanelCiudades, leerParametrosVista, leerTope, type EstadoCiudad, type TipoHoja } from "@/lib/ciudadesAdmin";
+import { BOTONES_PANEL, estadoVisible, HOJAS, leerPanelCiudades, leerParametrosVista, leerTope, TOPE_SOLO_GRATIS, type EstadoCiudad, type TipoHoja } from "@/lib/ciudadesAdmin";
 import { configPublica } from "@/lib/config";
 import { hrefEvento } from "@/lib/eventos";
 import { esUuid } from "@/lib/formulario";
@@ -50,15 +50,26 @@ function revalidar() {
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const esBoton = (t: string): t is TipoHoja => BOTONES_PANEL.some((b) => b.tipo === t);
 
-/** «Correr»: deja una corrida pendiente de ese botón en esa ciudad, con su tope y las fuentes de la hoja. */
+/**
+ * «Correr»: deja una corrida pendiente de ese botón en esa ciudad, con su tope y las fuentes de la hoja. OL-519: en «Buscar carteles» un tope de
+ * 0 es «solo lo gratis» (la base pide más de 0: se guarda `TOPE_SOLO_GRATIS` con `parametros.solo_gratis` y la rutina no llama al modelo).
+ */
 export async function crearCorrida(ciudad: string, tipo: string, tope: string): Promise<Resultado> {
   if (!SLUG.test(ciudad) || ciudad.length > 80 || !esBoton(tipo)) return { ok: false, error: "No encontramos esa ciudad. Recarga la página." };
-  const usd = leerTope(tope);
-  if (usd === null) return { ok: false, error: "Escribe un tope de más de 0 y hasta 50 USD." };
+  const conCero = HOJAS[tipo].soloGratis === true;
+  const usd = leerTope(tope, conCero);
+  if (usd === null) return { ok: false, error: conCero ? "Escribe un tope de 0 a 50 USD." : "Escribe un tope de más de 0 y hasta 50 USD." };
+  const soloGratis = usd === 0;
   const { supabase, yo } = await soloAdmin();
   const { error } = await supabase
     .from("rutinas_corridas")
-    .insert({ tipo, ciudad, tope_usd: usd, creado_por: yo, parametros: { fuentes: HOJAS[tipo].fuentes.map((f) => f.clave) } })
+    .insert({
+      tipo,
+      ciudad,
+      tope_usd: soloGratis ? TOPE_SOLO_GRATIS : usd,
+      creado_por: yo,
+      parametros: { fuentes: HOJAS[tipo].fuentes.map((f) => f.clave), ...(soloGratis ? { solo_gratis: true } : {}) },
+    })
     .select("id")
     .single();
   if (error?.code === "23505") return { ok: false, error: "Ya hay una búsqueda así en curso en esta ciudad." };

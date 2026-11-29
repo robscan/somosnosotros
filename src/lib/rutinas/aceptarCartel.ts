@@ -39,6 +39,15 @@ export type CartelPuesto = { ok: true; evento: { id: string; slug: string | null
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** ¿Salió del Instagram del lugar (OL-519)? Su página es una publicación de instagram.com. */
+function deInstagram(datos: Record<string, unknown>): boolean {
+  try {
+    return typeof datos.pagina === "string" && /(^|\.)instagram\.com$/i.test(new URL(datos.pagina).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** La imagen como la deja el teléfono para un cartel: derecha, de 2000 de lado como mucho, en JPEG que cabe en el tope. */
 export async function prepararCartel(bytes: Buffer): Promise<Buffer | null> {
   try {
@@ -69,7 +78,8 @@ export async function ponerCartel(dep: DepCartel, datos: Record<string, unknown>
   if (e.imagen) return { ok: false, error: "Ese evento ya tiene cartel: recházala como duplicado." };
   if (e.termina && Date.parse(e.termina) < dep.ahora().getTime()) return { ok: false, error: "Ese evento ya pasó. Recházala." };
   const bytes = await bajarImagen(imagen, dep.pedir ?? fetch);
-  if (!bytes) return { ok: false, error: "La imagen ya no se pudo bajar de esa página. Recházala." };
+  // OL-519: las direcciones de las imágenes de Instagram caducan en unos días; la publicación sigue, la imagen no.
+  if (!bytes) return { ok: false, error: deInstagram(datos) ? "La imagen de Instagram ya no está: recházala y vuelve a buscar." : "La imagen ya no se pudo bajar de esa página. Recházala." };
   const listo = await prepararCartel(bytes);
   if (!listo) return { ok: false, error: "Esa imagen no se pudo preparar como cartel. Recházala." };
   const ruta = `lugares/${yo}/evento-${crypto.randomUUID()}.jpg`;
