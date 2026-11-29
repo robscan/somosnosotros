@@ -302,16 +302,22 @@ export async function dibujarPortadaDeSemana(s: SemanaParaPublicar, ahora: Date,
   return r.imagen;
 }
 
-/** Las imágenes del carrusel: la portada y el cartel de cada evento (completo, con margen de su color), con la cuenta de su lugar para etiquetar.
- *  Un cartel que no se puede bajar se queda fuera. */
-export async function imagenesDeSemana(s: SemanaParaPublicar, ahora: Date): Promise<{ bytes: Buffer; etiquetas: string[] }[]> {
+/**
+ * Las imágenes del carrusel: la portada y el cartel de cada evento (completo, con margen de su color), con la cuenta de su lugar para etiquetar.
+ * OL-518: un evento sin cartel (o con uno que no se puede bajar) aporta el cartel de la app (el diseño 0 de Crear cartel, `armarImagen`, como al
+ * publicar un evento sin cartel) con `datos` (lo del evento para el diseño, `cargarParaCartel`); sin `datos`, o si no se pudo cargar, se queda
+ * fuera como antes. La portada no cambia: en su repisa, el evento sin cartel lleva el símbolo SN (firmado en OL-505).
+ */
+export async function imagenesDeSemana(s: SemanaParaPublicar, ahora: Date, datos?: (eventoId: string) => Promise<ParaCartel | null>): Promise<{ bytes: Buffer; etiquetas: string[] }[]> {
   const portada = await dibujarPortadaDeSemana(s, ahora);
   const carteles = await Promise.all(
     s.eventos.map(async (e) => {
-      const c = await bajarCartel(e.imagen);
-      if (!c) return null;
       const cuenta = usuarioDeInstagram(e.lugarRedes);
-      return { bytes: await encajarCartel(c.bytes, "4x5", false), etiquetas: cuenta ? [cuenta] : [] };
+      const etiquetas = cuenta ? [cuenta] : [];
+      const c = await bajarCartel(e.imagen);
+      if (c) return { bytes: await encajarCartel(c.bytes, "4x5", false), etiquetas };
+      const d = datos ? await datos(e.id).catch(() => null) : null;
+      return d ? { bytes: await armarImagen({ cartel: null, datos: d, formato: "4x5", recorte: false, diseno: 0 }), etiquetas } : null;
     }),
   );
   return [{ bytes: portada, etiquetas: [] }, ...carteles.filter((x): x is { bytes: Buffer; etiquetas: string[] } => !!x)];

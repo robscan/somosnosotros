@@ -67,7 +67,8 @@ export type Herramientas = {
    */
   dibujarEventos?: (db: SupabaseClient, items: ImagenCarrusel[], perfilId: string | null) => Promise<{ item: ImagenCarrusel; bytes: Buffer }[]>;
   cargarSemana: (db: SupabaseClient, eventos: readonly string[], ahora: Date) => Promise<SemanaParaPublicar | null>;
-  imagenesSemana: (s: SemanaParaPublicar, ahora: Date) => Promise<{ bytes: Buffer; etiquetas: string[] }[]>;
+  /** OL-518: la portada y una imagen por evento: su cartel o, sin él, el cartel de la app (con la llave de servicio, a nombre de nadie). */
+  imagenesSemana: (db: SupabaseClient, s: SemanaParaPublicar, ahora: Date) => Promise<{ bytes: Buffer; etiquetas: string[] }[]>;
   /** El aviso al teléfono de quien lo pidió. Nunca lanza. */
   avisar: (db: SupabaseClient, usuarioId: string | null, aviso: AvisoPush) => Promise<void>;
 };
@@ -526,7 +527,7 @@ async function enSemana(dep: Dependencias, t: Trabajo): Promise<"corriendo" | "t
       if (!cabe(dep, "imagenes")) return sinTiempo(dep, t);
       let hechas: { bytes: Buffer; etiquetas: string[] }[] = [];
       try {
-        hechas = (await dep.h.imagenesSemana(s, ahora)).slice(0, 10);
+        hechas = (await dep.h.imagenesSemana(dep.db, s, ahora)).slice(0, 10);
       } catch {
         hechas = [];
       }

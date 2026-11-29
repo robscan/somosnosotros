@@ -1,0 +1,5 @@
+ok · ningún día descansa por falta de cartel («Ningún evento… tiene cartel.» ya no sale)
+ok · 3 días dicen «con el cartel de la app»: «Inauguración de Uno de Uno · Custom Art Toy 2026 Mar 13 · 9:00 am · Evento del día Program»; «Del viernes 16 al domingo 18 Jue 15 · 9:00 am · Esta semana · carrusel de 4 Programado · c»; «Leonora in the morning light Sáb 17 · 9:00 am · Evento del día Programado · con el cartel »
+ok · su miniatura es el cartel de la app: /api/instagram/bbbb0001-0000-4000-8000-000000000007?mini=1
+ok · la hoja dice por qué: «No tiene cartel: sale con el cartel de la app.»
+ok · sin errores de página ni de consola
