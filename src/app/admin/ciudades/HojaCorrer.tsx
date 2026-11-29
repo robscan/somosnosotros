@@ -35,11 +35,13 @@ export default function HojaCorrer({ slug, ciudad, tipo, credito, vezPasada, apa
   const [tocado, setTocado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enCamino, iniciar] = useTransition();
-  const errorDelTope = tocado ? errorTope(tope) : null;
+  // OL-519: en «Buscar carteles» el tope admite 0 (solo lo gratis).
+  const conCero = h.soloGratis === true;
+  const errorDelTope = tocado ? errorTope(tope, conCero) : null;
 
   function correr() {
     setTocado(true);
-    if (errorTope(tope)) return;
+    if (errorTope(tope, conCero)) return;
     setError(null);
     iniciar(async () => {
       const r = await crearCorrida(slug, tipo, tope);

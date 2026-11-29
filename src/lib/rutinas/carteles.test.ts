@@ -337,9 +337,9 @@ describe("agruparPorLugar", () => {
 });
 
 describe("la hoja y la bandeja de «Buscar carteles»", () => {
-  it("la hoja lleva su tope de 2,00 por omisión (las demás, 3,00)", () => {
-    expect(TOPE_CARTELES).toBe(2);
-    expect(HOJAS.carteles.tope).toBe(2);
+  it("la hoja lleva su tope de 0,00 por omisión, solo lo gratis (OL-519; antes 2,00; las demás, 3,00)", () => {
+    expect(TOPE_CARTELES).toBe(0);
+    expect(HOJAS.carteles.tope).toBe(0);
     expect(HOJAS.lugares.tope ?? TOPE_POR_DEFECTO).toBe(3);
   });
 

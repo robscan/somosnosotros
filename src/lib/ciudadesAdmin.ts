@@ -91,7 +91,17 @@ export const BOTONES_PANEL: readonly { tipo: TipoHoja; verbo: string }[] = [...B
  * Lo que dice la hoja de cada botón: qué hace, con qué fuentes (en orden), cuánto se estima y su tope por omisión (si no, `TOPE_POR_DEFECTO`).
  * Las claves de las fuentes viajan en la corrida.
  */
-export const HOJAS: Record<TipoHoja, { que: string; fuentes: readonly { clave: string; texto: (ciudad: string) => string }[]; estimado: string; tope?: number }> = {
+export const HOJAS: Record<
+  TipoHoja,
+  {
+    que: string;
+    fuentes: readonly { clave: string; texto: (ciudad: string) => string }[];
+    estimado: string;
+    tope?: number;
+    /** OL-519: el tope admite 0, que deja una corrida de solo lo gratis (sin llamar al modelo). */
+    soloGratis?: true;
+  }
+> = {
   lugares: {
     que: "Busca los espacios culturales de la ciudad y te los propone uno por uno: nombre, tipo, dirección en el mapa, redes y de dónde salió. Nada se publica hasta que lo aceptas.",
     fuentes: [
@@ -121,13 +131,16 @@ export const HOJAS: Record<TipoHoja, { que: string; fuentes: readonly { clave: s
     estimado: "Se estima entre 1 y 3 USD.",
   },
   carteles: {
-    que: "Busca el cartel ya publicado de los eventos próximos que no tienen, en el sitio de su lugar, en la página del evento, en notas de prensa o en agendas, y te lo propone con la página donde aparece. Instagram y Facebook no se pueden leer desde aquí: esos se revisan a mano. Nada se pone hasta que lo aceptas.",
+    que: "Busca el cartel ya publicado de los eventos próximos que no tienen, en la página del evento, en el Instagram de su lugar, en el sitio del lugar, en notas de prensa o en agendas, y te lo propone con la página donde aparece. Facebook y las cuentas personales o privadas de Instagram se revisan a mano. Nada se pone hasta que lo aceptas.",
     fuentes: [
-      { clave: "sitio", texto: () => "Sitio del lugar y página del evento" },
+      { clave: "evento", texto: () => "Página del evento (gratis)" },
+      { clave: "instagram", texto: () => "Instagram del lugar, si es cuenta profesional (gratis)" },
+      { clave: "sitio", texto: () => "Sitio del lugar" },
       { clave: "web", texto: () => "Búsqueda web: notas de prensa y agendas" },
     ],
-    estimado: "Se estima entre 0,50 y 2 USD.",
-    tope: 2,
+    estimado: "Con 0,00 solo busca lo gratis: la página del evento y el Instagram del lugar. Con tope, también su sitio y la web: entre 0,50 y 2 USD.",
+    tope: 0,
+    soloGratis: true,
   },
   fichas: {
     que: "Busca lo que les falta a los artistas y lugares con fecha en las próximas tres semanas —foto, portada, descripción e Instagram— en su propio Instagram o su sitio, y te lo propone campo por campo con su miniatura y de dónde salió. Nunca cambia lo que la ficha ya tiene. Nada se pone hasta que lo aceptas.",
@@ -152,18 +165,42 @@ export function fuentesDeHoja(tipo: TipoHoja, ciudad: string, apagadas: readonly
 export const TOPE_POR_DEFECTO = 3;
 export const TOPE_MAXIMO = 50;
 
-/** «3,00» → 3; «3.5» → 3.5. null si no es un tope válido (mayor que 0 y hasta 50, con dos decimales como mucho). */
-export function leerTope(texto: string): number | null {
+/**
+ * «3,00» → 3; «3.5» → 3.5. null si no es un tope válido (mayor que 0 y hasta 50, con dos decimales como mucho). `conCero` (OL-519, «Buscar
+ * carteles»): también 0, que es «solo lo gratis».
+ */
+export function leerTope(texto: string, conCero = false): number | null {
   const limpio = texto.trim().replace(/\s+/g, "").replace(",", ".");
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(limpio)) return null;
   const n = Number(limpio);
-  return n > 0 && n <= TOPE_MAXIMO ? n : null;
+  return (n > 0 || (conCero && n === 0)) && n <= TOPE_MAXIMO ? n : null;
 }
 
 /** Qué dice el campo del tope si no vale. */
-export function errorTope(texto: string): string | null {
+export function errorTope(texto: string, conCero = false): string | null {
   if (!texto.trim()) return "Escribe el tope en dólares.";
-  return leerTope(texto) === null ? `Un tope de más de 0 y hasta ${TOPE_MAXIMO} USD, como 3,00.` : null;
+  if (leerTope(texto, conCero) !== null) return null;
+  return conCero ? `Un tope de 0 a ${TOPE_MAXIMO} USD, como 2,00 (0,00 es solo lo gratis).` : `Un tope de más de 0 y hasta ${TOPE_MAXIMO} USD, como 3,00.`;
+}
+
+/**
+ * El tope que se guarda en una corrida de solo lo gratis (OL-519): la base pide un tope de más de 0 y la corrida lleva `parametros.solo_gratis`;
+ * con 0,01 ninguna llamada al modelo cabe (la más barata se estima en 0,35).
+ */
+export const TOPE_SOLO_GRATIS = 0.01;
+const esSoloGratis = (c: Pick<CorridaPanel, "parametros">) => c.parametros.solo_gratis === true;
+
+/**
+ * Lo que sacó del Instagram de los lugares una corrida de «Buscar carteles» (OL-519): «Instagram: 6 leídos, 2 carteles, 1 sin leer». Sin
+ * lecturas, nada.
+ */
+export function lineaInstagram(resumen: Record<string, unknown>): string | null {
+  const n = (k: string) => Math.max(0, Math.round(Number(resumen[k]) || 0));
+  const leidos = n("instagram_leidos");
+  const sinLeer = n("instagram_sin_leer");
+  if (!leidos && !sinLeer) return null;
+  const carteles = n("instagram_propuestos");
+  return `Instagram: ${[`${leidos} ${leidos === 1 ? "leído" : "leídos"}`, `${carteles} ${carteles === 1 ? "cartel" : "carteles"}`, sinLeer ? `${sinLeer} sin leer` : null].filter(Boolean).join(", ")}`;
 }
 
 // ---------- números y fechas ----------
@@ -375,15 +412,18 @@ export function lineaBusqueda(c: CorridaPanel, todas: readonly CorridaPanel[], a
       : ahora.getTime() - Date.parse(c.creado_en) < RECIENTE_MS
         ? "Empieza en unos segundos"
         : "Espera su turno";
-    return { pildora: { texto: "Pendiente", tono: "gris" }, texto: unir([espera, `tope ${usd(c.tope_usd)} USD`]), razon: null, alerta: false, avance: null };
+    return { pildora: { texto: "Pendiente", tono: "gris" }, texto: unir([espera, esSoloGratis(c) ? "solo lo gratis" : `tope ${usd(c.tope_usd)} USD`]), razon: null, alerta: false, avance: null };
   }
-  if (e === "corriendo") return { pildora: { texto: "Corriendo", tono: "violeta" }, texto: unir([pasoDe(c), `${usd(c.gasto_usd)} de ${usd(c.tope_usd)} USD`]), razon: null, alerta: false, avance: avanceDe(c) ?? 0 };
+  if (e === "corriendo")
+    return { pildora: { texto: "Corriendo", tono: "violeta" }, texto: unir([pasoDe(c), esSoloGratis(c) ? "sin gasto" : `${usd(c.gasto_usd)} de ${usd(c.tope_usd)} USD`]), razon: null, alerta: false, avance: avanceDe(c) ?? 0 };
+  // OL-519: lo que salió del Instagram de los lugares («Buscar carteles»).
+  const ig = c.tipo === "carteles" ? lineaInstagram(c.resumen) : null;
   if (e === "fallo") return { pildora: { texto: "Falló", tono: "rojo" }, texto: unir([fecha, contar(c.propuestas, "propuesto", "propuestos"), gasto]), razon: razonCorrida(c), alerta: true, avance: null };
   if (e === "tope")
-    return { pildora: { texto: "Llegó al tope", tono: "naranja" }, texto: unir([fecha, propuestos, contar(c.rechazadas, "rechazado", "rechazados"), esperan, gasto]), razon: razonCorrida(c), alerta: false, avance: null };
+    return { pildora: { texto: "Llegó al tope", tono: "naranja" }, texto: unir([fecha, propuestos, contar(c.rechazadas, "rechazado", "rechazados"), esperan, ig, gasto]), razon: razonCorrida(c), alerta: false, avance: null };
   return {
     pildora: { texto: "Terminada", tono: "verde" },
-    texto: unir([fecha, propuestos, contar(c.aceptadas, "aceptado", "aceptados"), contar(c.rechazadas, "rechazado", "rechazados"), esperan, gasto]),
+    texto: unir([fecha, propuestos, contar(c.aceptadas, "aceptado", "aceptados"), contar(c.rechazadas, "rechazado", "rechazados"), esperan, ig, gasto]),
     razon: null,
     alerta: false,
     avance: null,
@@ -619,8 +659,8 @@ export function tituloCorrida(c: Pick<CorridaPanel, "tipo">, ciudad: string | nu
 export function detalleCorrida(c: CorridaPanel, ahora: Date = new Date()): string {
   const fuentes = Array.isArray(c.parametros.fuentes) ? c.parametros.fuentes.length : 0;
   const parametros = fuentes ? `${fuentes} ${fuentes === 1 ? "fuente" : "fuentes"}` : null;
-  if (c.estado === "pendiente") return unir([mayuscula(cuando(c.creado_en, ahora)), parametros, `tope ${usd(c.tope_usd)} USD`]);
-  if (c.estado === "corriendo") return unir([mayuscula(cuando(c.inicio ?? c.creado_en, ahora)), pasoDe(c), `${usd(c.gasto_usd)} de ${usd(c.tope_usd)} USD`]);
+  if (c.estado === "pendiente") return unir([mayuscula(cuando(c.creado_en, ahora)), parametros, esSoloGratis(c) ? "solo lo gratis" : `tope ${usd(c.tope_usd)} USD`]);
+  if (c.estado === "corriendo") return unir([mayuscula(cuando(c.inicio ?? c.creado_en, ahora)), pasoDe(c), esSoloGratis(c) ? "sin gasto" : `${usd(c.gasto_usd)} de ${usd(c.tope_usd)} USD`]);
   if (c.estado === "cancelada") return unir([mayuscula(cuando(c.creado_en, ahora)), parametros, "no corrió"]);
   if (c.tipo === "fichas") {
     const inf = informeFichas(c.resumen);
@@ -642,6 +682,7 @@ export function detalleCorrida(c: CorridaPanel, ahora: Date = new Date()): strin
     contar(c.aceptadas, "aceptado", "aceptados"),
     contar(c.por_revisar, "por revisar", "por revisar"),
     contar(vacios, "trozo sin eventos", "trozos sin eventos"),
+    c.tipo === "carteles" ? lineaInstagram(c.resumen) : null,
     `${usd(c.gasto_usd)} USD`,
   ]);
 }
