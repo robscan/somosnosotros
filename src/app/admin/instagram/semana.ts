@@ -6,6 +6,7 @@ import { diaConMes, diaLocal, horaDeReloj, ZONA_INICIAL } from "@/lib/fechas";
 import { SIN_FOTO } from "@/lib/imagen";
 import {
   armarSemana,
+  CON_CARTEL_DE_LA_APP,
   cuandoDelDia,
   diaIso,
   diasDe,
@@ -174,6 +175,13 @@ export async function candidatos(supabase: ClienteServidor, ciudad: string, tipo
 /** OL-488: ¿el cartel de un evento es material que se puede publicar (está en el Storage de la app, lo único que la tarjeta puede bajar)? */
 export const cartelPublicable = (e: Pick<EventoCandidato, "imagen">): boolean => cartelDescargable(e.imagen, configPublica().supabaseUrl);
 
+/** OL-518: la miniatura de un evento: su cartel o, si no tiene uno que la app pueda bajar, el cartel de la app (la vista previa de Instagram). */
+const miniaturaDeEvento = (e: Pick<EventoCandidato, "id" | "imagen">): string => (e.imagen && cartelPublicable(e) ? e.imagen : `/api/instagram/${e.id}?mini=1`);
+
+/** OL-518: «Programado · con el cartel de la app»: el renglón de un día de evento o de «Esta semana» con algún evento sin cartel, mientras no ha salido. */
+export const conElCartelDeLaApp = (linea: string, estado: EstadoDia, sinCartel: boolean): string =>
+  sinCartel && ["programado", "hoy", "sin", "publicando"].includes(estado) ? `${linea} · ${CON_CARTEL_DE_LA_APP}` : linea;
+
 /**
  * Arma y guarda los días que le faltan a una semana (los que ya están no se tocan). «guardada» si guardó alguno, «nada» si no había qué armar y
  * «error» si la base no respondió: en ese caso no se guarda nada (una semana armada sin candidatos serían siete descansos).
@@ -232,7 +240,9 @@ export async function cargarSemana(supabase: ClienteServidor, ciudad: string, cu
     if (!c) return dicho;
     if (c.tipo !== "descanso") {
       const sugerencia = decirSugerencia(c, sugeridas!, ahora, zona);
-      return { ...dicho, tipo: c.tipo, nombre: sugerencia.nombre, imagen: sugerencia.imagen, cuando: sugerencia.cuando, estado: "sin", lineaEstado: sugerencia.ahora ? "Sin programar: publícalo ahora" : "Sin programar: prográmalo", aviso: null, sugerencia };
+      const linea = sugerencia.ahora ? "Sin programar: publícalo ahora" : "Sin programar: prográmalo";
+      const sinCartel = sugeridas!.eventos.some((e) => (e.id === c.evento_id || c.eventos?.includes(e.id)) && !cartelPublicable(e));
+      return { ...dicho, tipo: c.tipo, nombre: sugerencia.nombre, imagen: sugerencia.imagen, cuando: sugerencia.cuando, estado: "sin", lineaEstado: conElCartelDeLaApp(linea, "sin", sinCartel), aviso: null, sugerencia };
     }
     // Nadie con material para ese día: el artista y el lugar llevan a «Falta material»; el evento dice por qué (sin eventos o sin cartel).
     const regla = REGLA[diaIso(fecha)];
@@ -302,7 +312,7 @@ function decirSugerencia(c: CasillaNueva, de: Sugeridas, ahora: Date, zona: stri
   const ficha = c.artista_id ? de.artistas.find((x) => x.id === c.artista_id) : c.lugar_id ? de.lugares.find((x) => x.id === c.lugar_id) : null;
   const evs = (c.evento_id ? [c.evento_id] : (c.eventos ?? [])).map((id) => de.eventos.find((e) => e.id === id)).filter((e): e is EventoCandidato => !!e);
   const nombre = ficha?.nombre ?? (tipo === "semana" ? nombreDelFin(evs.map((e) => ({ id: e.id, slug: e.slug ?? null, titulo: e.titulo, imagen: e.imagen, inicio: e.inicio, zona: e.zona }))) : evs[0]?.titulo) ?? "Sin nombre";
-  const imagen = (ficha ? (ficha.portada ?? ficha.foto) : evs[0]?.imagen) ?? SIN_FOTO;
+  const imagen = (ficha ? (ficha.portada ?? ficha.foto) : evs[0] ? miniaturaDeEvento(evs[0]) : null) ?? SIN_FOTO;
   const esHoy = c.fecha === diaLocal(ahora, zona);
   return {
     fecha: c.fecha,
@@ -376,7 +386,9 @@ export async function decirDias(supabase: ClienteServidor, filas: FilaDia[], aho
       f.tipo === "descanso" ? "Sin publicación" : ficha?.nombre ?? evento?.titulo ?? (f.tipo === "semana" ? nombreDelFin(delFin) : "Sin ficha");
     // De qué ficha es la tarjeta (`f`): tras «Cambiar», el teléfono no enseña la miniatura que guardó de la anterior.
     const tarjeta = `/api/instagram/semana/${f.id}?mini=1&f=${f.artista_id ?? f.lugar_id ?? (f.eventos ?? []).join(",").slice(0, 120)}`;
-    const imagen = f.tipo === "descanso" || estado === "quitado" ? SIN_FOTO : f.tipo === "evento" ? (evento?.imagen ?? SIN_FOTO) : tarjeta;
+    const imagen = f.tipo === "descanso" || estado === "quitado" ? SIN_FOTO : f.tipo === "evento" ? (evento ? miniaturaDeEvento(evento) : SIN_FOTO) : tarjeta;
+    // OL-518: ¿sale algún evento con el cartel de la app? Se mira el cartel de hoy (pudo subirse después de armar la semana).
+    const sinCartel = f.tipo === "evento" ? !!evento && !cartelPublicable(evento) : f.tipo === "semana" && delFin.some((x) => !cartelPublicable(x));
     const m = medidas.get(f.id);
     return {
       id: f.id,
@@ -386,7 +398,7 @@ export async function decirDias(supabase: ClienteServidor, filas: FilaDia[], aho
       imagen,
       cuando: cuandoDelDia({ fecha: f.fecha, hora: f.hora, tipo: f.tipo }, ahora, zona, f.tipo === "semana" ? delFin.length + 1 : 0),
       estado,
-      lineaEstado: estado === "publicando" && trabajo && reintenta(trabajo.estado, trabajo) ? "Reintentando…" : lineaDelEstado(estado, f.hora, f.tipo === "descanso" ? f.motivo : null),
+      lineaEstado: estado === "publicando" && trabajo && reintenta(trabajo.estado, trabajo) ? "Reintentando…" : conElCartelDeLaApp(lineaDelEstado(estado, f.hora, f.tipo === "descanso" ? f.motivo : null), estado, sinCartel),
       trabajoId: estado === "publicando" ? (trabajo?.id ?? null) : null,
       reintentando: estado === "publicando" && !!trabajo && reintenta(trabajo.estado, trabajo),
       aviso: lineaDelAviso({ tipo: f.tipo, cuenta: ficha ? usuarioDeInstagram(ficha.redes) : null, aviso_en: f.aviso_en, reemplaza: f.reemplaza }, estado, ahora, zona),

@@ -1804,7 +1804,8 @@ Object.assign(rpcs, {
 function conMaterialIg(t, tipo, id) {
   if (tipo === "artista") return t.artistas.some((a) => a.id === id && propioIg(a.foto) && propioIg(a.portada));
   if (tipo === "lugar") return t.lugares.some((l) => l.id === id && propioIg(l.portada));
-  return t.eventos.some((e) => e.id === id && propioIg(e.imagen));
+  // OL-518 (migración 20261128100000): el evento ya no pide cartel propio; sin él sale con el cartel de la app.
+  return t.eventos.some((e) => e.id === id);
 }
 const quienLlevaIg = (t, tipo, id) => {
   const cuentas = tipo === "artista" ? t.artistas_cuentas.filter((c) => c.artista_id === id) : t.lugares_cuentas.filter((c) => c.lugar_id === id);
