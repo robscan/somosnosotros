@@ -82,7 +82,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; border
     <section aria-labelledby="t-reglas">
       <h2 id="t-reglas">Las reglas de la propuesta</h2>
       <ol>
-        <li><b>Una sola pantalla ordenada por tiempo</b>: hoy, para visitar, lo recién anunciado, mañana y el resto de la semana (un renglón por día; desde el jueves, el fin de semana abierto). Agenda deja de ser otra pestaña; la barra queda en Inicio · Lugares · Perfil.</li>
+        <li><b>Una sola pantalla ordenada por tiempo</b>: hoy, las exposiciones, lo recién anunciado, mañana y el resto de la semana (un renglón por día; desde el jueves, el fin de semana abierto). Agenda deja de ser otra pestaña; la barra queda en Inicio · Lugares · Perfil.</li>
         <li><b>Cada cosa sale una vez.</b> Los lugares viven en su pestaña; los artistas, en Buscar y en las fichas. Ninguna dirección se borra.</li>
         <li><b>Lo que dura se encoge</b>: una exposición se ve entera cuando abre, en sus últimos días o si la marcaste; las demás, en un renglón plegado.</li>
         <li><b>Puedes contestarle</b>: la palomita «Voy» en la tarjeta y en el renglón; «···» en lo que dura, con «Ya fui» y «No me interesa». Lo que quitas se va de tu Inicio, no de la app.</li>
@@ -90,6 +90,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; border
         <li><b>Gustos dichos por la persona</b> (hasta tres), a la vista y editables; ordenan cada día. Sin agente y sin gastar en modelos.</li>
         <li><b>Un festival con varios actos el mismo día es un renglón</b> que se abre ahí mismo; con un solo acto, sale el acto.</li>
         <li><b>Si no hay nada nuevo, se dice</b>, y lo ya visto se encoge.</li>
+        <li><b>Cada bloque se llama por lo que contiene</b>: «Exposiciones», no «Para visitar» (tu observación del 7 de diciembre, después de firmar).</li>
       </ol>
     </section>
     <section aria-labelledby="t-confirmar">
@@ -344,7 +345,7 @@ li>.gGjBwW_quitar{grid-area:auto}.gGjBwW_asignar{margin-top:var(--espacio-3)}h2+
     nueva: [
       'Arriba, la misión: «¿Qué te mueve?». Toca hasta tres y «Listo»: los días se reordenan y queda una línea que lo dice y deja cambiarlo.',
       '«Hoy»: los dos eventos de hoy en tarjeta grande, con la palomita «Voy» encima. Tócala.',
-      '«Para visitar»: de 16 exposiciones abiertas se ven dos (la que cierra el miércoles y la que se cargó hoy). Las otras 14 están en «Siguen abiertas». Toca «···» en cualquiera.',
+      '«Exposiciones»: de 16 abiertas se ven dos (la que cierra el miércoles y la que se cargó hoy). Las otras 14 están en «Siguen abiertas». Toca «···» en cualquiera.',
       'Mañana, con los renglones de Agenda (un festival con varios actos ese día es un renglón que se abre). El resto de la semana, un renglón por día que dice cuánto hay y se abre ahí mismo.',
     ],
     sinplan: [
@@ -364,7 +365,7 @@ li>.gGjBwW_quitar{grid-area:auto}.gGjBwW_asignar{margin-top:var(--espacio-3)}h2+
     ],
     visto: [
       'Una línea quieta: «Nada nuevo desde esta mañana». No hay carril de novedades y lo de hoy, que ya vio, pasa de tarjeta a renglón.',
-      '«Para visitar» ya no trae las tres exposiciones que contestó; al pie, «Ya fuiste a 1 · quitaste 2 · Ver».',
+      '«Exposiciones» ya no trae las tres que contestó; al pie, «Ya fuiste a 1 · quitaste 2 · Ver».',
     ],
     otra: ['La pantalla real, con la barra de tres destinos de la propuesta. Toca «Inicio» para volver.'],
   };
@@ -570,6 +571,9 @@ li>.gGjBwW_quitar{grid-area:auto}.gGjBwW_asignar{margin-top:var(--espacio-3)}h2+
   function bloqueVisitar(doc) {
     const s = doc.importNode(F.expos.querySelector('main section'), true);
     s.dataset.pVisitar = '';
+    // El bloque se llama por lo que contiene (founder, 7 de dic: «aclararas que son galerías, talleres, lo que sea que sean los elementos
+    // listados»): «Exposiciones», no «Para visitar», que es como lo titula hoy Agenda.
+    s.querySelector(':scope > h2').childNodes[0].textContent = 'Exposiciones ';
     const ul = s.querySelector(':scope > ul');
     const filas = [...ul.children].filter((li) => { const x = slugDe(li); return !S.fui.has(x) && !S.quitadas.has(x); });
     const arriba = [], abajo = [];
@@ -599,7 +603,7 @@ li>.gGjBwW_quitar{grid-area:auto}.gGjBwW_asignar{margin-top:var(--espacio-3)}h2+
     recontar(s);
     return s;
   }
-  /** Las cuentas de «Para visitar» salen de lo que hay puesto: el número del título, el del plegado y el pie con lo contestado. */
+  /** Las cuentas de «Exposiciones» salen de lo que hay puesto: el número del título, el del plegado y el pie con lo contestado. */
   function recontar(raiz) {
     const s = raiz.matches?.('[data-p-visitar]') ? raiz : raiz.querySelector('[data-p-visitar]');
     if (!s) return;
