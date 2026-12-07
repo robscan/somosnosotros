@@ -1,8 +1,8 @@
-# 554 · OL-520 · Prototipo «Inicio que responde»: una sola pantalla por tiempo, que se puede contestar (espera firma)
+# 554 · OL-520 · Prototipo «Inicio que responde»: una sola pantalla por tiempo, que se puede contestar (firmado el 7 de diciembre)
 
 **Fecha:** 2026-12-07. **Rama:** `prototipo-inicio-respuesta` (desde `origin/main` `e4cedf3f`). **Quién:** el chat gestor de cambios abierto el 7 de
 diciembre (el que sigue al Gestor X; Fable 5.2), sin agentes. **Sin código de la app ni migración.** **Producción:** solo se leyó. **Estado:**
-prototipo listo para la firma del founder.
+**firmado por el founder el 2026-12-07: «Sí, lo firmo»** (a la pregunta «¿Firmas el prototipo para empezar con el código, o quieres cambios antes?»).
 
 Entrega: `docs/rediseno/prototipos/inicio-respuesta.html` (se abre con doble clic; 2,3 MB porque lleva dentro las pantallas reales, sus fotos y la
 letra), capturas en `docs/rediseno/capturas-554/` y tres guiones en `scripts/ops/auditoria-ui/`: `prototipo/inicio-respuesta-pantallas.mjs` (guarda
@@ -88,6 +88,9 @@ filas quedó fuera del repo). No se escribió nada en producción.
 
 ## Por confirmar con el founder
 
+Al firmar no cambió ninguno de estos puntos: quedan como están escritos (se le presentaron con «queda así si no dices otra cosa»; los puntos 4, 5 y 6
+iban en las notas del prototipo, no en el mensaje, y se le recuerdan al entregar la pieza que los toca).
+
 1. Se va la fila de círculos «Ahora»: sus piezas son las tarjetas de «Hoy».
 2. «Destacados» deja de ser un carril: lo destacado sube dentro de su día y caduca a los 7 días si nadie lo renueva.
 3. «Lugares de la semana» y los dos carriles de artistas salen de Inicio. Artistas deja de ser pestaña (se llega por Buscar y por las fichas).
@@ -155,10 +158,10 @@ disciplina de sus artistas); `HOY=AAAA-MM-DD` fija el día. El primer guion borr
 - Las 19 capturas se hicieron con toques reales (el ratón sobre el centro de cada control) y sin errores de página; las abrí y las miré una por una.
 - Busqué llaves y correos dentro del prototipo: ninguno (la llave pública del mapa venía en un enlace de Mapbox y se quitó).
 
-## Si el founder firma, las piezas de código serían (en este orden, una a la vez)
+## Las piezas de código (una a la vez; orden fijado al firmar)
 
-1. La disciplina del evento en el alta y en la carga de agendas (el dato que falta).
-2. Inicio por tiempo con la barra de tres: Hoy, Para visitar con «Siguen abiertas», lo recién anunciado, mañana y la semana plegada; la variante de
-   `ui/Plegado` que no apaga.
-3. Las respuestas «Ya fui» y «No me interesa» con su historial, y la caducidad de los destacados.
+1. **OL-521 · Inicio por tiempo con la barra de tres**: Hoy, Para visitar con «Siguen abiertas», «Recién anunciado», mañana y la semana plegada;
+   la variante de `ui/Plegado` que no apaga. Es lo que quita la repetición y no depende de ningún dato nuevo, por eso va primero.
+2. Las respuestas «Ya fui» y «No me interesa» con su historial, y la caducidad de los destacados.
+3. La disciplina del evento en el alta y en la carga de agendas (el dato que falta para los gustos).
 4. La misión de arriba y los gustos.
