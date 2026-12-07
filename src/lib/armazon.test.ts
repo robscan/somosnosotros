@@ -159,20 +159,25 @@ describe("armazón: la lupa de la barra", () => {
   });
 });
 
-describe("armazón: los cinco destinos", () => {
-  it("son Inicio, Agenda, Lugares, Artistas y Perfil, en ese orden", () => {
-    expect(DESTINOS.map((d) => d.etiqueta)).toEqual(["Inicio", "Agenda", "Lugares", "Artistas", "Perfil"]);
-    expect(DESTINOS.map((d) => d.href)).toEqual(["/", "/agenda", "/lugares", "/artistas", "/perfil"]);
+describe("armazón: los tres destinos (OL-521)", () => {
+  it("son Inicio, Lugares y Perfil, en ese orden", () => {
+    expect(DESTINOS.map((d) => d.etiqueta)).toEqual(["Inicio", "Lugares", "Perfil"]);
+    expect(DESTINOS.map((d) => d.href)).toEqual(["/", "/lugares", "/perfil"]);
   });
   it("cada destino recuerda su última pantalla, salvo Perfil", () => {
     expect(DESTINOS.filter((d) => !d.recuerda).map((d) => d.clave)).toEqual(["perfil"]);
   });
-  it("cada ruta raíz está en un solo destino; el inicio es solo la raíz del dominio", () => {
-    for (const ruta of ["/", "/agenda", "/lugares", "/artistas", "/perfil"]) expect(DESTINOS.filter((d) => estaEnDestino(ruta, d.href)).map((d) => d.href)).toEqual([ruta]);
+  it("cada ruta raíz está en un solo destino; la agenda enciende Inicio y el listado de artistas ninguno", () => {
+    const encendidos = (ruta: string) => DESTINOS.filter((d) => estaEnDestino(ruta, d.href, d.tambien)).map((d) => d.href);
+    for (const ruta of ["/", "/lugares", "/perfil"]) expect(encendidos(ruta)).toEqual([ruta]);
+    expect(encendidos("/agenda")).toEqual(["/"]);
+    expect(encendidos("/artistas")).toEqual([]);
+    expect(encendidos("/artistas/alguien")).toEqual([]);
+    expect(encendidos("/borrado")).toEqual([]);
     expect(estaEnDestino("/agenda", "/")).toBe(false);
     expect(estaEnDestino("/lugares/teatro-de-la-paz", "/lugares")).toBe(true);
     expect(estaEnDestino("/lugaresX", "/lugares")).toBe(false);
-    expect(DESTINOS.some((d) => estaEnDestino("/borrado", d.href))).toBe(false);
+    expect(estaEnDestino("/agendaX", "/", ["/agenda"])).toBe(false);
   });
 });
 

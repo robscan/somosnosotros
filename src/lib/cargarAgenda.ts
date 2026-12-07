@@ -10,6 +10,7 @@ import { actoDePortada, sedesDeFestival, sedesParaLista } from "./sedesFestival"
 import { filtroSinPasar } from "./fechas";
 import { franjaDeFila, type Franja } from "./horarioLugar";
 import { sesionesVigentes, type SesionGuardada } from "./sesionesEvento";
+import { clienteAdmin } from "./supabase/admin";
 import { clienteServidor } from "./supabase/servidor";
 
 const TOPE_AGENDA = 300;
@@ -30,7 +31,8 @@ export type Agenda = {
   artistasSeguidos: string[] | null;
   /** Lo que la persona decidió en los eventos cargados; null = sin sesión. */
   asistencias: Record<string, Exclude<Asistencia, null>> | null;
-  destacados: Destacado[];
+  /** La tira de destacados de la ciudad (`tira_destacados`); en Inicio, con cuándo se eligió cada uno (`desde`, `conFechaDeDestacados`). */
+  destacados: (Destacado & { desde?: string | null })[];
 };
 
 /** Una fila de `eventos_horarios` o `lugares_horarios`. */
@@ -150,4 +152,18 @@ export async function cargarAgenda(ciudad: Ciudad, usuarioId: string | null, sup
   const eventosSeguidos = [...new Set((ea ?? []).map((x) => x.evento_id as string))];
   const seguidos = usuarioId ? seguimientos.map((x) => x.lugar_id).filter((x): x is string => !!x) : null;
   return { eventos, seguidos, eventosSeguidos, artistasSeguidos: usuarioId ? artistasSeguidos : null, asistencias, destacados: destacados ?? [] };
+}
+
+/**
+ * Cuándo se eligió cada destacado de la tira (OL-521: en Inicio un destacado sube 7 días desde que se eligió; founder, 2026-12-07, sobre DESIERTO:
+ * «lleva semanas ahí»). `tira_destacados` no lo devuelve y `destacados` solo la lee la administración, así que, sin migración, se lee con la llave de
+ * servicio, en el servidor y solo para los ids que la tira ya hizo públicos y que se eligieron a mano: la fecha no sale de aquí más que como `desde`.
+ * Opcional: sin llave o si falla, la tira sale sin fechas y ningún destacado sube (no se sabe si caducó).
+ */
+export async function conFechaDeDestacados(agenda: Agenda, admin: SupabaseClient | null = clienteAdmin()): Promise<Agenda> {
+  const ids = agenda.destacados.filter((d) => d.motivo === "elegido").map((d) => d.id);
+  if (!ids.length || !admin) return agenda;
+  const filas = await leer<{ evento_id: string; creado_en: string }>(admin.from("destacados").select("evento_id, creado_en").in("evento_id", ids).eq("quitado", false).limit(ids.length), "fecha de destacados");
+  const desde = new Map((filas ?? []).map((f) => [f.evento_id, f.creado_en]));
+  return { ...agenda, destacados: agenda.destacados.map((d) => ({ ...d, desde: desde.get(d.id) ?? null })) };
 }

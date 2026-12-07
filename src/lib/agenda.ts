@@ -207,6 +207,20 @@ export const sinSeguirSinSesion = (f: FiltrosAgenda, conSesion: boolean): Filtro
  * (después Agenda lleva los filtros en el teléfono, sin apilar historial; la pestaña sí se queda en la URL).
  */
 export function hrefAgenda(f: FiltrosAgenda, ciudad?: string | null, nuevos = false): string {
+  const consulta = consultaDeFiltros(f, ciudad, nuevos);
+  return consulta ? `/agenda?${consulta}` : "/agenda";
+}
+
+/**
+ * Inicio con esos filtros (OL-521): Cuándo y Filtros filtran Inicio mismo, sin mandar a Agenda; la dirección se reemplaza sin apilar historial y es
+ * la misma consulta que entiende Agenda (`filtrosDeUrl`), así un enlace viejo `/agenda?...` y uno nuevo `/?...` dicen lo mismo.
+ */
+export function hrefInicio(f: FiltrosAgenda, ciudad?: string | null): string {
+  const consulta = consultaDeFiltros(f, ciudad);
+  return consulta ? `/?${consulta}` : "/";
+}
+
+function consultaDeFiltros(f: FiltrosAgenda, ciudad?: string | null, nuevos = false): string {
   const p = new URLSearchParams();
   if (ciudad) p.set("ciudad", ciudad);
   if (nuevos) p.set("ver", "nuevos");
@@ -217,8 +231,7 @@ export function hrefAgenda(f: FiltrosAgenda, ciudad?: string | null, nuevos = fa
   if (f.cuanto.length > 0) p.set("cuanto", f.cuanto.join(","));
   if (f.siguiendo) p.set("filtro", FILTROS_DE_URL[0]);
   if (queDeFiltros(f) !== "todo") p.set("que", queDeFiltros(f));
-  const consulta = p.toString();
-  return consulta ? `/agenda?${consulta}` : "/agenda";
+  return p.toString();
 }
 
 /** Los filtros que guardó la memoria de pantalla, sin fiarse de su forma: una versión anterior de la pantalla guardaba otra. */
@@ -377,6 +390,8 @@ export function contarAgenda(agenda: DatosAgenda, filtros: FiltrosAgenda, hoy: s
 }
 
 const nEventos = (n: number) => `${n} ${n === 1 ? "evento" : "eventos"}`;
+/** «2 exposiciones» (OL-521: el grupo se nombra por lo que contiene; antes «2 para visitar»). */
+const textoExpos = (n: number) => `${n} ${n === 1 ? "exposición" : "exposiciones"}`;
 
 /**
  * Lo que dice el botón de una hoja: «Ver 14 eventos», «Ver 14 eventos y 3 para visitar», «Ver 3 para visitar», «Ver 2 exposiciones» o «Sin
@@ -389,6 +404,6 @@ export function textoVer(cuenta: { renglones: number; visitar: number } | null, 
     const n = renglones + visitar;
     return n === 0 ? "Sin exposiciones" : `Ver ${n} ${n === 1 ? "exposición" : "exposiciones"}`;
   }
-  if (renglones === 0) return visitar === 0 ? "Sin eventos" : `Ver ${visitar} para visitar`;
-  return visitar === 0 ? `Ver ${nEventos(renglones)}` : `Ver ${nEventos(renglones)} y ${visitar} para visitar`;
+  if (renglones === 0) return visitar === 0 ? "Sin eventos" : `Ver ${textoExpos(visitar)}`;
+  return visitar === 0 ? `Ver ${nEventos(renglones)}` : `Ver ${nEventos(renglones)} y ${textoExpos(visitar)}`;
 }

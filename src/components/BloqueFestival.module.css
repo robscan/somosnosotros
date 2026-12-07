@@ -13,3 +13,23 @@
 .bloque > ul {
   list-style: none;
 }
+/* OL-521: en Inicio la cabeza es un botón que abre sus actos ahí mismo (`plegado`), con el caret que gira al abrir; sin el marco de un botón. */
+.plegable {
+  width: 100%;
+  border-top: 0;
+  border-inline: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.plegable > svg:last-child {
+  color: var(--texto-suave);
+  transition: transform var(--duracion);
+}
+.plegable[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.plegable[aria-expanded="false"] {
+  border-bottom: 0;
+}

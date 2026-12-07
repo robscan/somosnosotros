@@ -65,6 +65,12 @@ async function abrir(t, query, previo = {}) {
   await p.getByRole("searchbox").waitFor();
   return p;
 }
+test("OL-521: sin texto, Buscar es la puerta al directorio de artistas (ya no está en la barra)", async (t) => {
+  const p = await abrir(t, "");
+  const puerta = p.getByRole("link", { name: "Ver artistas", exact: true });
+  await puerta.waitFor();
+  assert.equal(await puerta.getAttribute("href"), "/artistas");
+});
 test("q llena el campo, busca y preserva otros parámetros, hash y marca de historial sin apilar", async (t) => {
   const p = await abrir(t, "?q=Rob&ciudad=san-luis-potosi&desde=artistas#resultados");
   await p.getByRole("link", { name: /Rob Prueba/ }).waitFor();

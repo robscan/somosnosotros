@@ -1,0 +1,198 @@
+"use client";
+
+import { use, type ReactNode } from "react";
+import { listarAgenda, SIN_FILTROS, type EventoAgenda } from "@/lib/agenda";
+import { marcosDe, type PiezaDelDia } from "@/lib/agendaPorClase";
+import { enlaceAltaEvento } from "@/lib/armazon";
+import type { Agenda } from "@/lib/cargarAgenda";
+import type { Ciudad } from "@/lib/ciudad";
+import { festivalComoEvento, soloInteres } from "@/lib/claseEvento";
+import { nombreDeFestival, type Tarjeta } from "@/lib/destacados";
+import { claveDe } from "@/lib/ocurrencias";
+import {
+  cuandoDeExposicion,
+  destacadosVigentes,
+  diaAbierto,
+  diasDeLaPortada,
+  exposicionesDeLaPortada,
+  MINIMO_HOY_CARRIL,
+  partirDia,
+  piezasDelDia,
+  recienAnunciado,
+  resumenDeFestival,
+  resumenDelDia,
+  tarjetasRecien,
+  textoExposiciones,
+  ventanaDeDias,
+} from "@/lib/portadaInicio";
+import { tarjetaDeInicio } from "@/lib/tarjetaInicio";
+import BloqueFestival from "../BloqueFestival";
+import Destacados from "../Destacados";
+import RenglonEvento from "../RenglonEvento";
+import Boton from "../ui/Boton";
+import BotonRenglon from "../ui/BotonRenglon";
+import CargarMas from "../ui/CargarMas";
+import Grupo from "../ui/Grupo";
+import { IconoMas } from "../ui/Iconos";
+import Plegado from "../ui/Plegado";
+import { useAsistenciaEnLista } from "../useAsistenciaEnLista";
+import { useCanalDePantalla } from "../useCanalDeListas";
+import type { AvisosLista } from "../useSeguirEnLista";
+import comun from "../Lista.module.css";
+import BannerCompartir from "./BannerCompartir";
+import CarrilNuevos from "./CarrilNuevos";
+
+/**
+ * Lo que la persona abrió en la portada, para la memoria de pantalla: los días plegados que abrió (`dias`), «Siguen abiertas» (`siguen`), los
+ * festivales abiertos (`festivales`, «id del marco:día»), los días abiertos donde tocó «Ver N más» (`verMas`) y cuántas veces tocó «Ver más días».
+ */
+export type EstadoPortada = { dias: string[]; siguen: boolean; festivales: string[]; verMas: string[]; semanas: number };
+export const PORTADA_INICIAL: EstadoPortada = { dias: [], siguen: false, festivales: [], verMas: [], semanas: 0 };
+
+const textos = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
+/** Lo que guardó la memoria de pantalla, sin fiarse de su forma. */
+export function portadaRecordada(r: Partial<EstadoPortada>): EstadoPortada {
+  return { dias: textos(r.dias), siguen: r.siguen === true, festivales: textos(r.festivales), verMas: textos(r.verMas), semanas: typeof r.semanas === "number" && r.semanas >= 0 ? Math.floor(r.semanas) : 0 };
+}
+const con = (lista: string[], clave: string, si: boolean) => (si ? [...new Set([...lista, clave])] : lista.filter((x) => x !== clave));
+
+type Props = { agenda: Promise<Agenda>; ciudad: Ciudad; hoy: string; zona: string; avisos: AvisosLista | null; estado: EstadoPortada; onEstado: (estado: EstadoPortada) => void };
+
+/**
+ * La portada de Inicio por tiempo (OL-521; prototipo firmado «Inicio que responde», persona «1 · Primera visita» sin la misión de arriba), en este
+ * orden y con piezas que ya existen:
+ * 1. **Hoy**: lo de hoy que no ha terminado, agrupado como en Agenda. Con 2 piezas o más, un carril de tarjetas grandes con su sello y, arriba a la
+ *    izquierda, el botón «Voy» elevado (lo que no lleva «Voy» en las listas, tampoco aquí: `soloInteres`); con 1, el grupo «Hoy · 1» con su renglón.
+ * 2. El banner para compartir la app o, en una ciudad sin eventos, el llamado a publicar (OL-454).
+ * 3. **Exposiciones · N** (founder, 2026-12-07: el bloque se titula por lo que contiene): a la vista, las de sus últimos días, las nuevas, las marcadas
+ *    y las destacadas; el resto en «Siguen abiertas» (`ui/Plegado` vigente).
+ * 4. **Recién anunciado**: lo nuevo que pasa después de la semana que se ve (`CarrilNuevos`, con 2 o más).
+ * 5. El día siguiente con eventos abierto (y de jueves a domingo, el fin de semana), con «Ver N más» si trae más de 5 piezas; el resto de la semana,
+ *    un `Plegado` por día con «9 eventos · 4:00–8:00 pm»; «Ver más días» suma siete más, plegados.
+ * Lo destacado vigente va primero dentro de su día (`destacadosVigentes`: elegido hace 7 días o menos).
+ */
+export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, estado, onEstado }: Props) {
+  const datos = use(agenda);
+  const ahora = new Date();
+  const canal = useCanalDePantalla();
+  const asistencia = useAsistenciaEnLista(datos.asistencias, avisos, canal);
+  const marcos = marcosDe(datos.eventos);
+  const destacados = destacadosVigentes(datos.destacados, ahora);
+  const festival = nombreDeFestival(datos.eventos);
+  const lista = listarAgenda(datos, SIN_FILTROS, undefined, ahora);
+  const dias = diasDeLaPortada(lista, hoy, ahora);
+  const ventana = ventanaDeDias(dias.siguientes.map((g) => g.clave), hoy, estado.semanas);
+  const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados);
+  const recien = tarjetasRecien(recienAnunciado(datos.eventos, ventana.primerBloque, ahora), datos.eventos, ahora);
+  const botonDe = (e: EventoAgenda) => (soloInteres(e.clase, festivalComoEvento(e)) ? undefined : asistencia.boton(e));
+
+  /** Un renglón de un día: el evento con su «Voy», o el festival con sus actos de ese día, que se abre ahí mismo. */
+  function pieza(p: PiezaDelDia<EventoAgenda>, dia: string): ReactNode {
+    if (p.tipo === "renglon") return <RenglonEvento key={claveDe(p.evento)} evento={p.evento} estado={asistencia.estado(p.evento.id)} boton={botonDe(p.evento)} />;
+    const clave = `${p.marco.id}:${dia}`;
+    return <BloqueFestival key={clave} marco={p.marco} actos={p.actos} esHoy={dia === hoy} estado={asistencia.estado} boton={asistencia.boton} plegado={{ abierto: estado.festivales.includes(clave), onCambiar: (si) => onEstado({ ...estado, festivales: con(estado.festivales, clave, si) }), resumen: resumenDeFestival(p.actos) }} />;
+  }
+
+  function bloqueHoy(): ReactNode {
+    if (!dias.hoy) return null;
+    const piezas = piezasDelDia(dias.hoy.eventos, marcos, destacados);
+    if (piezas.length < MINIMO_HOY_CARRIL) {
+      const n = dias.hoy.eventos.length;
+      return (
+        <Grupo titulo="Hoy" cuenta={n} detalle={n === 1 ? "1" : undefined}>
+          {piezas.map((p) => pieza(p, hoy))}
+        </Grupo>
+      );
+    }
+    // Una tarjeta por pieza: el evento (en su ocurrencia de hoy) o el festival con varios actos hoy. El «Voy» habla con el evento de su tarjeta.
+    const deTarjeta = new Map<string, EventoAgenda>();
+    const tarjetas = piezas.map((p) => {
+      const e = p.tipo === "renglon" ? p.evento : p.marco;
+      const t = { ...tarjetaDeInicio(e, ahora, festival(e)), clave: p.tipo === "renglon" ? claveDe(e) : `festival-${e.id}` };
+      deTarjeta.set(t.clave, e);
+      return t;
+    });
+    const accion = (t: Tarjeta) => {
+      const e = deTarjeta.get(t.clave ?? t.id);
+      const boton = e && botonDe(e);
+      return boton ? <BotonRenglon {...boton} relieve="elevado" /> : null;
+    };
+    return <Destacados tarjetas={tarjetas} forma="grande" encabezado="Hoy" memoria="inicio-hoy" estadoDe={asistencia.estado} accionDe={accion} enSuOrden />;
+  }
+
+  function bloqueExposiciones(): ReactNode {
+    if (expos.total === 0) return null;
+    return (
+      <>
+        <Grupo titulo="Exposiciones" cuenta={expos.total} detalle={expos.total === 1 ? "1" : undefined}>
+          {expos.aLaVista.map(({ evento: e, motivo }) => (
+            <RenglonEvento key={e.id} evento={e} cuando={cuandoDeExposicion(e, motivo, ahora) ?? undefined} estado={asistencia.estado(e.id)} />
+          ))}
+        </Grupo>
+        {expos.plegadas.length > 0 && (
+          <Plegado titulo="Siguen abiertas" cuenta={textoExposiciones(expos.plegadas.length)} vigente abierto={estado.siguen} onCambiar={(si) => onEstado({ ...estado, siguen: si })}>
+            <ul>
+              {expos.plegadas.map((e) => (
+                <RenglonEvento key={e.id} evento={e} estado={asistencia.estado(e.id)} />
+              ))}
+            </ul>
+          </Plegado>
+        )}
+      </>
+    );
+  }
+
+  function bloqueDias(): ReactNode {
+    const primero = ventana.dias[0];
+    return ventana.dias.map((clave) => {
+      const g = dias.siguientes.find((x) => x.clave === clave)!;
+      const piezas = piezasDelDia(g.eventos, marcos, destacados);
+      if (clave <= ventana.primerBloque && diaAbierto(clave, hoy, primero)) {
+        const { vista, resto } = estado.verMas.includes(clave) ? { vista: piezas, resto: [] } : partirDia(piezas);
+        const n = g.eventos.length;
+        return [
+          <Grupo key={clave} titulo={g.titulo} cuenta={n} detalle={n === 1 ? "1" : undefined}>
+            {vista.map((p) => pieza(p, clave))}
+          </Grupo>,
+          resto.length > 0 && <CargarMas key={`${clave}-mas`} hayMas esqueleto={false} texto={`Ver ${resto.length} más`} onVerMas={() => onEstado({ ...estado, verMas: con(estado.verMas, clave, true) })} />,
+        ];
+      }
+      const vas = g.eventos.filter((e) => asistencia.estado(e.id) === "voy").length;
+      return (
+        <Plegado key={clave} titulo={g.titulo} cuenta={resumenDelDia(g.eventos, vas)} vigente abierto={estado.dias.includes(clave)} onCambiar={(si) => onEstado({ ...estado, dias: con(estado.dias, clave, si) })}>
+          <ul>{piezas.map((p) => pieza(p, clave))}</ul>
+        </Plegado>
+      );
+    });
+  }
+
+  return (
+    <>
+      {bloqueHoy()}
+      {datos.eventos.length === 0 ? <PublicarAqui ciudad={ciudad} /> : <BannerCompartir zona={zona} />}
+      {bloqueExposiciones()}
+      <CarrilNuevos ciudad={ciudad.slug} tarjetas={recien.tarjetas} festivales={recien.festivales} titulo="Recién anunciado" tamano="mediana" memoria="inicio-recien" asistencias={datos.asistencias} avisos={avisos} />
+      {bloqueDias()}
+      <CargarMas hayMas={ventana.hayMas} esqueleto={false} texto="Ver más días" onVerMas={() => onEstado({ ...estado, semanas: estado.semanas + 1 })} />
+      {asistencia.extras}
+    </>
+  );
+}
+
+/**
+ * El llamado de una ciudad sin eventos (OL-454, prototipo firmado `inicio-vacio.html`, «solo botón»): el aviso de vacío de las listas (su título,
+ * al tamaño del de los carriles, y su texto) y un solo `Boton` primario, «+ Publicar un evento», al alta de evento con la ciudad puesta. Su
+ * nombre accesible es el texto (el «+» va oculto al lector, como todo `Icono…`); sin sesión, el alta pasa por Entrar y vuelve.
+ */
+function PublicarAqui({ ciudad }: { ciudad: Ciudad }) {
+  return (
+    <div className={`${comun.vacio} ${comun.vacioInicio}`}>
+      <h2>¿Sabes de algo que pase en {ciudad.nombre}?</h2>
+      <p>Aún no hay eventos próximos aquí. Publica el primero.</p>
+      <Boton href={enlaceAltaEvento({ ciudad: ciudad.slug })} prefetch={false}>
+        <IconoMas width={20} height={20} />
+        Publicar un evento
+      </Boton>
+    </div>
+  );
+}

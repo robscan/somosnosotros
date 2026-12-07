@@ -287,8 +287,8 @@ test("el carril «Nuevos eventos» de Inicio deja lo mismo que la pestaña, y ll
   await esperarLista(pestanaNuevos.page, 4);
   assert.deepEqual(await ids(pestanaNuevos.page), delCarril);
   await pestanaNuevos.context.close();
-  // Con menos de tres, el carril no se pinta (la regla de siempre de «Nuevos eventos»).
-  const pocas = await abrir("/inicio", { marca: "2026-09-17T16:10:00Z" });
+  // Con una sola, el carril no se pinta (OL-521: «Recién anunciado» sale con 2 o más; antes, «Nuevos eventos» pedía 3).
+  const pocas = await abrir("/inicio", { marca: "2026-09-17T16:40:00Z" });
   await pocas.page.waitForTimeout(300);
   assert.equal(await pocas.page.getByRole("heading", { name: "Nuevos eventos" }).count(), 0);
   assert.deepEqual(await ids(pocas.page), []);

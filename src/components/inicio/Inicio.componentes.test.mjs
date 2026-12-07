@@ -1,88 +1,240 @@
-/** OL-274: visibilidad efectiva de carriles reales, marca local de Nuevos y vacío de Inicio. OL-322: «Para visitar» después de «Esta semana»; OL-342: ahora «Festivales y expos», con el rótulo de cada clase; OL-347: con la tarjeta grande de «Destacados» (los tamaños, como en `CarrilAgenda`); OL-370: la tarjeta firmada, con la clase en su ceja y sin «Voy»; OL-372: «Artistas destacadxs» con la tarjeta de un evento y sin seguir; OL-382 (D1, D2): el carril estelar primero, antes de «Tus planes», con la tarjeta XL (XL+ desde OL-387). OL-387: el banner para compartir la app, tras el estelar y antes de «Tus planes»; OL-397: para todo el mundo desde el primer día; OL-407: «Comparte con tus amigxs.» y haber compartido ya no lo esconde. */
-import {before,after,test} from 'node:test';import assert from 'node:assert/strict';
-import {createServer} from 'node:http';import {mkdtemp,readFile,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';import {join} from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {build} from 'esbuild';
-const root=fileURLToPath(new URL('../../../',import.meta.url));let dir,server,browser,origin;
-before(async()=>{
- dir=await mkdtemp(join(tmpdir(),'inicio-carriles-'));
- const mocks={
- 'next/image':"import React from 'react';export default function Image({quality,...p}){return React.createElement('img',p)}",
- 'next/link':"import React from 'react';export const useLinkStatus=()=>({pending:false});export default function Link({replace,...p}){return React.createElement('a',p)}",
- 'next/navigation':"export const useRouter=()=>({push(){},replace(){}});export const usePathname=()=>'/';export const useSearchParams=()=>new URLSearchParams(location.search)",
- '@/components/useAsistenciaEnLista':"export const useAsistenciaEnLista=(asistencias)=>({estado:id=>asistencias?.[id]??null,boton:t=>({objeto:'evento',decidido:asistencias?.[t.id]==='voy',nombreAccesible:'Voy — '+t.titulo,alTocar(){}}),extras:null})",
- './useCanalDeListas':"import React from 'react';export default function Pantalla(p){return React.createElement(React.Fragment,null,p.children)};export const useCanalDeListas=()=>({});export const useCanalDePantalla=()=>({});export const AvisoAbajo=()=>null",
- '@/components/useCanalDeListas':"import React from 'react';export default function Pantalla(p){return React.createElement(React.Fragment,null,p.children)};export const useCanalDeListas=()=>({});export const useCanalDePantalla=()=>({});export const AvisoAbajo=()=>null",
- './FilaEventos':"export default function Fila(){return null}",
- };
- mocks['./useAsistenciaEnLista']=mocks['@/components/useAsistenciaEnLista'];
- await build({absWorkingDir:root,bundle:true,outfile:join(dir,'app.js'),jsx:'automatic',stdin:{resolveDir:root,loader:'tsx',contents:`
- import React,{use} from 'react';import{createRoot}from'react-dom/client';
- import Inicio from './src/components/Inicio';import Eventos from './src/components/inicio/CarrilEventosCliente';
- import Entidad from './src/components/inicio/CarrilEntidadCliente';import Nuevos from './src/components/inicio/CarrilNuevos';
- import Mas from './src/components/inicio/CarrilMasAdelanteCliente';import{useEstadoCarriles}from'./src/components/inicio/EstadoCarriles';import './src/app/globals.css';
- const modo=new URLSearchParams(location.search).get('modo');let liberar;const pendiente=new Promise((r,rechazar)=>{liberar=r;window.fallar=()=>rechazar(new Error('Error de lectura simulado'))});window.liberar=liberar;
- class LimiteError extends React.Component { state={error:false};static getDerivedStateFromError(){return{error:true}};render(){return this.state.error?<p role='alert'>No pudimos cargar el carril.</p>:this.props.children} }
- const ciudad={slug:'puebla',nombre:'Puebla',centro:{lat:19,lng:-98},zoom:13,lugares:0,eventos:0,zona:'America/Mexico_City',centroConocido:false};
- const tarjeta=(id)=>({id,href:'/eventos/'+id,foto:null,titulo:'Evento '+id,detalle:'vie 30 de oct · 18:00',sitio:'Foro',van:0,cuando:true,inicio:'2026-10-31T00:00:00Z',fin:null,zona:'America/Mexico_City',creado_en:'2026-10-06T00:00:00Z'});
- const una=[tarjeta('a')],tres=[...una,tarjeta('b'),tarjeta('c')];
- const expos=[{...tarjeta('ecos'),titulo:'Ecos de papel',detalle:'Hasta el sáb 31 de oct',sitio:'MUNI',sinVoy:true,clase:'Exposición'},{...tarjeta('electric'),titulo:'Electric Universe',detalle:'sáb 31 de oct',sitio:'Programa registrado: 3 actividades',sinVoy:true,clase:'Festival'},{...tarjeta('foto'),titulo:'Fotovisión',detalle:'Hasta el sáb 20 de dic · Horario por confirmar',sitio:'Centro de las Artes',sinVoy:true,clase:'Exposición'}];const comun={asistencias:null,avisos:null,tamano:'mediana',verTodos:{href:'/agenda?ciudad=puebla',etiqueta:'Ver la agenda'}};
- function Probe(){const s=useEstadoCarriles();return <span data-probe data-eventos-listos={s.eventosResueltos} data-vacio={s.vacio}/>}
- function Esperar({children}){if(modo==='cargando'||modo==='error')use(pendiente);return children}
- function Ultimo(){return <><Entidad tarjetas={modo==='entidades'?una:[]} que='artista' titulo='Artistas destacadxs' memoria='inicio-artistas-destacados' verTodosHref='/artistas?ciudad=puebla' forma='artista'/></>}
- const evento=(memoria,titulo,tarjetas,tamano='mediana')=> <Eventos {...comun} tamano={tamano} memoria={memoria} titulo={titulo} tarjetas={tarjetas}/>;
- createRoot(document.getElementById('root')).render(<LimiteError><Inicio ciudad={ciudad} ciudades={[ciudad]} hoy='2026-10-07' zona={ciudad.zona} agenda={Promise.resolve({})} conSesion={modo==='planes'||modo==='orden'}
- slotTusPlanes={<Eventos {...comun} memoria='inicio-tus-planes' titulo='Tus planes' tarjetas={una} asistencias={{a:'voy'}} tusPlanes/>}
- slotEstelar={<>{evento('inicio-estelar','Destacados',modo==='orden'?tres:[],'xl')}<Probe/></>}
- slotEstaSemana={evento('inicio-esta-semana','Esta semana',modo==='semana'||modo==='visitar'?una:[])}
- slotFestivales={evento('inicio-festivales','Festivales y expos',modo==='visitar'||modo==='solo-visitar'?expos:[],'grande')}
- slotNuevos={<Nuevos {...comun} ciudad='puebla' memoria='inicio-nuevos' titulo='Nuevos eventos' tarjetas={modo==='nuevos'?tres:[]}/>}
- slotMasAdelante={<Esperar><Mas tarjetas={modo==='uno'?una:modo==='nuevos'?tres:[]} asistencias={null} avisos={null} verTodosHref='/agenda?ciudad=puebla'/></Esperar>}
- slotLugaresSemana={<Entidad tarjetas={[]} que='lugar' titulo='Lugares' memoria='inicio-lugares-semana' verTodosHref='/lugares' forma='avatar'/>}
- slotArtistasDestacados={<Ultimo/>}
- slotArtistasSemana={<Entidad tarjetas={[]} que='artista' titulo='Artistas' memoria='inicio-artistas-semana' verTodosHref='/artistas' forma='avatar'/>}/></LimiteError>);
- `},plugins:[{name:'dobles',setup(b){b.onResolve({filter:/.*/},a=>a.path in mocks?{path:a.path,namespace:'mock'}:undefined);b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:mocks[a.path],loader:'js',resolveDir:root}));}}],loader:{'.png':'dataurl'}});
- server=createServer(async(req,res)=>{if(req.url.startsWith('/app.')){const ext=req.url.startsWith('/app.css')?'css':'js';res.setHeader('content-type',ext==='css'?'text/css; charset=utf-8':'text/javascript; charset=utf-8');res.end(await readFile(join(dir,'app.'+ext)));}else{res.setHeader('content-type','text/html; charset=utf-8');res.end('<link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>');}});
- await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:'playwright');browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE??(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined),headless:true});
-});
-after(async()=>{await browser?.close();await new Promise(r=>server?.close(r));if(dir)await rm(dir,{recursive:true,force:true});});
-async function pagina(t,modo,marca=false,dias=null){const c=await browser.newContext({viewport:{width:390,height:844}});t.after(()=>c.close());if(marca)await c.addInitScript(()=>localStorage.setItem('somosnosotros:nuevos-visto:puebla','2026-10-07T16:00:00Z'));if(dias)await c.addInitScript((d)=>localStorage.setItem('somosnosotros:inicio-compartir',JSON.stringify(Array.isArray(d)?{dias:d}:d)),dias);const p=await c.newPage();const errores=[];p.on('pageerror',e=>errores.push(e.message));t.after(()=>assert.deepEqual(errores,[]));p.setDefaultTimeout(5000);await p.clock.install({time:new Date('2026-10-07T16:00:00Z')});await p.goto(origin+'/?modo='+modo);return p;}
-test('un futuro solo se muestra con Más adelante y enlaza Todos de su ciudad',async t=>{const p=await pagina(t,'uno');await p.getByRole('heading',{name:'Más adelante',exact:true}).waitFor();assert.equal(await p.getByRole('link',{name:'Ver la agenda: Más adelante'}).getAttribute('href'),'/agenda?ciudad=puebla');assert.equal(await p.getByRole('heading',{name:/^¿Sabes de algo/}).count(),0);});
-test('Esta semana y Nuevos visibles suprimen Más adelante',async t=>{for(const modo of ['semana','nuevos']){const p=await pagina(t,modo);await p.getByRole('heading',{name:modo==='semana'?'Esta semana':'Nuevos eventos',exact:true}).waitFor();assert.equal(await p.getByRole('heading',{name:'Más adelante',exact:true}).count(),0);assert.equal(await p.getByRole('heading',{name:/^¿Sabes de algo/}).count(),0);}});
-test('la marca local vacía Nuevos y activa Más adelante con los mismos tres eventos',async t=>{const p=await pagina(t,'nuevos',true);await p.getByRole('heading',{name:'Más adelante',exact:true}).waitFor();assert.equal(await p.getByRole('heading',{name:'Nuevos eventos',exact:true}).count(),0);assert.equal(await p.getByRole('link',{name:/Evento [abc]/}).count(),3);});
-// OL-454 (firmado: «solo botón. iguala título de carril»): en una ciudad sin ningún evento próximo, el llamado a publicar en el sitio del banner, que no
-// sale. «Tus planes» (de cualquier ciudad) y los carriles de artistas no lo evitan: antes, con planes en otra ciudad el aviso no salía.
-const llamado=(p)=>p.getByRole('heading',{name:'¿Sabes de algo que pase en Puebla?',exact:true});
-test('OL-454: Tus planes y los artistas no evitan el llamado de una ciudad sin eventos, y el banner no sale',async t=>{for(const modo of ['planes','entidades']){const p=await pagina(t,modo);await llamado(p).waitFor();await p.getByRole('heading',{name:modo==='planes'?'Tus planes':'Artistas destacadxs',exact:true}).waitFor();assert.equal(await p.getByRole('region',{name:'Comparte la app'}).count(),0,'sin banner en una ciudad sin eventos');
- // El llamado va arriba (el estelar, colapsado) y «Tus planes» debajo, en su orden firmado.
- if(modo==='planes')assert.deepEqual((await p.locator('h2').allTextContents()).filter(Boolean).slice(0,2),['¿Sabes de algo que pase en Puebla?','Tus planes']);}
- // OL-372: «Artistas destacadxs» con la tarjeta de un evento (E9), sin botón de seguir: solo el enlace a la ficha.
- const p=await pagina(t,'entidades');const carril=p.locator('section',{has:p.getByRole('heading',{name:'Artistas destacadxs',exact:true})});await carril.waitFor();assert.equal(await carril.getByRole('button').count(),0);assert.equal(await carril.locator('li > :not(a)').count(),0);assert.equal(await carril.getByRole('link',{name:'Ver artistas: Artistas destacadxs'}).getAttribute('href'),'/artistas?ciudad=puebla');});
-test('OL-454: el llamado llega solo al resolver los carriles de eventos; un botón «+ Publicar un evento» accesible al alta con la ciudad',async t=>{const p=await pagina(t,'cargando');await p.locator('[data-eventos-listos=true]').waitFor({state:'attached'});assert.equal(await llamado(p).count(),0);assert.equal(await p.getByRole('region',{name:'Comparte la app'}).count(),0,'mientras no se sabe, ni banner ni llamado');await p.evaluate(()=>window.liberar(null));await llamado(p).waitFor();
- assert.equal(await p.getByText('Aún no hay eventos próximos aquí. Publica el primero.',{exact:true}).count(),1);assert.equal(await p.getByText(/Si sabes de uno, publícalo/).count(),0,'el aviso viejo de abajo ya no está');
- const boton=p.getByRole('link',{name:'Publicar un evento',exact:true});assert.equal(await boton.count(),1);assert.equal(await boton.getAttribute('href'),'/nuevo/evento?ciudad=puebla');assert.equal(await boton.locator('svg').getAttribute('aria-hidden'),'true');
- // El orden de lectura y lo plano: un solo div con el título, el texto y el botón; nada sin clase.
- const forma=await p.evaluate(()=>{const h=[...document.querySelectorAll('h2')].find(x=>x.textContent.startsWith('¿Sabes'));const b=h.parentElement;const tc=getComputedStyle(h),carril=getComputedStyle(document.documentElement);return{hijos:[...b.children].map(e=>e.tagName),sinClase:[...b.querySelectorAll('div,span')].filter(e=>!e.className).length,letra:tc.fontSize,token:carril.getPropertyValue('--letra-2xl').trim()}});assert.deepEqual(forma.hijos,['H2','P','A']);assert.equal(forma.sinClase,0);assert.equal(forma.letra,'26px','el título al tamaño del de los carriles (--letra-2xl)');
- const caja=await boton.boundingBox();assert.ok(caja.height>=44,'toque de '+caja.height);
- // Foco con el teclado de verdad: el contorno de toda la app.
- for(let i=0;i<20;i++){await p.keyboard.press('Tab');if(await p.evaluate(()=>document.activeElement?.textContent==='Publicar un evento'))break;}const foco=await p.evaluate(()=>{const s=getComputedStyle(document.activeElement);return[document.activeElement.textContent,s.outlineStyle,parseFloat(s.outlineWidth)]});assert.deepEqual(foco,['Publicar un evento','solid',2]);
- // Un toque de verdad (clic por coordenadas) lleva al alta con la ciudad puesta.
- await p.mouse.click(caja.x+caja.width/2,caja.y+caja.height/2);await p.waitForURL(/\/nuevo\/evento\?ciudad=puebla$/);});
+/**
+ * Prueba de componente de Inicio por tiempo (OL-521, prototipo firmado «Inicio que responde»): `Inicio` real, con su `Cabecera`, la portada y sus
+ * estilos, el reloj fijo el lunes 7 de diciembre de 2026 a las 12:00 en la ciudad. Cubre el orden de la portada (Hoy, el banner, Exposiciones, Recién
+ * anunciado, el día siguiente abierto y el resto plegado), que no queda ningún carril viejo, el «Voy» elevado arriba a la izquierda de cada tarjeta de
+ * Hoy, las notas de las exposiciones y «Siguen abiertas», el festival que se abre en su sitio, «Ver N más», un día plegado con su resumen, «Ver más
+ * días», Cuándo filtrando la misma pantalla y la ciudad sin eventos (OL-454). Todos los toques, de verdad: clic por coordenadas en el centro del control.
+ * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
+ */
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
 
-test('un fallo de un stream conserva la causa y nunca se convierte en vacío',async t=>{const p=await pagina(t,'error');await p.locator('[data-eventos-listos=true]').waitFor({state:'attached'});assert.equal(await p.getByRole('heading',{name:/^¿Sabes de algo/}).count(),0);await p.evaluate(()=>window.fallar());await p.getByRole('alert').waitFor();assert.equal(await p.getByRole('heading',{name:/^¿Sabes de algo/}).count(),0);});
-test('«Festivales y expos» va después de «Esta semana», con la clase de cada tarjeta en su ceja y sin «Voy»; vacío no se pinta',async t=>{const p=await pagina(t,'visitar');await p.getByRole('heading',{name:'Festivales y expos',exact:true}).waitFor();const titulos=await p.locator('h2').allTextContents();assert.ok(titulos.indexOf('Festivales y expos')===titulos.indexOf('Esta semana')+1,titulos.join(' | '));const carril=p.locator('section',{has:p.getByRole('heading',{name:'Festivales y expos',exact:true})});assert.match(await carril.innerText(),/Hasta el sáb 31 de oct[\s\S]*Horario por confirmar/);
- // OL-370: la clase va en la ceja (la única letra espaciada de la tarjeta), «Expo» en corto; el sello de fecha, dentro de la portada arriba a la derecha.
- assert.deepEqual(await carril.locator('li').evaluateAll(ls=>ls.map(l=>[...l.querySelectorAll('span')].find(s=>getComputedStyle(s).letterSpacing!=='normal').innerText.trim())),['EXPO','FESTIVAL','EXPO'],'cada tarjeta dice qué es');assert.equal(await carril.getByRole('button',{name:/^Voy/}).count(),0,'una exposición no lleva «Voy»');const medidas=await carril.locator('li').evaluateAll(ls=>{const raiz=getComputedStyle(document.documentElement);return{ancho:parseFloat(raiz.getPropertyValue('--tarjeta-grande')),tarjetas:ls.map(l=>{const r=l.getBoundingClientRect(),portada=l.querySelector('a').firstElementChild.getBoundingClientRect(),sello=l.querySelector('span[title]').getBoundingClientRect();return{ancho:r.width,selloDentro:sello.top>=portada.top&&sello.right<=portada.right&&sello.bottom<=portada.top+portada.height/2}})}});assert.ok(medidas.tarjetas.every(t=>Math.abs(t.ancho-medidas.ancho)<1),'la tarjeta grande de «Destacados» (OL-347): '+JSON.stringify(medidas));assert.ok(medidas.tarjetas.every(t=>t.selloDentro),'el sello de fecha, arriba a la derecha de la portada: '+JSON.stringify(medidas));
- // OL-370: ninguna tarjeta de evento de Inicio lleva el botón de «Voy» (antes, «Esta semana» sí).
- assert.equal(await p.locator('section',{has:p.getByRole('heading',{name:'Esta semana',exact:true})}).getByRole('button',{name:/^Voy/}).count(),0);const q=await pagina(t,'semana');await q.getByRole('heading',{name:'Esta semana',exact:true}).waitFor();assert.equal(await q.getByRole('heading',{name:'Festivales y expos',exact:true}).count(),0);});
-test('solo con festivales y exposiciones Inicio no está vacío ni pinta Más adelante',async t=>{const p=await pagina(t,'solo-visitar');await p.getByRole('heading',{name:'Festivales y expos',exact:true}).waitFor();await p.locator('[data-eventos-listos=true]').waitFor({state:'attached'});assert.equal(await p.getByRole('heading',{name:/^¿Sabes de algo/}).count(),0);assert.equal(await p.getByRole('heading',{name:'Más adelante',exact:true}).count(),0);});
-test('OL-382 (D1 y D2): el carril estelar va primero, antes de «Tus planes», con la tarjeta XL+ de 280 (OL-387)',async t=>{const p=await pagina(t,'orden');await p.getByRole('heading',{name:'Destacados',exact:true}).waitFor();await p.getByRole('heading',{name:'Tus planes',exact:true}).waitFor();const titulos=await p.locator('h2').allTextContents();assert.deepEqual(titulos.slice(0,2),['Destacados','Tus planes'],titulos.join(' | '));const anchos=await p.locator('section',{has:p.getByRole('heading',{name:'Destacados',exact:true})}).locator('li > a').evaluateAll(as=>as.map(a=>[Math.round(a.getBoundingClientRect().width),Math.round(a.firstElementChild.getBoundingClientRect().height)]));assert.deepEqual(anchos,[[280,350],[280,350],[280,350]]);});
-// OL-387 (B1 firmado: «tras Destacados»): el banner va justo después del carril estelar y antes de «Tus planes». Desde OL-397 sale para todo el
-// mundo desde el primer día; desde OL-407, también si ya compartió (lo que guardaban los teléfonos antes: `compartido: true`).
-// `dias`: la lista de días guardada, o lo guardado tal cual.
-test('OL-387/OL-397/OL-407: el banner para compartir va tras el carril estelar, para todo el mundo desde el primer día, aunque ya haya compartido',async t=>{const p=await pagina(t,'orden',false,['2026-10-05','2026-10-06']);const banner=p.getByRole('region',{name:'Comparte la app'});await banner.waitFor();assert.equal(await llamado(p).count(),0,'con eventos, sin llamado (OL-454)');await p.getByRole('heading',{name:'Tus planes',exact:true}).waitFor();const orden=await p.evaluate(()=>{const b=document.querySelector('section[aria-label="Comparte la app"]');const h=[...document.querySelectorAll('h2')];const d=h.find(x=>x.textContent==='Destacados').closest('section');const pl=h.find(x=>x.textContent==='Tus planes').closest('section');return[!!(d.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING),!!(b.compareDocumentPosition(pl)&Node.DOCUMENT_POSITION_FOLLOWING),d.getBoundingClientRect().bottom<=b.getBoundingClientRect().top,b.getBoundingClientRect().bottom<=pl.getBoundingClientRect().top]});assert.deepEqual(orden,[true,true,true,true]);assert.equal(await banner.getByText('¿Te gusta Somos Nosotrxs?').count(),1);assert.equal(await banner.getByText('Comparte con tus amigxs.',{exact:true}).count(),1);
- // OL-397 (founder, la noche del 12: «mejor que lo vea todos siempre»): también en la segunda visita y sin sesión.
- const segunda=await pagina(t,'orden',false,['2026-10-06']);await segunda.getByRole('heading',{name:'Tus planes',exact:true}).waitFor();await segunda.getByRole('region',{name:'Comparte la app'}).waitFor();
- const sinSesion=await pagina(t,'semana',false,null);await sinSesion.getByRole('heading',{name:'Esta semana',exact:true}).waitFor();await sinSesion.getByRole('region',{name:'Comparte la app'}).waitFor();
- // OL-407 (founder, 14 oct: «Que el banner de compartir no se oculte al compartir una vez»): quien ya compartió lo sigue viendo.
- const yaCompartio=await pagina(t,'orden',false,{dias:['2026-10-06'],cerradoHasta:null,compartido:true});await yaCompartio.getByRole('heading',{name:'Tus planes',exact:true}).waitFor();await yaCompartio.getByRole('region',{name:'Comparte la app'}).waitFor();});
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const AHORA = "2026-12-07T18:00:00Z"; // lunes, 12:00 en la ciudad (seis horas detrás de UTC)
+const ZONA = "America/Mexico_City";
+const hora = (dia, h) => new Date(`${dia}T${h}:00-06:00`).toISOString();
+const ayer = "2026-12-06T18:00:00Z";
+const evento = (id, titulo, inicio, cambios = {}) => ({ id, slug: id, titulo, inicio, fin: null, imagen: null, precio: null, lugar_id: null, sitio_texto: "Foro", sitio_reservado: false, zona: ZONA, lugar: null, creado_en: "2026-11-01T10:00:00Z", van: 0, ...cambios });
+const expo = (id, titulo, desde, hasta, cambios = {}) => evento(id, titulo, hora(desde, "00:00"), { clase: "exposicion", fin: hora(hasta, "23:59"), ...cambios });
+const EVENTOS = [
+  // Hoy: tres eventos (un carril de tarjetas con «Voy»).
+  evento("h1", "Concierto de hoy", hora("2026-12-07", "19:00")),
+  evento("h2", "Cine de hoy", hora("2026-12-07", "20:00")),
+  evento("h3", "Lectura de hoy", hora("2026-12-07", "21:00")),
+  // Exposiciones: cierra el miércoles; abrió el viernes; dos que siguen abiertas.
+  expo("cierra", "Ecos de papel", "2026-11-01", "2026-12-09"),
+  expo("nueva", "Grabado potosino", "2026-12-04", "2026-12-31"),
+  expo("sigue1", "Fotovisión", "2026-09-01", "2027-01-10"),
+  expo("sigue2", "Barro y fuego", "2026-09-01", "2027-02-10"),
+  // Mañana: un festival con tres actos y seis eventos sueltos (siete piezas: se ven 4 y «Ver 3 más»).
+  evento("fest", "Festival de invierno", hora("2026-12-08", "17:00"), { clase: "festival", fin: hora("2026-12-13", "22:00"), programa: { registrados: 3 } }),
+  evento("a1", "Acto uno", hora("2026-12-08", "17:00"), { evento_padre_id: "fest" }),
+  evento("a2", "Acto dos", hora("2026-12-08", "18:00"), { evento_padre_id: "fest" }),
+  evento("a3", "Acto tres", hora("2026-12-08", "19:00"), { evento_padre_id: "fest" }),
+  ...[1, 2, 3, 4, 5, 6].map((n) => evento(`m${n}`, `Mañana ${n}`, hora("2026-12-08", `${17 + n}:30`))),
+  // El miércoles, dos eventos (plegado).
+  evento("x1", "Miércoles uno", hora("2026-12-09", "16:00")),
+  evento("x2", "Miércoles dos", hora("2026-12-09", "20:00")),
+  // Lejos de la semana: recién anunciados (publicados ayer) y uno viejo el 20.
+  evento("r1", "Recién uno", hora("2026-12-18", "19:00"), { creado_en: ayer }),
+  evento("r2", "Recién dos", hora("2026-12-19", "19:00"), { creado_en: ayer }),
+  evento("lejos", "El del domingo 20", hora("2026-12-20", "19:00")),
+];
+let browser, server, dir, origin;
+
+const mocks = {
+  "next/image": "import React from 'react';export default function Image({quality,...p}){return React.createElement('img',p)}",
+  "next/link": "import React from 'react';export function useLinkStatus(){return {pending:false}}export default function Link({replace,prefetch,...p}){return React.createElement('a',p)}",
+  "next/navigation": `import {useSyncExternalStore} from 'react';
+    const oyentes=new Set();const reemplazar=history.replaceState.bind(history);
+    history.replaceState=(...a)=>{reemplazar(...a);oyentes.forEach((f)=>f())};
+    const suscribir=(f)=>{oyentes.add(f);return()=>oyentes.delete(f)};
+    export const usePathname=()=>useSyncExternalStore(suscribir,()=>location.pathname);
+    export const useSearchParams=()=>new URLSearchParams(useSyncExternalStore(suscribir,()=>location.search));
+    export const useRouter=()=>({push(){},replace(){},refresh(){}});`,
+  "@/app/eventos/acciones": "export async function cambiarAsistencia(){return true}",
+  "./ConsentimientoAvisos": "export default function Consentimiento(){return null}",
+};
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), "inicio-portada-"));
+  await build({
+    absWorkingDir: root,
+    bundle: true,
+    outfile: join(dir, "app.js"),
+    jsx: "automatic",
+    loader: { ".png": "dataurl" },
+    stdin: {
+      resolveDir: root,
+      loader: "tsx",
+      contents: `
+      import React from 'react';import {createRoot} from 'react-dom/client';
+      import Inicio from './src/components/Inicio';import {filtrosDeUrl} from './src/lib/agenda';import './src/app/globals.css';
+      const q = new URLSearchParams(location.search);
+      const vacia = q.get('modo') === 'vacia';
+      const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 4, zona: '${ZONA}' };
+      const agenda = Promise.resolve({ eventos: vacia ? [] : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: null, destacados: [] });
+      const filtros = filtrosDeUrl({ desde: q.get('desde') ?? undefined, hasta: q.get('hasta') ?? undefined });
+      createRoot(document.getElementById('root')).render(<Inicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-12-07" zona={ciudad.zona} conSesion={false} avisos={null} filtrosIniciales={filtros} />);
+    `,
+    },
+    plugins: [
+      {
+        name: "dobles",
+        setup(b) {
+          b.onResolve({ filter: /.*/ }, (a) => (a.path in mocks ? { path: a.path, namespace: "mock" } : undefined));
+          b.onLoad({ filter: /.*/, namespace: "mock" }, (a) => ({ contents: mocks[a.path], loader: "js", resolveDir: root }));
+        },
+      },
+    ],
+  });
+  const assets = new Map([
+    ["/app.js", ["text/javascript", await readFile(join(dir, "app.js"))]],
+    ["/app.css", ["text/css", await readFile(join(dir, "app.css"))]],
+  ]);
+  const pagina = ["text/html", '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><style>:root{--fuente-bricolage:Arial}</style><div id="root"></div><script src="/app.js"></script>'];
+  server = createServer((req, res) => {
+    const a = assets.get(req.url.split("?")[0]) ?? pagina;
+    res.writeHead(200, { "Content-Type": `${a[0]}; charset=utf-8` });
+    res.end(a[1]);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : "playwright");
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_EXECUTABLE ?? (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : undefined) });
+});
+after(async () => {
+  await browser?.close();
+  await new Promise((r) => server?.close(r));
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+
+async function abrir(t, consulta = "") {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  t.after(() => c.close());
+  const p = await c.newPage();
+  const errores = [];
+  p.on("pageerror", (e) => errores.push(e.message));
+  t.after(() => assert.deepEqual(errores, []));
+  p.setDefaultTimeout(5000);
+  await p.clock.install({ time: new Date(AHORA) });
+  await p.goto(`${origin}/${consulta}`);
+  return p;
+}
+/** Un toque de verdad: el ratón en el centro del control, tras traerlo a la vista. */
+async function tocar(p, l) {
+  await l.scrollIntoViewIfNeeded();
+  const c = await l.boundingBox();
+  await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+}
+const titulos = (p) => p.locator("main h2, h2").evaluateAll((hs) => [...new Set(hs.map((h) => h.firstChild?.textContent?.trim() ?? ""))].filter(Boolean));
+
+test("el orden de la portada y ningún carril viejo", async (t) => {
+  const p = await abrir(t);
+  await p.getByRole("heading", { name: /^Recién anunciado/ }).waitFor();
+  const orden = await titulos(p);
+  const pos = (x) => orden.indexOf(x);
+  for (const x of ["Hoy", "Exposiciones", "Siguen abiertas", "Recién anunciado", "Mañana", "mié 9 de dic"]) assert.ok(pos(x) >= 0, `falta «${x}»: ${orden.join(" | ")}`);
+  assert.ok(pos("Hoy") < pos("Exposiciones") && pos("Exposiciones") < pos("Siguen abiertas") && pos("Siguen abiertas") < pos("Recién anunciado") && pos("Recién anunciado") < pos("Mañana") && pos("Mañana") < pos("mié 9 de dic"), orden.join(" | "));
+  for (const viejo of ["Ahora", "Destacados", "Tus planes", "Esta semana", "Festivales y expos", "Más adelante", "Lugares de la semana", "Artistas destacadxs", "Artistas de la semana", "Para visitar"]) assert.equal(pos(viejo), -1, `«${viejo}» ya no está en Inicio`);
+  // El banner para compartir, tras Hoy (OL-387); con eventos, sin el llamado a publicar.
+  await p.getByRole("region", { name: "Comparte la app" }).waitFor();
+  assert.equal(await p.getByRole("heading", { name: /^¿Sabes de algo/ }).count(), 0);
+  // Lo que está lejos de la semana espera tras «Ver más días».
+  assert.equal(await p.getByText("El del domingo 20", { exact: true }).count(), 0);
+});
+
+test("Hoy: un carril de tarjetas con «Voy» elevado arriba a la izquierda de cada una", async (t) => {
+  const p = await abrir(t);
+  const hoy = p.locator("section", { has: p.getByRole("heading", { name: "Hoy", exact: true }) });
+  await hoy.waitFor();
+  const medidas = await hoy.locator("li").evaluateAll((ls) =>
+    ls.map((l) => {
+      const tarjeta = l.querySelector("a").getBoundingClientRect();
+      const voy = l.querySelector("button").getBoundingClientRect();
+      return { dentro: voy.left >= tarjeta.left && voy.top >= tarjeta.top && voy.right <= tarjeta.left + tarjeta.width / 2 && voy.bottom <= tarjeta.top + tarjeta.height / 2, ancho: voy.width };
+    }),
+  );
+  assert.equal(medidas.length, 3);
+  assert.ok(medidas.every((m) => m.dentro && m.ancho >= 44), JSON.stringify(medidas));
+  assert.equal(await hoy.getByRole("button", { name: /^Voy/ }).count(), 3);
+});
+
+test("Exposiciones: las notas a la vista y «Siguen abiertas» se abre con un toque", async (t) => {
+  const p = await abrir(t);
+  const bloque = p.locator("section", { has: p.getByRole("heading", { name: /^Exposiciones/ }) });
+  await bloque.waitFor();
+  assert.match(await bloque.getByRole("heading").innerText(), /^Exposiciones\s*·\s*4$/, "el bloque cuenta todas las vigentes");
+  const texto = await bloque.innerText();
+  assert.match(texto, /Ecos de papel[\s\S]*Últimos días · hasta el mié 9 de dic/);
+  assert.match(texto, /Grabado potosino[\s\S]*Nueva · hasta el jue 31 de dic/);
+  assert.doesNotMatch(texto, /Fotovisión/);
+  const siguen = p.locator("details", { has: p.getByRole("heading", { name: "Siguen abiertas" }) });
+  assert.equal(await siguen.locator("summary small").innerText(), "2 exposiciones");
+  assert.equal(await siguen.getAttribute("open"), null);
+  await tocar(p, siguen.locator("summary"));
+  await siguen.getByText("Fotovisión", { exact: true }).waitFor();
+  assert.notEqual(await siguen.getAttribute("open"), null);
+});
+
+test("Mañana abierto: el festival es un renglón que se abre en su sitio y «Ver 3 más» enseña el resto", async (t) => {
+  const p = await abrir(t);
+  const manana = p.locator("section", { has: p.getByRole("heading", { name: /^Mañana/ }) });
+  await manana.waitFor();
+  const cabeza = manana.getByRole("button", { name: /Festival de invierno/ });
+  assert.match(await cabeza.innerText(), /3 actividades · 5:00–7:00 pm/);
+  assert.equal(await cabeza.getAttribute("aria-expanded"), "false");
+  assert.equal(await p.getByText("Acto dos", { exact: true }).count(), 0);
+  await tocar(p, cabeza);
+  await p.getByText("Acto dos", { exact: true }).waitFor();
+  assert.equal(await cabeza.getAttribute("aria-expanded"), "true");
+  // Siete piezas: se ven 4 (el festival y tres sueltos) y «Ver 3 más».
+  assert.equal(await p.getByText("Mañana 6", { exact: true }).count(), 0);
+  const mas = p.getByRole("button", { name: "Ver 3 más" });
+  await tocar(p, mas);
+  await p.getByText("Mañana 6", { exact: true }).waitFor();
+  assert.equal(await p.getByRole("button", { name: "Ver 3 más" }).count(), 0);
+});
+
+test("un día plegado dice cuántos y de qué hora a qué hora, y se abre con un toque", async (t) => {
+  const p = await abrir(t);
+  const dia = p.locator("details", { has: p.getByRole("heading", { name: "mié 9 de dic" }) });
+  await dia.waitFor();
+  assert.equal(await dia.locator("summary small").innerText(), "2 eventos · 4:00–8:00 pm");
+  await tocar(p, dia.locator("summary"));
+  await dia.getByText("Miércoles dos", { exact: true }).waitFor();
+});
+
+test("«Ver más días» suma los siguientes días con eventos, plegados, y desaparece cuando no hay más", async (t) => {
+  const p = await abrir(t);
+  const boton = p.getByRole("button", { name: "Ver más días" });
+  await boton.waitFor();
+  const url = p.url();
+  await tocar(p, boton);
+  await p.locator("details", { has: p.getByRole("heading", { name: "dom 20 de dic" }) }).waitFor();
+  assert.equal(await p.getByRole("button", { name: "Ver más días" }).count(), 0);
+  assert.equal(p.url(), url, "no navega");
+});
+
+test("Cuándo filtra la misma pantalla: la lista de la agenda en vez de la portada", async (t) => {
+  const p = await abrir(t, "?desde=2026-12-09");
+  await p.getByText("Miércoles uno", { exact: true }).waitFor();
+  assert.equal(await p.getByRole("heading", { name: "Hoy", exact: true }).count(), 0);
+  assert.equal(await p.getByRole("button", { name: "Ver más días" }).count(), 0);
+  assert.equal(await p.getByText("Concierto de hoy", { exact: true }).count(), 0);
+});
+
+test("una ciudad sin eventos: el llamado a publicar y nada más (OL-454)", async (t) => {
+  const p = await abrir(t, "?modo=vacia");
+  await p.getByRole("heading", { name: "¿Sabes de algo que pase en San Luis Potosí?", exact: true }).waitFor();
+  assert.equal(await p.getByRole("region", { name: "Comparte la app" }).count(), 0);
+  assert.equal(await p.getByRole("link", { name: "Publicar un evento", exact: true }).getAttribute("href"), "/nuevo/evento?ciudad=san-luis-potosi");
+  assert.equal(await p.getByRole("button", { name: "Ver más días" }).count(), 0);
+  assert.equal(await p.getByRole("heading", { name: /^Exposiciones/ }).count(), 0);
+});

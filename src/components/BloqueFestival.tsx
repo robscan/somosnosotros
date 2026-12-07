@@ -6,7 +6,7 @@ import type { Asistencia } from "@/lib/deslizar";
 import { claveDe } from "@/lib/ocurrencias";
 import RenglonEvento from "./RenglonEvento";
 import type { EstadoBotonRenglon } from "./ui/BotonRenglon";
-import { IconoChevronDerecha, IconoEtiqueta } from "./ui/Iconos";
+import { IconoCaret, IconoChevronDerecha, IconoEtiqueta } from "./ui/Iconos";
 import renglon from "./ui/Renglon.module.css";
 import styles from "./BloqueFestival.module.css";
 
@@ -26,6 +26,9 @@ type Props = {
   conDia?: boolean;
   /** En la ficha de un lugar el sitio es obvio: no se repite. */
   sinSitio?: boolean;
+  /** OL-521 (Inicio por tiempo): el festival es un solo renglón que se abre ahí mismo. Su cabeza es un botón con lo que trae ese día («3 actividades ·
+   *  5:00–7:00 pm», `resumen`) y el caret; sus actos, solo abierto. A la ficha del festival se llega desde cualquiera de sus actos. */
+  plegado?: { abierto: boolean; onCambiar: (abierto: boolean) => void; resumen: string };
 };
 
 /**
@@ -37,16 +40,26 @@ type Props = {
  * En las fichas de lugar y de artista (OL-410, «F Bloque como Agenda»), el mismo bloque con todas las funciones del festival ahí, cada una con su
  * día y su hora (`conDia`), y su cuándo y cuántas son en la cabecera (`nota`); un festival de la ficha sin actos todavía es solo la cabecera.
  */
-export default function BloqueFestival({ marco, actos, esHoy, estado, boton, nota, conDia = false, sinSitio = false }: Props) {
+export default function BloqueFestival({ marco, actos, esHoy, estado, boton, nota, conDia = false, sinSitio = false, plegado }: Props) {
+  const abierto = !plegado || plegado.abierto;
   return (
     <li className={styles.bloque}>
-      <Link href={hrefEvento(marco)} className={`${renglon.dato} ${styles.cabeza}`}>
-        <IconoEtiqueta width={20} height={20} />
-        <b>{marco.titulo}</b>
-        <small>{nota ?? textoBloque(Math.max(marco.programa?.registrados ?? 0, actos.length), actos.length, esHoy)}</small>
-        <IconoChevronDerecha />
-      </Link>
-      {actos.length > 0 && (
+      {plegado ? (
+        <button type="button" className={`${renglon.dato} ${styles.cabeza} ${styles.plegable}`} aria-expanded={plegado.abierto} onClick={() => plegado.onCambiar(!plegado.abierto)}>
+          <IconoEtiqueta width={20} height={20} />
+          <b>{marco.titulo}</b>
+          <small>{plegado.resumen}</small>
+          <IconoCaret />
+        </button>
+      ) : (
+        <Link href={hrefEvento(marco)} className={`${renglon.dato} ${styles.cabeza}`}>
+          <IconoEtiqueta width={20} height={20} />
+          <b>{marco.titulo}</b>
+          <small>{nota ?? textoBloque(Math.max(marco.programa?.registrados ?? 0, actos.length), actos.length, esHoy)}</small>
+          <IconoChevronDerecha />
+        </Link>
+      )}
+      {abierto && actos.length > 0 && (
         <ul>
           {actos.map((a) => (
             <RenglonEvento key={claveDe(a)} evento={a} conDia={conDia} sinSitio={sinSitio} estado={estado(a.id)} boton={boton(a)} />

@@ -95,9 +95,9 @@ describe("«Para visitar»: vigencia, orden y horario", () => {
   });
   it("textos: hasta cuándo y el título de la sección", () => {
     expect(textoHastaEl(ecos, ahora)).toBe("hasta el sáb 31 de oct");
-    expect(tituloParaVisitar(HOY, HOY)).toBe("Para visitar hoy");
-    expect(tituloParaVisitar("2026-10-08", HOY)).toBe("Para visitar mañana");
-    expect(tituloParaVisitar("2026-10-10", HOY, ahora, ZONA)).toBe("Para visitar el sáb 10 de oct");
+    expect(tituloParaVisitar(HOY, HOY)).toBe("Exposiciones para visitar hoy");
+    expect(tituloParaVisitar("2026-10-08", HOY)).toBe("Exposiciones para visitar mañana");
+    expect(tituloParaVisitar("2026-10-10", HOY, ahora, ZONA)).toBe("Exposiciones para visitar el sáb 10 de oct");
   });
 });
 
@@ -162,9 +162,9 @@ describe("los números de la agenda", () => {
     expect(contarAgenda(agenda(), con({ que: "exposiciones" }), HOY, undefined, ahora)).toEqual({ renglones: 0, visitar: 5 });
   });
   it("lo que dice el botón", () => {
-    expect(textoVer({ renglones: 9, visitar: 1 })).toBe("Ver 9 eventos y 1 para visitar");
+    expect(textoVer({ renglones: 9, visitar: 1 })).toBe("Ver 9 eventos y 1 exposición");
     expect(textoVer({ renglones: 1, visitar: 0 })).toBe("Ver 1 evento");
-    expect(textoVer({ renglones: 0, visitar: 2 })).toBe("Ver 2 para visitar");
+    expect(textoVer({ renglones: 0, visitar: 2 })).toBe("Ver 2 exposiciones");
     expect(textoVer({ renglones: 0, visitar: 0 })).toBe("Sin eventos");
     expect(textoVer({ renglones: 0, visitar: 5 }, "exposiciones")).toBe("Ver 5 exposiciones");
     expect(textoVer({ renglones: 0, visitar: 0 }, "exposiciones")).toBe("Sin exposiciones");
