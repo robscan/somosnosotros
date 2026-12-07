@@ -1,7 +1,7 @@
 import { GENERICAS_EVENTO, palabrasDeTitulo } from "../cargaEventos";
 import { resumenTaller, ultimoDiaDelPeriodo, rangoDelPeriodo } from "../claseEvento";
 import { claseSugerida, esClase, type Clase } from "../eventos";
-import { diaConMesDe, diaLocal, isoALocal, ZONA_INICIAL } from "../fechas";
+import { diaConMesDe, diaLocal, esDeVariosDias, isoALocal, ZONA_INICIAL } from "../fechas";
 import { normalizarNombre } from "../lugares";
 
 /**
@@ -20,7 +20,10 @@ import { normalizarNombre } from "../lugares";
  *   · `sesiones`         [{ inicio, fin? }] (ISO): las funciones de un taller o de un evento de días seguidos, en una sola propuesta.
  *   · `serie`            { fechas: [ISO…], cada: días | null }: una de varias fechas del mismo evento en el mismo sitio (una propuesta por
  *                        fecha: la app no tiene una clase para series).
- *   · `termina`          en una exposición (la inauguración de una exposición con su periodo): el final del día de cierre (ISO).
+ *   · `termina`          en una exposición (la inauguración de una exposición con su periodo): el final del día de cierre (ISO). Sin él, una
+ *                        exposición cuyo `fin` cae otro día toma ese fin como cierre (OL-522).
+ *   · `visita`           true: una exposición abierta (sin inauguración), del primer al último día (OL-448).
+ *   · `fin`              sin `sesiones`, un fin en otro día (no una noche) es un evento de días seguidos con el mismo horario (OL-310, OL-522).
  *   · `exposicion`       el nombre de la exposición que abre esa inauguración.
  *   · `variantes`        otros títulos con que la agenda trajo la misma función (se quedó la más completa).
  *   · `lat`, `lng`, `direccion_mapa`   el punto que el mapa dio al sitio (fuera del directorio) dentro de la ciudad.
@@ -28,6 +31,9 @@ import { normalizarNombre } from "../lugares";
  *                        artista (de la misma corrida) que la crea al aceptarse. Al publicar el evento se liga en `eventos_artistas` a las
  *                        fichas que ya existen (`artistasDeDatos`); lo que no tiene ficha todavía se queda sin ligar (sin fallar).
  */
+
+/** Cuántas sesiones guarda la base por evento (`eventos_sesiones`, `validar_integridad_sesiones`: de 2 a 31). */
+export const MAX_SESIONES = 31;
 
 export type SesionPropuesta = { inicio: string; fin: string | null };
 export type SeriePropuesta = { fechas: string[]; cada: number | null };
@@ -56,14 +62,19 @@ export function leerFormaEvento(datos: Record<string, unknown>): FormaEvento {
   const sesiones = (Array.isArray(datos.sesiones) ? datos.sesiones : [])
     .map((s) => ({ inicio: iso(objeto(s).inicio), fin: iso(objeto(s).fin) }))
     .filter((s): s is SesionPropuesta => !!s.inicio)
-    .sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio))
-    .slice(0, 31);
+    // Todas: más de las que caben en un evento (`MAX_SESIONES`) no se cortan aquí en silencio; al publicar se dice (OL-522).
+    .sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio));
   const serie = objeto(datos.serie);
   const fechas = (Array.isArray(serie.fechas) ? serie.fechas : []).map(iso).filter((f): f is string => !!f);
   const cada = typeof serie.cada === "number" && Number.isFinite(serie.cada) && serie.cada > 0 ? serie.cada : null;
   const actos = typeof datos.actos === "number" && Number.isFinite(datos.actos) ? Math.max(0, Math.floor(datos.actos)) : 0;
+  const clase: Clase = esClase(datos.clase) ? datos.clase : "puntual";
+  // Una exposición sin `termina` cuyo fin cae otro día (no una noche, `esDeVariosDias`; OL-522): ese fin es su cierre. Antes se publicaba de un solo día.
+  const inicio = iso(datos.inicio);
+  const fin = iso(datos.fin);
+  const cierre = clase === "exposicion" && inicio && fin && esDeVariosDias(inicio, fin) ? fin : null;
   return {
-    clase: esClase(datos.clase) ? datos.clase : "puntual",
+    clase,
     marco: UUID.test(marcoId) ? { id: marcoId, titulo: texto(marco.titulo, 120) || "su festival" } : null,
     marcoPropuesto: typeof datos.marco_propuesto === "string" && UUID.test(datos.marco_propuesto) ? datos.marco_propuesto : null,
     programa: texto(datos.programa, 120) || null,
@@ -71,7 +82,7 @@ export function leerFormaEvento(datos: Record<string, unknown>): FormaEvento {
     actos,
     sesiones: sesiones.length >= 2 ? sesiones : [],
     serie: fechas.length >= 2 ? { fechas: [...new Set(fechas)].sort(), cada } : null,
-    termina: iso(datos.termina),
+    termina: iso(datos.termina) ?? cierre,
     exposicion: texto(datos.exposicion, 120) || null,
   };
 }
@@ -252,8 +263,11 @@ export function etiquetaDeForma(datos: Record<string, unknown>, ahora: Date = ne
   const hoy = diaLocal(ahora, zona);
   if (f.marco) return { que: `Acto de «${f.marco.titulo}»`, detalle: null, espera: null };
   if (f.marcoPropuesto) return { que: `Acto de «${f.programa ?? "su festival"}»`, detalle: null, espera: f.espera };
+  const fin = iso(datos.fin);
+  // Días seguidos con el mismo horario, sin sesiones (OL-310): «Evento de 3 días» con su periodo (OL-522: antes no se decía y se publicaba de un día).
+  const varios = !!inicio && !!fin && !f.sesiones.length && esDeVariosDias(inicio, fin, zona);
   if (f.clase === "festival") {
-    const detalle = inicio ? rangoDelPeriodo(inicio, f.termina, zona, ahora) : null;
+    const detalle = inicio ? rangoDelPeriodo(inicio, f.termina ?? (varios ? fin : null), zona, ahora) : null;
     return { que: f.actos ? `Festival · ${plural(f.actos, "acto", "actos")}` : "Festival", detalle, espera: null };
   }
   if (f.clase === "exposicion" && f.termina) {
@@ -270,5 +284,9 @@ export function etiquetaDeForma(datos: Record<string, unknown>, ahora: Date = ne
     return { que: `Serie · ${plural(f.serie.fechas.length, "fecha", "fechas")}${cada}`, detalle: diasYHora(fechas, hoy, zona), espera: null };
   }
   if (f.clase === "taller") return { que: "Taller", detalle: null, espera: null };
+  if (varios) {
+    const dias = entre(diaLocal(new Date(inicio!), zona), ultimoDiaDelPeriodo(inicio!, fin, zona)) + 1;
+    return { que: `Evento de ${dias} días`, detalle: rangoDelPeriodo(inicio!, fin, zona, ahora), espera: null };
+  }
   return null;
 }

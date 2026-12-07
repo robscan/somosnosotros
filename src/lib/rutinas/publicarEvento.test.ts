@@ -281,3 +281,95 @@ describe("los artistas del evento al publicarlo (OL-462)", () => {
     ]);
   });
 });
+
+/**
+ * OL-522: lo que se aprueba es lo que se publica. Obras con temporada y exposiciones se publicaban de un día, sin fin; el precio en rango, con
+ * su primera cifra. Lo que no se puede guardar tal como viene no se publica y la frase dice qué falta; lo que se guarda distinto va en `avisos`.
+ */
+describe("lo que se aprueba es lo que se publica (OL-522)", () => {
+  const MRP = "00000000-0000-4000-8000-00000000a004";
+  const CON_MUSEO: LugarDeCiudad[] = [...LUGARES, { id: MRP, nombre: "Museo Regional Potosino", ciudad: "San Luis Potosí", zona: ZONA, direccion: "Galeana 450" }];
+  const dep = (db: ReturnType<typeof mundo>["db"]) => ({ db, mapbox, ahora: AHORA });
+  const l = (x: string) => localAIso(x, ZONA)!;
+
+  it("un fin a varios días sin sesiones: días seguidos con el mismo horario, del primer día al último (sin filas), y se avisa", async () => {
+    const base = mundo();
+    const r = await prepararEvento(dep(base.db), datos({ titulo: "Pastorela", inicio: l("2026-10-23T19:00"), fin: l("2026-10-25T21:00"), precio: "$300 a $700" }), SLP, LUGARES, ADMIN);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.fila).toMatchObject({ clase: "puntual", inicio: l("2026-10-23T19:00"), fin: l("2026-10-25T21:00"), precio: "$300 a $700" });
+    expect(r.cuando).toBe("del 2026-10-23 al 2026-10-25, 19:00–21:00 cada día");
+    expect(r.costo).toBe("$300 a $700");
+    expect(r.avisos).toEqual(["se publica como todos los días del 2026-10-23 al 2026-10-25 con el mismo horario; si no es diario, escribe sus funciones en `sesiones`"]);
+    await insertarEvento(base.db, r.fila);
+    expect(base.tablas.eventos_sesiones ?? []).toHaveLength(0);
+    // Sin hora de fin: hasta el final de su último día, como el alta.
+    const sinHora = await prepararEvento(dep(mundo().db), datos({ inicio: l("2026-10-23T19:00"), fin: l("2026-10-25T23:59") }), SLP, LUGARES, ADMIN);
+    expect(sinHora.ok && sinHora.cuando).toBe("del 2026-10-23 al 2026-10-25, 19:00 cada día");
+    // Una noche que acaba de madrugada sigue siendo de un día.
+    const noche = await prepararEvento(dep(mundo().db), datos({ inicio: l("2026-10-23T22:00"), fin: l("2026-10-24T02:00") }), SLP, LUGARES, ADMIN);
+    expect(noche.ok && noche.fila.fin).toBe(l("2026-10-24T02:00"));
+    expect(noche.ok && noche.avisos).toEqual([]);
+  });
+
+  it("uno que ya empezó y no ha terminado se publica desde hoy, a su hora; un taller así no se publica: le faltan sus sesiones", async () => {
+    const r = await prepararEvento(dep(mundo().db), datos({ inicio: l("2026-10-18T19:00"), fin: l("2026-10-26T21:00") }), SLP, LUGARES, ADMIN);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.fila).toMatchObject({ inicio: l("2026-10-21T19:00"), fin: l("2026-10-26T21:00") });
+    expect(r.avisos).toContain("ya empezó: se publica desde hoy, 2026-10-21");
+    const taller = await prepararEvento(dep(mundo().db), datos({ clase: "taller", inicio: l("2026-10-23T10:00"), fin: l("2026-10-25T12:00") }), SLP, LUGARES, ADMIN);
+    expect(taller).toEqual({ ok: false, motivo: "invalido", error: "No se publicó: el taller va del 2026-10-23 al 2026-10-25 y la propuesta no dice sus sesiones (el día y la hora de cada una)." });
+  });
+
+  it("una exposición con su periodo en `fin` y sin `termina`: exposición del primer al último día, no un evento de un día", async () => {
+    // Sin hora: abierta, del primer minuto al último del cierre.
+    const abierta = await prepararEvento(dep(mundo().db), datos({ titulo: "Raíces", clase: "exposicion", lugar: "Museo Regional Potosino", inicio: l("2026-10-24T00:00"), fin: l("2026-11-30T23:59"), precio: "" }), SLP, CON_MUSEO, ADMIN);
+    if (!abierta.ok) throw new Error(abierta.error);
+    expect(abierta.fila).toMatchObject({ clase: "exposicion", inicio: l("2026-10-24T00:00"), fin: l("2026-11-30T23:59") });
+    expect(abierta.cuando).toBe("exposición del 2026-10-24 al 2026-11-30");
+    // Con hora: la inauguración ese día y la exposición ligada hasta el cierre.
+    const base = mundo();
+    const conInauguracion = await prepararEvento(dep(base.db), datos({ titulo: "Inauguración: Raíces", clase: "exposicion", lugar: "Museo Regional Potosino", inicio: l("2026-10-24T19:00"), fin: l("2026-11-30T23:59") }), SLP, CON_MUSEO, ADMIN);
+    if (!conInauguracion.ok) throw new Error(conInauguracion.error);
+    expect(conInauguracion.fila).toMatchObject({ clase: "puntual", inicio: l("2026-10-24T19:00"), fin: null });
+    expect(conInauguracion.cuando).toBe("inauguración 2026-10-24 19:00; exposición «Raíces» del 2026-10-24 al 2026-11-30");
+    await insertarEvento(base.db, conInauguracion.fila);
+    expect(base.tablas.eventos.find((e) => e.clase === "exposicion")).toMatchObject({ titulo: "Raíces", inicio: l("2026-10-24T00:00"), fin: l("2026-11-30T23:59") });
+  });
+
+  it("una temporada de jueves a domingo, tres semanas: doce funciones, cada una en su día", async () => {
+    const dias = ["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08"];
+    const sesiones = dias.map((d) => ({ inicio: l(`${d}T20:00`), fin: l(`${d}T21:30`) }));
+    const base = mundo();
+    const r = await prepararEvento(dep(base.db), datos({ titulo: "La casa de Bernarda Alba", inicio: sesiones[0].inicio, fin: sesiones[0].fin, sesiones, precio: "$250" }), SLP, LUGARES, ADMIN);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.fila).toMatchObject({ clase: "puntual", inicio: l("2026-10-22T20:00"), fin: l("2026-11-08T21:30") });
+    expect(r.cuando).toBe("12 funciones: primera 2026-10-22 20:00, última 2026-11-08 20:00");
+    expect(r.avisos).toEqual([]);
+    await insertarEvento(base.db, r.fila);
+    expect(base.tablas.eventos_sesiones).toHaveLength(12);
+  });
+
+  it("más de 31 funciones o dos el mismo día: no se publica y se dice por qué (antes se cortaban calladas)", async () => {
+    const dias = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 9, 22 + i * 2)).toISOString().slice(0, 10));
+    const muchas = dias.map((d) => ({ inicio: l(`${d}T20:00`), fin: null }));
+    const r = await prepararEvento(dep(mundo().db), datos({ inicio: muchas[0].inicio, sesiones: muchas }), SLP, LUGARES, ADMIN);
+    expect(r).toEqual({ ok: false, motivo: "invalido", error: "No se publicó: tiene 40 funciones y un evento guarda hasta 31. Pártela en dos propuestas (por ejemplo, una por mes)." });
+    const dobles = [l("2026-10-24T17:00"), l("2026-10-24T20:00"), l("2026-10-25T20:00")].map((inicio) => ({ inicio }));
+    const d = await prepararEvento(dep(mundo().db), datos({ inicio: dobles[0].inicio, sesiones: dobles }), SLP, LUGARES, ADMIN);
+    expect(d).toEqual({ ok: false, motivo: "invalido", error: "No se publicó: tiene dos funciones el 2026-10-24 y un evento guarda una por día. Deja una o propón la otra aparte." });
+    // Días seguidos con el mismo horario no llevan filas: 40 días seguidos sí caben.
+    const seguidos = Array.from({ length: 40 }, (_, i) => ({ inicio: l(`${new Date(Date.UTC(2026, 9, 22 + i)).toISOString().slice(0, 10)}T10:00`), fin: null }));
+    expect((await prepararEvento(dep(mundo().db), datos({ inicio: seguidos[0].inicio, sesiones: seguidos }), SLP, LUGARES, ADMIN)).ok).toBe(true);
+  });
+
+  it("el precio: un rango y una cooperación con cifras se guardan enteros; un evento suelto sin precio sale «Gratis» y se avisa", async () => {
+    const rango = await prepararEvento(dep(mundo().db), datos({ precio: "de $300 a $700" }), SLP, LUGARES, ADMIN);
+    expect(rango.ok && [rango.fila.precio, rango.fila.descripcion, rango.avisos]).toEqual(["$300 a $700", "Un recital de guitarra clásica con alumnos del conservatorio.", []]);
+    const donativo = await prepararEvento(dep(mundo().db), datos({ precio: "Donativo de $400 a $800" }), SLP, LUGARES, ADMIN);
+    expect(donativo.ok && [donativo.fila.precio, donativo.costo]).toEqual(["Cooperación: $400 a $800", "Cooperación: $400 a $800"]);
+    const lista = await prepararEvento(dep(mundo().db), datos({ precio: "$150 general, $100 niños" }), SLP, LUGARES, ADMIN);
+    expect(lista.ok && [lista.fila.precio, lista.avisos]).toEqual(["$150", ["el costo «$150 general, $100 niños» se guarda como «$150»; el texto completo va al final de la descripción"]]);
+    const sinPrecio = await prepararEvento(dep(mundo().db), datos({ precio: "" }), SLP, LUGARES, ADMIN);
+    expect(sinPrecio.ok && [sinPrecio.fila.precio, sinPrecio.costo, sinPrecio.avisos]).toEqual([null, "Gratis", ["no trae precio: se publica como «Gratis»"]]);
+  });
+});

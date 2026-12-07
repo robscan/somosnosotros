@@ -153,3 +153,25 @@ describe("los artistas de un evento propuesto (OL-462)", () => {
     expect(artistasDeDatos({ artistas: "Martha" })).toEqual([]);
   });
 });
+
+describe("lo que la bandeja dice de lo que dura varios días (OL-522)", () => {
+  const Z = "America/Mexico_City";
+  const AHORA_522 = new Date("2026-10-21T16:00:00Z");
+  const l = (x: string) => localAIso(x, Z)!;
+
+  it("un fin en otro día sin sesiones: «Evento de 3 días» con su periodo; una noche, como siempre", () => {
+    expect(etiquetaDeForma({ inicio: l("2026-10-23T19:00"), fin: l("2026-10-25T21:00") }, AHORA_522, Z)).toEqual({ que: "Evento de 3 días", detalle: "Del 23 al 25 de oct", espera: null });
+    expect(etiquetaDeForma({ inicio: l("2026-10-23T22:00"), fin: l("2026-10-24T02:00") }, AHORA_522, Z)).toBeNull();
+  });
+
+  it("una exposición con su periodo en `fin` y sin `termina`: se dice hasta cuándo, como la de `termina`", () => {
+    const f = leerFormaEvento({ clase: "exposicion", inicio: l("2026-10-24T00:00"), fin: l("2026-11-30T23:59") });
+    expect(f.termina).toBe(l("2026-11-30T23:59"));
+    expect(etiquetaDeForma({ clase: "exposicion", inicio: l("2026-10-24T00:00"), fin: l("2026-11-30T23:59") }, AHORA_522, Z)?.que).toBe("Exposición · hasta el lun 30 de nov");
+  });
+
+  it("las sesiones no se cortan a 31 en silencio: se leen todas (la publicación dice si caben)", () => {
+    const sesiones = Array.from({ length: 40 }, (_, i) => ({ inicio: new Date(Date.UTC(2026, 10, 1 + i, 2)).toISOString() }));
+    expect(leerFormaEvento({ sesiones }).sesiones).toHaveLength(40);
+  });
+});

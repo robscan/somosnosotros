@@ -16,12 +16,23 @@ import { normalizarNombre } from "./lugares";
  *     en un evento suelto (la agenda de Cultura calla el costo cuando es gratis).
  * `nota`: el texto de la agenda cuando dice más de lo que cabe en el costo, para que no se pierda (`conNotaDeCosto` lo pone al final de la
  * descripción como «Costo: …»). Lo que ya es solo el costo («Entrada libre», «$150», «Cooperación voluntaria») no deja nota.
+ *
+ * OL-522 (lo que se aprueba es lo que se publica; antes se publicaba «$300» por «$300 a $700» y «Cooperación solidaria» por «Donativo de $400
+ * a $800»): dos casos guardan el costo entero en `precio` (`texto`), donde se lee el costo (ficha, renglón, tarjeta), sin nota repetida:
+ *   · Un rango de cifras, y solo eso («$300 a $700», «$300 - $700», «$300–$700», «de $300 a $700», «entre 300 y 700 pesos», también con
+ *     «Boletos:» o «Entrada» delante) → `precio`, guardado como «$300 a $700». Sigue siendo «con costo» en los filtros (`claseDeCosto`).
+ *   · Una cooperación con cifras («Donativo de $400 a $800», «Cooperación voluntaria, sugerida $50») → `cooperacion`, guardada como
+ *     «Cooperación: $400 a $800» o «Cooperación sugerida: $50» (empieza por «Cooperación»: sigue siendo cooperación en los filtros). Si dice
+ *     algo más que la cooperación y sus cifras, el texto de la agenda queda además como nota.
+ * Una lista de precios distintos («$150 general, $100 niños») sigue como antes: el primero, con su nota.
  */
 export type CostoDeAgenda = {
   costo: "gratis" | "cooperacion" | "precio" | "por_confirmar";
   /** La cifra del precio, sin «$» («150»); vacío si no es `precio`. */
   precio: string;
   nota: string | null;
+  /** OL-522: lo que se guarda tal cual en `precio` (un rango, una cooperación con cifras); sin él, lo de siempre. */
+  texto?: string;
 };
 
 const VOLUNTARIA = /^(?:(?:entrada|acceso|ingreso) )?(?:con )?(?:cooperacion|donativo|donacion|aportacion|a voluntad|cuota voluntaria)\b/;
@@ -43,12 +54,55 @@ function cifraDePrecio(t: string): string | null {
   return null;
 }
 
+const CIFRA = String.raw`\d[\d.,]*`;
+const MONEDA = String.raw`(?:pesos|mxn|m\.?\s?n\.?)`;
+/** «$300 a $700», «$300 - $700», «$300–$700», «de $300 a $700», «entre 300 y 700 pesos» (con «$» o «pesos» en alguna de las dos cifras). */
+const RANGO = new RegExp(String.raw`(?:\b(de|desde|entre)\s+)?(\$\s*)?(${CIFRA})\s*(${MONEDA})?(?:\s*[-–—]\s*|\s+(a|al|hasta|y)\s+)(\$\s*)?(${CIFRA})\s*(${MONEDA})?(?!\d)`, "i");
+/** Lo que puede ir delante de un rango sin decir más que el costo («Boletos: $300 a $700», «Entrada general $300 a $700»). */
+const ANTES_DEL_RANGO = /^(?:(?:costo|precio|precios|boletos?|entradas?|acceso|admision|cover|general)\s*)*$/;
+/** Las palabras de una cooperación que no dicen nada más que la cooperación y sus cifras («Donativo de $400 a $800»). */
+const DE_LA_COOPERACION = new Set([
+  "entrada", "acceso", "ingreso", "con", "cooperacion", "donativo", "donacion", "aportacion", "a", "voluntad", "cuota", "voluntaria", "voluntario",
+  "solidaria", "libre", "sugerida", "sugerido", "minima", "minimo", "de", "desde", "entre", "y", "al", "hasta", "pesos", "mxn", "m", "n", "mn",
+]);
+
+/** Un rango de precios en el texto: sus dos cifras (sin «$») y si el texto no dice nada más que el rango (`entero`). Null si no hay. */
+export function rangoDePrecio(t: string): { desde: string; hasta: string; entero: boolean } | null {
+  const m = RANGO.exec(t);
+  if (!m) return null;
+  const [, prefijo, signo1, c1, moneda1, separador, signo2, c2, moneda2] = m;
+  if (!(signo1 || signo2 || moneda1 || moneda2)) return null;
+  if (separador?.toLowerCase() === "y" && prefijo?.toLowerCase() !== "entre") return null;
+  const desde = extraerNumero(c1);
+  const hasta = extraerNumero(c2);
+  if (!/^\d{1,6}$/.test(desde) || !/^\d{1,6}$/.test(hasta) || Number(desde) >= Number(hasta)) return null;
+  const antes = normalizarNombre(t.slice(0, m.index));
+  const despues = t.slice(m.index + m[0].length).replace(/[\s.;:]+/g, "");
+  return { desde: String(Number(desde)), hasta: String(Number(hasta)), entero: ANTES_DEL_RANGO.test(antes) && !despues };
+}
+
+/** Las cifras de una cooperación como se dicen: «$400 a $800», «$50»; null si no dice ninguna. */
+function cifrasDeCooperacion(t: string): string | null {
+  const rango = rangoDePrecio(t);
+  if (rango) return `$${rango.desde} a $${rango.hasta}`;
+  const cifra = cifraDePrecio(t);
+  return cifra && cifra !== "0" ? `$${cifra}` : null;
+}
+
 export function costoDeAgenda(texto: string | null | undefined, opcional: boolean): CostoDeAgenda {
   const t = (texto ?? "").replace(/\s+/g, " ").trim();
   if (!t) return { costo: opcional ? "por_confirmar" : "gratis", precio: "", nota: null };
   const n = normalizarNombre(t);
   if (SOLO_POR_CONFIRMAR.test(n)) return { costo: "por_confirmar", precio: "", nota: null };
-  if (VOLUNTARIA.test(n)) return { costo: "cooperacion", precio: "", nota: SOLO_VOLUNTARIA.test(n) ? null : t };
+  if (VOLUNTARIA.test(n)) {
+    const cifras = cifrasDeCooperacion(t);
+    if (!cifras) return { costo: "cooperacion", precio: "", nota: SOLO_VOLUNTARIA.test(n) ? null : t };
+    const como = /\bsugerid[oa]\b/.test(n) ? " sugerida" : /\bminim[oa]\b/.test(n) ? " mínima" : "";
+    const solo = n.split(" ").every((w) => DE_LA_COOPERACION.has(w) || /^\d+$/.test(w));
+    return { costo: "cooperacion", precio: "", nota: solo ? null : t, texto: `Cooperación${como}: ${cifras}` };
+  }
+  const rango = rangoDePrecio(t);
+  if (rango?.entero) return { costo: "precio", precio: rango.desde, nota: null, texto: `$${rango.desde} a $${rango.hasta}` };
   const cifra = cifraDePrecio(t);
   if (cifra === "0") return { costo: "gratis", precio: "", nota: SOLO_CIFRA.test(t) ? null : t };
   if (cifra) return { costo: "precio", precio: cifra, nota: SOLO_CIFRA.test(t) ? null : t };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formularioDeEvento, precioDeAgenda } from "./cargaEventos";
 import { conNotaDeCosto, costoDeAgenda } from "./costoDeAgenda";
-import { COOPERACION_SOLIDARIA, validarEvento } from "./eventos";
+import { claseDeCosto, COOPERACION_SOLIDARIA, costoEnLista, precioEscrito, textoCosto, validarEvento } from "./eventos";
 
 /**
  * OL-441: una sola regla de costo para lo que llega de una agenda. El founder aceptó «Altar vivo, instalación inmersiva» con «Entrada con acceso
@@ -35,7 +35,8 @@ describe("costoDeAgenda (OL-441)", () => {
   it("gratis, cooperación y «por confirmar» escritos; cualquier otro texto, «Por confirmar» con su nota", () => {
     for (const t of ["Entrada libre", "ENTRADA LIBRE", "Acceso gratuito", "Gratuito", "Sin costo", "Libre", "Gratis"]) expect(costoDeAgenda(t, false), t).toEqual({ costo: "gratis", precio: "", nota: null });
     for (const t of ["Cooperación voluntaria", "Cooperación solidaria", "Aportación voluntaria", "A voluntad", "Cuota de recuperación"]) expect(costoDeAgenda(t, false), t).toEqual({ costo: "cooperacion", precio: "", nota: null });
-    expect(costoDeAgenda("Donativo sugerido $50", false)).toEqual({ costo: "cooperacion", precio: "", nota: "Donativo sugerido $50" });
+    // OL-522: la cooperación con cifras guarda sus cifras donde se lee el costo (antes, solo en la nota).
+    expect(costoDeAgenda("Donativo sugerido $50", false)).toEqual({ costo: "cooperacion", precio: "", nota: null, texto: "Cooperación sugerida: $50" });
     for (const t of ["Por confirmar", "Por definir", "Costo por confirmar"]) expect(costoDeAgenda(t, false), t).toEqual({ costo: "por_confirmar", precio: "", nota: null });
     for (const t of ["Consultar", "Boletos en taquilla", "Incluido con tu boleto del festival"]) expect(costoDeAgenda(t, false), t).toEqual({ costo: "por_confirmar", precio: "", nota: t });
   });
@@ -96,5 +97,79 @@ describe("conNotaDeCosto (OL-441)", () => {
     const r = conNotaDeCosto(larga, "Entrada con acceso al museo", 1000);
     expect(r.length).toBeLessThanOrEqual(1000);
     expect(r.endsWith("… Costo: Entrada con acceso al museo.")).toBe(true);
+  });
+});
+
+/**
+ * OL-522: lo que se aprueba es lo que se publica. Aprobado «$300 a $700», publicado «$300»; aprobado «Donativo de $400 a $800», publicado
+ * «Cooperación solidaria». Un rango se guarda entero; una cooperación con cifras sigue siendo cooperación y sus cifras se ven donde el costo.
+ */
+describe("rangos y cooperaciones con cifras (OL-522)", () => {
+  const publicado = (t: string, opcional = false) => {
+    const c = costoDeAgenda(t, opcional);
+    const precio = c.costo === "gratis" ? "Gratis" : c.costo === "cooperacion" ? COOPERACION_SOLIDARIA : c.costo === "precio" ? `$${c.precio}` : null;
+    const entrada = formularioDeEvento({ titulo: "Obra", fecha: "2026-12-12", hora: "19:00", descripcion: "", lugar: null, sitio: "Plaza de Armas", sitio_lat: 22.15, sitio_lng: -100.97, precio }, null);
+    return validarEvento(entrada, undefined, { precioTexto: c.texto ?? null }).datos.precio;
+  };
+
+  it("los cinco rangos: el rango entero, normalizado («$300 a $700»), y con costo en los filtros", () => {
+    for (const t of ["$300 a $700", "$300 - $700", "$300–$700", "de $300 a $700", "entre 300 y 700 pesos", "Boletos: $300 a $700", "$300 a $700 MXN"]) {
+      expect(costoDeAgenda(t, false), t).toEqual({ costo: "precio", precio: "300", nota: null, texto: "$300 a $700" });
+      expect(publicado(t), t).toBe("$300 a $700");
+      expect(claseDeCosto(publicado(t)), t).toBe("costo");
+    }
+    expect(costoDeAgenda("$1,500 a $2,000", false)).toMatchObject({ texto: "$1500 a $2000" });
+  });
+
+  it("lo que no es un rango («$700 a $300», sin «$» ni «pesos», «y» sin «entre») sigue la regla de siempre", () => {
+    expect(costoDeAgenda("$700 a $300", false)).toEqual({ costo: "precio", precio: "700", nota: "$700 a $300" });
+    expect(costoDeAgenda("De 18 a 25 años", false)).toEqual({ costo: "por_confirmar", precio: "", nota: "De 18 a 25 años" });
+    expect(costoDeAgenda("$150 y $100", false)).toEqual({ costo: "precio", precio: "150", nota: "$150 y $100" });
+  });
+
+  it("«Donativo de $400 a $800»: cooperación en los filtros, y sus cifras en el costo (no solo en la descripción)", () => {
+    expect(costoDeAgenda("Donativo de $400 a $800", false)).toEqual({ costo: "cooperacion", precio: "", nota: null, texto: "Cooperación: $400 a $800" });
+    expect(costoDeAgenda("Cooperación voluntaria, sugerida $50", false)).toEqual({ costo: "cooperacion", precio: "", nota: null, texto: "Cooperación sugerida: $50" });
+    expect(costoDeAgenda("Cooperación mínima $100", true)).toMatchObject({ costo: "cooperacion", texto: "Cooperación mínima: $100" });
+    // Si dice algo más que la cooperación y sus cifras, eso va además a la nota.
+    expect(costoDeAgenda("Donativo $50, incluye café", false)).toEqual({ costo: "cooperacion", precio: "", nota: "Donativo $50, incluye café", texto: "Cooperación: $50" });
+    const guardado = publicado("Donativo de $400 a $800");
+    expect(guardado).toBe("Cooperación: $400 a $800");
+    expect(claseDeCosto(guardado)).toBe("cooperacion");
+    expect(textoCosto(guardado, false)).toBe("Cooperación: $400 a $800");
+    expect(costoEnLista(guardado)).toBe("Cooperación: $400 a $800");
+    expect(guardado!.length).toBeLessThanOrEqual(60);
+  });
+
+  it("lo demás de OL-441 no cambia: lista de precios, gratis, por confirmar, texto sin cifra, sin texto", () => {
+    expect(costoDeAgenda("$150 general, $100 niños", false)).toEqual({ costo: "precio", precio: "150", nota: "$150 general, $100 niños" });
+    expect(costoDeAgenda("Entrada libre", false)).toEqual({ costo: "gratis", precio: "", nota: null });
+    expect(costoDeAgenda("Por confirmar", false)).toEqual({ costo: "por_confirmar", precio: "", nota: null });
+    expect(costoDeAgenda("Consultar", false)).toEqual({ costo: "por_confirmar", precio: "", nota: "Consultar" });
+    expect(costoDeAgenda("Cooperación voluntaria", false)).toEqual({ costo: "cooperacion", precio: "", nota: null });
+    expect(costoDeAgenda("", false)).toEqual({ costo: "gratis", precio: "", nota: null });
+    expect(publicado("$150 general, $100 niños")).toBe("$150");
+    expect(publicado("Cooperación voluntaria")).toBe(COOPERACION_SOLIDARIA);
+  });
+
+  it("la propuesta guarda el rango y la cooperación como se publicarán, y leerlos otra vez da lo mismo", () => {
+    expect(precioDeAgenda("$300 - $700")).toBe("$300 a $700");
+    expect(precioDeAgenda("Donativo de $400 a $800")).toBe("Cooperación: $400 a $800");
+    expect(precioDeAgenda("Donativo $50, incluye café")).toBe("Donativo $50, incluye café");
+    for (const t of ["$300 a $700", "Cooperación: $400 a $800", "Cooperación sugerida: $50"]) expect(costoDeAgenda(precioDeAgenda(t), false).texto, t).toBe(t);
+  });
+
+  it("editar sin tocar el costo no pierde las cifras ni cambia la clase; cambiarlo, sí manda", () => {
+    for (const guardado of ["$300 a $700", "Cooperación: $400 a $800"]) {
+      const cooperacion = guardado.startsWith("Cooperación");
+      const entrada = { modo_sitio: "otro", sitio_texto: "Plaza de Armas", sitio_lat: "22.15", sitio_lng: "-100.97", titulo: "Obra", inicio: "2026-12-12T19:00", gratis: "no", cooperacion: cooperacion ? "si" : "no", precio: cooperacion ? "" : "300", precio_texto: guardado };
+      expect(validarEvento(entrada, undefined, { eventoActual: { precio: guardado } }).datos.precio, guardado).toBe(guardado);
+      // Si no es lo ya guardado (un alta que lo manda por su cuenta), no vale.
+      expect(validarEvento(entrada, undefined, { eventoActual: { precio: "$300" } }).datos.precio).toBe(cooperacion ? COOPERACION_SOLIDARIA : "$300");
+    }
+    // Otro precio: el texto guardado deja de valer.
+    const otro = { modo_sitio: "otro", sitio_texto: "Plaza", sitio_lat: "22.15", sitio_lng: "-100.97", titulo: "Obra", inicio: "2026-12-12T19:00", gratis: "no", precio: "400", precio_texto: "$300 a $700" };
+    expect(validarEvento(otro, undefined, { eventoActual: { precio: "$300 a $700" } }).datos.precio).toBe("$400");
+    expect(precioEscrito("$300 a $700", { cooperacion: true, precio: "" })).toBeNull();
   });
 });
