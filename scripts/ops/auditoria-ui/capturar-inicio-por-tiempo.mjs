@@ -43,18 +43,24 @@ try {
   lanzar([NEXT, "start", "-p", String(puertoApp)], { ...app, ...reloj });
   const base = `http://127.0.0.1:${puertoApp}`;
   await esperar(base + "/entrar");
+  // La misma app y el mismo respaldo, con el reloj a las 23:30 del mismo miércoles: lo de hoy ya terminó y la portada empieza sin «Hoy».
+  const NOCHE = "2026-10-08T05:30:00Z";
+  const puertoNoche = await puertoLibre();
+  lanzar([NEXT, "start", "-p", String(puertoNoche)], { ...app, ...reloj, RELOJ_FIJO: NOCHE });
+  const baseNoche = `http://127.0.0.1:${puertoNoche}`;
+  await esperar(baseNoche + "/entrar");
   browser = await chromium.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--hide-scrollbars"] });
 
-  async function abrir(url, { sesion = false, ancho = 390, alto = 844 } = {}) {
+  async function abrir(url, { sesion = false, ancho = 390, alto = 844, noche = false } = {}) {
     const movil = ancho < 1000;
     const ctx = await browser.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 2, isMobile: movil, hasTouch: movil, locale: "es-MX" });
-    await ctx.clock.setFixedTime(new Date(AHORA));
+    await ctx.clock.setFixedTime(new Date(noche ? NOCHE : AHORA));
     if (sesion) await ctx.addCookies([{ name: "sb-127-auth-token", value: cookie, url: base }]);
     const page = await ctx.newPage();
     const errores = [];
     page.on("pageerror", (e) => errores.push(e.message));
     page.errores = errores;
-    await page.goto(base + url, { waitUntil: "networkidle" });
+    await page.goto((noche ? baseNoche : base) + url, { waitUntil: "networkidle" });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(1200);
     return page;
@@ -63,6 +69,11 @@ try {
   const tocar = async (p, loc) => { await loc.evaluate((e) => e.scrollIntoView({ block: "center" })); await p.waitForTimeout(200); const c = await loc.boundingBox(); await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2); await p.waitForTimeout(500); };
   // El ratón fuera de la pantalla antes de cada foto: si no, el último toque deja su renglón en estado «hover».
   const foto = async (p, nombre, entera = false) => { await p.mouse.move(0, 0); return p.screenshot({ path: path.join(SALIDA, nombre), fullPage: entera }); };
+  // Desplaza el documento hasta dejar `loc` a `arriba` px del borde y espera a que la barra termine de recogerse (en el teléfono, bajar recoge la
+  // barra de arriba y la de abajo con una transición: la foto en medio de ella sale con las dos barras cortadas).
+  const llevarA = async (p, loc, arriba = 260) => { await loc.evaluate((e, a) => window.scrollBy(0, e.getBoundingClientRect().top - a), arriba); await p.waitForTimeout(1200); };
+  // Dónde quedan la barra de arriba y la de abajo, y si el documento cabe en la ventana.
+  const armazon = (p) => p.evaluate(() => { const h = document.querySelector("[data-vista] > header"), n = document.querySelector("nav[aria-label=Secciones]"); const rh = h?.getBoundingClientRect(), rn = n?.getBoundingClientRect(); return { scrollY: Math.round(scrollY), alto: innerHeight, documento: document.scrollingElement.scrollHeight, recogida: document.querySelector("[data-vista]")?.getAttribute("data-recogida"), arriba: rh && Math.round(rh.top), abajo: rn && Math.round(rn.bottom) }; });
   const titulos = (p) => p.evaluate(() => [...document.querySelectorAll("main h2")].filter((h) => h.offsetParent || h.closest("details")).map((h) => h.firstChild?.textContent?.trim()).filter(Boolean));
   const cerrar = async (p, nombre) => { comprobar(p.errores.length === 0, `${nombre}: sin errores en la página ${p.errores.join(" | ")}`); await p.context().close(); };
 
@@ -205,19 +216,65 @@ try {
   await foto(p, "14-escritorio-1280.png");
   await cerrar(p, "escritorio");
 
-  // 15 y 16: el título largo de las exposiciones de un día, a 390 y a 320: puede partirse, nunca cortarse.
+  // 15 y 16: el título largo de las exposiciones de un día, a 390 y a 320 (cada página cargada ya a su ancho, desde cero): puede partirse,
+  // nunca cortarse. Antes de mover nada, el armazón a 320 cabe en la ventana (comprobado también en Lugares, que esta pieza no toca).
   for (const ancho of [390, 320]) {
-    p = await abrir("/?desde=2026-10-10", { ancho });
-    const h = p.getByRole("heading", { name: /^Exposiciones para visitar/ }).first();
-    if (await h.count()) {
-      const m = await h.evaluate((e) => ({ texto: e.innerText.replace(/\s+/g, " "), corta: e.scrollWidth > e.clientWidth + 1, puntos: getComputedStyle(e).textOverflow }));
-      comprobar(!m.corta && m.puntos !== "ellipsis", `${ancho}: «${m.texto}» entero`);
-      await h.scrollIntoViewIfNeeded();
-      await p.evaluate(() => window.scrollBy(0, -120));
-      await foto(p, `${ancho === 390 ? 15 : 16}-exposiciones-titulo-${ancho}.png`);
-    } else comprobar(false, `${ancho}: no salió el título de las exposiciones del sábado`);
-    await cerrar(p, `título ${ancho}`);
+    for (const ruta of ["/lugares", "/?desde=2026-10-10"]) {
+      const q = await abrir(ruta, { ancho });
+      const m = await armazon(q);
+      console.log(`  ${ancho} ${ruta} al cargar:`, JSON.stringify(m));
+      comprobar(m.scrollY === 0 && m.arriba === 0 && m.abajo === m.alto, `${ancho} ${ruta}: al cargar, la barra de arriba en 0 y la de abajo al pie`);
+      if (ruta === "/lugares") { await cerrar(q, `armazón ${ancho}`); continue; }
+      const h = q.getByRole("heading", { name: /^Exposiciones para visitar/ }).first();
+      if (await h.count()) {
+        const t = await h.evaluate((e) => ({ texto: e.innerText.replace(/\s+/g, " "), corta: e.scrollWidth > e.clientWidth + 1, puntos: getComputedStyle(e).textOverflow, lineas: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || "30")) }));
+        comprobar(!t.corta && t.puntos !== "ellipsis", `${ancho}: «${t.texto}» entero`);
+        await llevarA(q, h.locator(".."));
+        const tras = await armazon(q);
+        console.log(`  ${ancho} tras bajar:`, JSON.stringify(tras));
+        const caja = await h.boundingBox();
+        comprobar(caja.y > 0 && caja.y + caja.height < tras.alto, `${ancho}: el título dentro de la pantalla (y = ${Math.round(caja.y)}, alto ${Math.round(caja.height)})`);
+        await foto(q, `${ancho === 390 ? 15 : 16}-exposiciones-titulo-${ancho}.png`);
+      } else comprobar(false, `${ancho}: no salió el título de las exposiciones del sábado`);
+      await cerrar(q, `título ${ancho}`);
+    }
   }
+
+  // 17: Buscar sin texto, con la puerta nueva al directorio de artistas.
+  p = await abrir("/buscar");
+  const puerta = p.getByRole("link", { name: "Ver artistas", exact: true });
+  const cajaPuerta = await puerta.boundingBox();
+  comprobar(!!cajaPuerta && cajaPuerta.y + cajaPuerta.height < 844, `Buscar: «Ver artistas» a la vista (${cajaPuerta && Math.round(cajaPuerta.y)}) y lleva a ${await puerta.getAttribute("href")}`);
+  await p.evaluate(() => document.activeElement?.blur());
+  await foto(p, "17-buscar-puerta-artistas.png");
+  await cerrar(p, "buscar");
+
+  // 18: el banner cerrado con su ✕: «Hoy» y luego «Exposiciones», con el aire de entre dos bloques.
+  p = await abrir("/");
+  const separacion = (q) => q.evaluate(() => { const hs = [...document.querySelectorAll("main h2")]; const hoy = hs.find((h) => h.textContent.trim() === "Hoy")?.closest("section"); const expo = hs.find((h) => h.firstChild?.textContent?.trim() === "Exposiciones"); const banner = document.querySelector("main [aria-label='Comparte la app']"); const r = (e) => e?.getBoundingClientRect(); return { hoyBanner: banner && hoy ? Math.round(r(banner).top - r(hoy).bottom) : null, bannerExpo: banner && expo ? Math.round(r(expo).top - r(banner).bottom) : null, hoyExpo: !banner && hoy && expo ? Math.round(r(expo).top - r(hoy).bottom) : null }; });
+  const conBanner = await separacion(p);
+  console.log("  aire con banner:", JSON.stringify(conBanner));
+  comprobar(conBanner.bannerExpo >= 32, `bajo el banner, el aire de entre bloques (${conBanner.bannerExpo} px)`);
+  await tocar(p, p.getByRole("region", { name: "Comparte la app" }).getByRole("button", { name: "Cerrar", exact: true }));
+  await p.waitForTimeout(600);
+  const sinBanner = await separacion(p);
+  console.log("  aire sin banner:", JSON.stringify(sinBanner));
+  comprobar(sinBanner.hoyExpo !== null && sinBanner.hoyExpo >= 32, `banner cerrado: de «Hoy» a «Exposiciones», el aire de entre bloques (${sinBanner.hoyExpo} px)`);
+  await p.evaluate(() => window.scrollTo(0, 0));
+  await p.locator("main h2", { hasText: "Exposiciones" }).first().evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 420));
+  await p.waitForTimeout(1200);
+  await foto(p, "18-banner-cerrado.png");
+  await cerrar(p, "banner cerrado");
+
+  // 19: sin «Hoy» (a las 23:30 lo de hoy ya terminó): el banner arriba del todo y luego «Exposiciones».
+  p = await abrir("/", { noche: true });
+  const noche = await titulos(p);
+  console.log("  a las 23:30:", noche.join(" · "));
+  comprobar(!noche.includes("Hoy") && noche[0] === "Exposiciones", "a las 23:30, sin «Hoy»: lo primero es «Exposiciones», bajo el banner");
+  const aireNoche = await separacion(p);
+  comprobar(aireNoche.bannerExpo >= 32, `sin «Hoy», bajo el banner el aire de entre bloques (${aireNoche.bannerExpo} px)`);
+  await foto(p, "19-sin-hoy-banner-arriba.png");
+  await cerrar(p, "sin hoy");
 } catch (e) {
   console.error(e);
   fallos.push(String(e));

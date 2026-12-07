@@ -124,7 +124,7 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
     if (expos.total === 0) return null;
     return (
       <>
-        <Grupo titulo="Exposiciones" cuenta={expos.total} detalle={expos.total === 1 ? "1" : undefined}>
+        <Grupo titulo="Exposiciones" aparte cuenta={expos.total} detalle={expos.total === 1 ? "1" : undefined}>
           {expos.aLaVista.map(({ evento: e, motivo }) => (
             <RenglonEvento key={e.id} evento={e} cuando={cuandoDeExposicion(e, motivo, ahora) ?? undefined} estado={asistencia.estado(e.id)} />
           ))}
@@ -151,7 +151,7 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
         const { vista, resto } = estado.verMas.includes(clave) ? { vista: piezas, resto: [] } : partirDia(piezas);
         const n = g.eventos.length;
         return [
-          <Grupo key={clave} titulo={g.titulo} cuenta={n} detalle={n === 1 ? "1" : undefined}>
+          <Grupo key={clave} titulo={g.titulo} aparte={clave === primero} cuenta={n} detalle={n === 1 ? "1" : undefined}>
             {vista.map((p) => pieza(p, clave))}
           </Grupo>,
           resto.length > 0 && <CargarMas key={`${clave}-mas`} hayMas esqueleto={false} texto={`Ver ${resto.length} más`} onVerMas={() => onEstado({ ...estado, verMas: con(estado.verMas, clave, true) })} />,

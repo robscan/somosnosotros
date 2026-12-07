@@ -21,8 +21,8 @@ listados […]. Creo que quedaría más claro […], porque para un usuario es c
 - **Regla general (el título dice qué contiene):** revisados los títulos nuevos: «Hoy», «Mañana», «mié 9 de dic» y «Recién anunciado» son tiempo y
   dicen cuándo pasa lo de dentro, como en el prototipo firmado; «Siguen abiertas» va dentro de «Exposiciones». En Buscar, la puerta nueva al directorio
   de artistas va bajo el título «Artistas». Ninguno más cambió.
-- A 390 y a 320 px «Exposiciones para visitar el sáb 10 de oct · 2» se parte en dos líneas y nunca se corta (capturas 15 y 16). A 320 la cuenta
-  «· 2» se partía en dos («·» arriba, «2» abajo): `ui/Grupo` ahora no parte su cuenta (`white-space: nowrap`).
+- «Exposiciones para visitar el sáb 10 de oct · 2» cabe en una línea a 390 y se parte en dos a 320; nunca se corta (capturas 15 y 16). A 320 la
+  cuenta «· 2» se partía en dos («·» arriba, «2» abajo): `ui/Grupo` ahora no parte su cuenta (`white-space: nowrap`).
 
 ## Qué cambió
 
@@ -145,5 +145,34 @@ pide tocar esas pruebas (pieza aparte). `festivalesVigentes` y `porCercania` que
 11. `12-agenda-inicio-encendido.png`: `/agenda` viva (Todos · Nuevos, «Hoy · 2», «Exposiciones para visitar hoy · 2», «Mañana») con Inicio encendido.
 12. `13-artistas-sin-destino.png`: `/artistas` viva, ningún destino encendido.
 13. `14-escritorio-1280.png`: 1280×800: el carril con Inicio y Lugares arriba y Perfil al pie; la portada en la columna.
-14. `15-exposiciones-titulo-390.png` y `16-exposiciones-titulo-320.png`: «Exposiciones para visitar el sáb 10 de oct · 2» en dos líneas, entero, con
-    «· 2» junto a la primera línea.
+14. `15-exposiciones-titulo-390.png`: Inicio con Cuándo = sáb 10, desplazado hasta el grupo: «Exposiciones para visitar el sáb 10 de oct · 2» en
+    **una sola línea** a 390, con «Un mundo para mí» y «Reflejo atemporal» debajo; la cabecera y la barra enteras.
+15. `16-exposiciones-titulo-320.png`: lo mismo cargado ya a 320: el título en **dos líneas** («Exposiciones para / visitar el sáb 10 de oct»), entero,
+    con «· 2» junto a la primera línea; la cabecera y la barra Inicio · Lugares · Perfil enteras.
+16. `17-buscar-puerta-artistas.png`: Buscar sin texto a 390: la ciudad, «Esta semana» (Hoy, Fin de semana, Gratis) y el grupo nuevo «Artistas» con el
+    chip «Ver artistas» (lleva a `/artistas`, con la ciudad si no es San Luis).
+17. `18-banner-cerrado.png`: el banner cerrado con su ✕ (el aviso «Cerrado hasta que vuelvas a abrir la app · Deshacer» abajo): las tarjetas de Hoy y,
+    a 32 px, «Exposiciones · 2», «Siguen abiertas» y «Recién anunciado».
+18. `19-sin-hoy-banner-arriba.png`: a las 23:30 del mismo día (lo de hoy ya terminó; otra `next start` con `RELOJ_FIJO` de noche sobre el mismo
+    respaldo): sin «Hoy», el banner arriba del todo y, a 32 px, «Exposiciones · 2»; luego «Recién anunciado».
+
+## Revisión del gestor (misma rama, encima del primer commit)
+
+1. **La captura 15 no enseñaba el título** (quedaba bajo el pliegue: `scrollIntoViewIfNeeded` no lo movía y el `scrollBy(-120)` lo devolvía abajo).
+   Repetida desplazando hasta dejar el grupo a 260 px del borde y comprobando que el título queda dentro de la pantalla. A 390 el título cabe en
+   **una** línea (la bitácora decía dos: corregido); a 320, en dos.
+2. **La 16 salía con la cabecera cortada arriba y la barra cortada abajo: era de la captura, no un fallo.** Cada página se carga ya a su ancho
+   (contexto nuevo a 320, sin cambiar el ancho de una página cargada). Medido al cargar, antes de mover nada, a 390 y a 320, en Inicio filtrado y en
+   Lugares (que esta pieza no toca): `scrollY` 0, la barra de arriba en 0 y la de abajo al pie (844); en Inicio el documento mide más que la ventana
+   porque es la lista (1 129 px a 390, 1 238 a 320), como siempre, y en Lugares cabe justo (844). La foto vieja se tomaba al instante tras dos
+   desplazamientos seguidos (bajar con `scrollIntoViewIfNeeded` y subir 120): bajar recoge la barra de arriba y la de abajo con una transición y subir
+   las devuelve, y la foto caía a media transición (25 px de cada una). Ahora cada foto tras desplazar espera 1,2 s y comprueba dónde quedan las
+   barras: enteras (arriba 0, abajo 844).
+3. **Captura de la puerta nueva en Buscar**: la 17.
+4. **El banner pegado a «Exposiciones»** (unos 14 px, frente a los ~50 entre «Hoy» y el banner). `ui/Grupo` gana `aparte`: el aire de arriba es
+   el de entre dos carriles (`--espacio-7`, 32 px, el mismo `padding-top` de `Destacados`); en la portada lo llevan «Exposiciones» y el primer día
+   abierto. Medido con la app: Hoy → banner 32 px, banner → «Exposiciones» 32 px; con el banner cerrado, Hoy → «Exposiciones» 32 px; sin Hoy, el banner
+   arriba (su `margin-top` de siempre, 32) y banner → «Exposiciones» 32 px. Capturas 01, 18 y 19 (y todas las demás, rehechas en la misma corrida).
+5. **La corrección del prototipo** (`ef45146b`, «Exposiciones» en el prototipo firmado) unida con `git merge --no-edit prototipo-inicio-respuesta`,
+   sin choques: `OPEN_LOOPS.md` conserva la línea de OL-521 y la de OL-520 como quedó en esa rama, y los dos trozos de «Last updated». Los archivos
+   del prototipo no se tocaron.
