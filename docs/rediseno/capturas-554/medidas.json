@@ -1,0 +1,116 @@
+{
+ "base": {
+  "pestanas": 5,
+  "carriles": 8,
+  "piezas": 85,
+  "alto": 2887
+ },
+ "01-hoy-inicio": {
+  "pestanas": 5,
+  "carriles": 8,
+  "piezas": 85,
+  "alto": 2887
+ },
+ "02-hoy-inicio-entera": {
+  "pestanas": 5,
+  "carriles": 8,
+  "piezas": 85,
+  "alto": 2887
+ },
+ "03-primera-visita": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2493
+ },
+ "04-primera-visita-entera": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2493
+ },
+ "05-gustos-elegidos": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2493
+ },
+ "06-gustos-puestos": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2273
+ },
+ "07-sin-plan": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2273
+ },
+ "08-sin-plan-entera": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2273
+ },
+ "09-voy-en-la-tarjeta": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2423
+ },
+ "10-menu-de-una-exposicion": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2423
+ },
+ "11-ya-fui": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 19,
+  "alto": 2361
+ },
+ "12-siguen-abiertas": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 33,
+  "alto": 3929
+ },
+ "13-un-dia-abierto": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 30,
+  "alto": 3720
+ },
+ "14-festival-abierto": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 32,
+  "alto": 3953
+ },
+ "15-con-plan": {
+  "pestanas": 3,
+  "carriles": 1,
+  "piezas": 19,
+  "alto": 2197
+ },
+ "16-tiene-un-foro": {
+  "pestanas": 3,
+  "carriles": 2,
+  "piezas": 20,
+  "alto": 2420
+ },
+ "17-ya-lo-vio-todo-entera": {
+  "pestanas": 3,
+  "carriles": 0,
+  "piezas": 9,
+  "alto": 1872
+ },
+ "18-lugares-tres-destinos": {
+  "pestanas": 3,
+  "carriles": 0,
+  "piezas": 20,
+  "alto": 844
+ }
+}
