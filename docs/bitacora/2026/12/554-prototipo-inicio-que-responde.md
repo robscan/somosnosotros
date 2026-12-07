@@ -19,9 +19,9 @@ las pantallas de producción), `prototipo/inicio-respuesta.mjs` con `prototipo/i
   repetitiva la portada. Me parece que nada cambia.»
 - «lleva a prototipo de inicio tus propuestas».
 
-## Qué propone (las ocho reglas, como van escritas en el prototipo)
+## Qué propone (las reglas, como van escritas en el prototipo)
 
-1. **Una sola pantalla ordenada por tiempo**: hoy, para visitar, lo recién anunciado, mañana y el resto de la semana (un renglón por día; desde el
+1. **Una sola pantalla ordenada por tiempo**: hoy, las exposiciones, lo recién anunciado, mañana y el resto de la semana (un renglón por día; desde el
    jueves, el fin de semana abierto). Agenda deja de ser otra pestaña; la barra queda en Inicio · Lugares · Perfil.
 2. **Cada cosa sale una vez.** Los lugares viven en su pestaña; los artistas, en Buscar y en las fichas. Ninguna dirección se borra.
 3. **Lo que dura se encoge**: una exposición se ve entera cuando abre, en sus últimos días o si la marcaste; las demás, en un renglón plegado
@@ -32,10 +32,23 @@ las pantallas de producción), `prototipo/inicio-respuesta.mjs` con `prototipo/i
 6. **Gustos dichos por la persona** (hasta tres), a la vista y editables; ordenan cada día. Sin agente y sin gastar en modelos.
 7. **Un festival con varios actos el mismo día es un renglón** que se abre ahí mismo; con un solo acto, sale el acto.
 8. **Si no hay nada nuevo, se dice**, y lo ya visto se encoge.
+9. **Cada bloque se llama por lo que contiene** (añadida tras la firma, ver abajo): «Exposiciones», no «Para visitar».
 
 Sobre el agente que cure el Inicio (la pregunta del founder, con lo aprendido en Cásalo): el prototipo enseña que el Inicio cambia de una persona a
 otra con tres cosas que no cuestan nada por visita: lo que la persona dijo que le gusta, lo que contestó («Voy», «Ya fui», «No me interesa») y la
 fecha de su última visita. Un agente con modelo se deja para después, cuando haya respuestas guardadas que leer; hoy no las hay.
+
+## Corrección tras la firma (7 de diciembre de 2026)
+
+Founder, ya firmado el prototipo: «Dices para visitar. Me gustaría que aclararas que son galerías, talleres, lo que sea que sean los elementos
+listados en la parte de abajo para visitar. Creo que quedaría más claro que son de esa manera, porque para un usuario es común ver una galería
+abierta durante un periodo de tiempo determinado.»
+
+El bloque pasa de «Para visitar · 16» a **«Exposiciones · 16»** (las 16 son exposiciones; los talleres salen en su día, con su sesión). Queda como
+regla 9 del prototipo: **cada bloque se llama por lo que contiene**, no por lo que se hace con ello. Se usa «Exposiciones» y no «Galerías» porque
+así las llama ya la app (el filtro «Qué», el rótulo «EXPO» de las tarjetas); por confirmar si el founder prefiere «Galerías». El prototipo, las
+capturas y la página privada se regeneraron con el título nuevo (mismas medidas). A la pieza OL-521 se le pidió el mismo nombre en la portada, en la
+lista por día («Exposiciones para visitar hoy») y en las fichas de lugar, para que la app no use dos nombres.
 
 ## Las cinco personas del prototipo
 
@@ -115,24 +128,24 @@ Teléfono de 390 × 844 a 2×; las «enteras» estiran el marco al alto del cont
 2. `02-hoy-inicio-entera.png` — producción entera: ocho carriles (Destacados, banner, Esta semana, Festivales y expos, Nuevos eventos, Lugares de la
    semana, Artistas destacadxs, Artistas de la semana).
 3. `03-primera-visita.png` — banner «¿Qué te mueve?» con siete chips y «Listo»; debajo «Hoy» con dos tarjetas grandes y su palomita; barra de tres.
-4. `04-primera-visita-entera.png` — la pantalla completa: Hoy, Para visitar · 16 (dos a la vista y «Siguen abiertas · 14 exposiciones»), «Recién
+4. `04-primera-visita-entera.png` — la pantalla completa: Hoy, Exposiciones · 16 (dos a la vista y «Siguen abiertas · 14 exposiciones»), «Recién
    anunciado», Mañana · 7 abierta con el festival del CEART en un renglón, cinco días plegados con su rango de horas, «Ver más días».
 5. `05-gustos-elegidos.png` — «Música» y «Teatro» marcados (morado); los chips van antes de «Listo».
 6. `06-gustos-puestos.png` — tras «Listo»: la línea «Primero lo que te gusta: música y teatro · Cambiar» y mañana con la música primero.
-7. `07-sin-plan.png` — sin banner; título «Hoy, ¿cuál te late?»; «Para visitar» con «Últimos días · hasta el mié 9 de dic» y «Nueva · hasta el jue 31
+7. `07-sin-plan.png` — sin banner; título «Hoy, ¿cuál te late?»; «Exposiciones» con «Últimos días · hasta el mié 9 de dic» y «Nueva · hasta el jue 31
    de dic», cada una con «···».
 8. `08-sin-plan-entera.png` — completa: «Nuevo desde el jueves», la línea de gustos, mañana abierta y los días con «9 eventos · 8 de música y danza».
 9. `09-voy-en-la-tarjeta.png` — tras tocar la palomita de Ricardo Arjona: palomita verde, banner «Hoy vas a Ricardo Arjona» con «Invitar a
    alguien», el título pasa a «Hoy» y el aviso «Vas a «Ricardo Arjona» · Deshacer».
 10. `10-menu-de-una-exposicion.png` — la hoja de «···»: «Ya fui · Sale de tu Inicio y queda en tu historial.» y «No me interesa · Sale de tu Inicio.
     Sigue en Buscar y en el mapa.».
-11. `11-ya-fui.png` — tras «Ya fui»: la exposición sale, «Para visitar · 15», pie «Ya fuiste a 1 · Ver» y el aviso con «Deshacer».
+11. `11-ya-fui.png` — tras «Ya fui»: la exposición sale, «Exposiciones · 15», pie «Ya fuiste a 1 · Ver» y el aviso con «Deshacer».
 12. `12-siguen-abiertas.png` — «Siguen abiertas» abierto: las exposiciones a color (no apagadas), cada una con su «···».
 13. `13-un-dia-abierto.png` — el jueves 10 abierto: renglones con hora y disciplina, la música primero, el festival del CEART en un renglón.
 14. `14-festival-abierto.png` — el renglón del festival abierto ahí mismo, con sus actos.
-15. `15-con-plan.png` — con plan hoy: banner «Hoy vas a…», «También hoy · 1» en renglón, «Para visitar» debajo.
+15. `15-con-plan.png` — con plan hoy: banner «Hoy vas a…», «También hoy · 1» en renglón, «Exposiciones» debajo.
 16. `16-tiene-un-foro.png` — «Tu foro no tiene próximas fechas» con «Publicar un evento»; debajo, Hoy.
-17. `17-ya-lo-vio-todo-entera.png` — «Nada nuevo desde esta mañana.»; hoy en renglones; «Para visitar · 13»; «Ya fuiste a 1 · quitaste 2 · Ver»;
+17. `17-ya-lo-vio-todo-entera.png` — «Nada nuevo desde esta mañana.»; hoy en renglones; «Exposiciones · 13»; «Ya fuiste a 1 · quitaste 2 · Ver»;
     1 872 px.
 18. `18-lugares-tres-destinos.png` — la pantalla real de Lugares con la barra de tres (Inicio · Lugares · Perfil).
 19. `19-armazon.png` — el prototipo completo en escritorio: selectores de versión y de persona, el teléfono y las notas con las medidas.
@@ -160,7 +173,7 @@ disciplina de sus artistas); `HOY=AAAA-MM-DD` fija el día. El primer guion borr
 
 ## Las piezas de código (una a la vez; orden fijado al firmar)
 
-1. **OL-521 · Inicio por tiempo con la barra de tres**: Hoy, Para visitar con «Siguen abiertas», «Recién anunciado», mañana y la semana plegada;
+1. **OL-521 · Inicio por tiempo con la barra de tres**: Hoy, Exposiciones con «Siguen abiertas», «Recién anunciado», mañana y la semana plegada;
    la variante de `ui/Plegado` que no apaga. Es lo que quita la repetición y no depende de ningún dato nuevo, por eso va primero.
 2. Las respuestas «Ya fui» y «No me interesa» con su historial, y la caducidad de los destacados.
 3. La disciplina del evento en el alta y en la carga de agendas (el dato que falta para los gustos).
