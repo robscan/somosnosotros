@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SIN_PARAMETROS } from "../ciudadParametros";
-import { localAIso } from "../fechas";
+import { eventoPaso, localAIso } from "../fechas";
+import { ocurrenciasVigentes } from "../ocurrencias";
 import { baseFalsa, type Fila } from "./baseFalsa";
 import { fichasDeArtistas, insertarEvento, ligarFicha, prepararEvento, type CiudadDeEvento, type LugarDeCiudad } from "./publicarEvento";
 
@@ -316,6 +317,27 @@ describe("lo que se aprueba es lo que se publica (OL-522)", () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.fila).toMatchObject({ inicio: l("2026-10-21T19:00"), fin: l("2026-10-26T21:00") });
     expect(r.avisos).toContain("ya empezó: se publica desde hoy, 2026-10-21");
+    // A las 22:00, con la función de hoy (19:00–21:00) ya terminada y días por delante: desde mañana, como la agenda, que ya no enseña hoy.
+    const noche = (hora: string) => ({ db: mundo().db, mapbox, ahora: new Date(l(`2026-10-21T${hora}`)) });
+    const tarde = await prepararEvento(noche("22:00"), datos({ inicio: l("2026-10-18T19:00"), fin: l("2026-10-26T21:00") }), SLP, LUGARES, ADMIN);
+    if (!tarde.ok) throw new Error(tarde.error);
+    expect(tarde.fila).toMatchObject({ inicio: l("2026-10-22T19:00"), fin: l("2026-10-26T21:00") });
+    expect(tarde.avisos).toContain("ya empezó: se publica desde mañana, 2026-10-22");
+    expect(eventoPaso(String(tarde.fila.inicio), String(tarde.fila.fin), new Date(l("2026-10-21T22:00")), ZONA)).toBe(false);
+    expect(ocurrenciasVigentes({ id: "e", zona: ZONA, inicio: String(tarde.fila.inicio), fin: String(tarde.fila.fin) }, new Date(l("2026-10-21T22:00")))[0].ocurrencia?.dia).toBe("2026-10-22");
+    // Sin hora de fin, la función de hoy dura 3 horas (como la agenda): a las 21:00 sigue hoy; a las 22:30, mañana.
+    const sinFin = { inicio: l("2026-10-18T19:00"), fin: l("2026-10-26T23:59") };
+    const r21 = await prepararEvento(noche("21:00"), datos(sinFin), SLP, LUGARES, ADMIN);
+    expect(r21.ok && r21.fila.inicio).toBe(l("2026-10-21T19:00"));
+    const r2230 = await prepararEvento(noche("22:30"), datos(sinFin), SLP, LUGARES, ADMIN);
+    expect(r2230.ok && r2230.fila.inicio).toBe(l("2026-10-22T19:00"));
+    // Su último día, con la función ya terminada: pasó.
+    const ultimo = await prepararEvento(noche("22:30"), datos({ inicio: l("2026-10-18T19:00"), fin: l("2026-10-21T23:59") }), SLP, LUGARES, ADMIN);
+    expect(ultimo).toMatchObject({ ok: false, motivo: "pasado" });
+    // Un evento corrido (viernes 18:00 a lunes 11:00) no es un horario de cada día: sigue con su inicio, de corrido hasta su fin.
+    const corrido = await prepararEvento(noche("10:00"), datos({ inicio: l("2026-10-16T18:00"), fin: l("2026-10-23T11:00") }), SLP, LUGARES, ADMIN);
+    if (!corrido.ok) throw new Error(corrido.error);
+    expect(corrido.fila).toMatchObject({ inicio: l("2026-10-16T18:00"), fin: l("2026-10-23T11:00") });
     const taller = await prepararEvento(dep(mundo().db), datos({ clase: "taller", inicio: l("2026-10-23T10:00"), fin: l("2026-10-25T12:00") }), SLP, LUGARES, ADMIN);
     expect(taller).toEqual({ ok: false, motivo: "invalido", error: "No se publicó: el taller va del 2026-10-23 al 2026-10-25 y la propuesta no dice sus sesiones (el día y la hora de cada una)." });
   });
@@ -369,6 +391,14 @@ describe("lo que se aprueba es lo que se publica (OL-522)", () => {
     expect(donativo.ok && [donativo.fila.precio, donativo.costo]).toEqual(["Cooperación: $400 a $800", "Cooperación: $400 a $800"]);
     const lista = await prepararEvento(dep(mundo().db), datos({ precio: "$150 general, $100 niños" }), SLP, LUGARES, ADMIN);
     expect(lista.ok && [lista.fila.precio, lista.avisos]).toEqual(["$150", ["el costo «$150 general, $100 niños» se guarda como «$150»; el texto completo va al final de la descripción"]]);
+    // Un rango con más texto: el rango en el costo, el texto entero al final de la descripción, y el aviso dice lo que de verdad se guarda.
+    const conMas = await prepararEvento(dep(mundo().db), datos({ precio: "$300 a $700, preventa hasta el 20" }), SLP, LUGARES, ADMIN);
+    expect(conMas.ok && [conMas.fila.precio, conMas.costo, conMas.avisos]).toEqual(["$300 a $700", "$300 a $700", ["el costo «$300 a $700, preventa hasta el 20» se guarda como «$300 a $700»; el texto completo va al final de la descripción"]]);
+    expect(conMas.ok && conMas.fila.descripcion).toMatch(/Costo: \$300 a \$700, preventa hasta el 20\.$/);
+    // La forma más común de la cartelera de la Ciudad de México: rango entero, sin nota ni aviso.
+    const cartelera = await prepararEvento(dep(mundo().db), datos({ precio: "Desde $2,818, Hasta $10,000", cartelera_id: "cdmx-123" }), SLP, LUGARES, ADMIN);
+    if (!cartelera.ok) throw new Error(cartelera.error);
+    expect([cartelera.fila.precio, cartelera.costo, cartelera.avisos]).toEqual(["$2818 a $10000", "$2818 a $10000", []]);
     const sinPrecio = await prepararEvento(dep(mundo().db), datos({ precio: "" }), SLP, LUGARES, ADMIN);
     expect(sinPrecio.ok && [sinPrecio.fila.precio, sinPrecio.costo, sinPrecio.avisos]).toEqual([null, "Gratis", ["no trae precio: se publica como «Gratis»"]]);
   });

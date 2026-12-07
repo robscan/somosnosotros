@@ -19,8 +19,9 @@ import { normalizarNombre } from "./lugares";
  *
  * OL-522 (lo que se aprueba es lo que se publica; antes se publicaba «$300» por «$300 a $700» y «Cooperación solidaria» por «Donativo de $400
  * a $800»): dos casos guardan el costo entero en `precio` (`texto`), donde se lee el costo (ficha, renglón, tarjeta), sin nota repetida:
- *   · Un rango de cifras, y solo eso («$300 a $700», «$300 - $700», «$300–$700», «de $300 a $700», «entre 300 y 700 pesos», también con
- *     «Boletos:» o «Entrada» delante) → `precio`, guardado como «$300 a $700». Sigue siendo «con costo» en los filtros (`claseDeCosto`).
+ *   · Un rango de cifras («$300 a $700», «$300 - $700», «$300–$700», «de $300 a $700», «entre 300 y 700 pesos», también con «Boletos:» o
+ *     «Entrada» delante) → `precio`, guardado como «$300 a $700». Sigue siendo «con costo» en los filtros (`claseDeCosto`). Si dice algo
+ *     más («$300 a $700, preventa hasta el 20», «Boletos de $300 a $700 en taquilla»), se guarda el rango y el texto queda además como nota.
  *   · Una cooperación con cifras («Donativo de $400 a $800», «Cooperación voluntaria, sugerida $50») → `cooperacion`, guardada como
  *     «Cooperación: $400 a $800» o «Cooperación sugerida: $50» (empieza por «Cooperación»: sigue siendo cooperación en los filtros). Si dice
  *     algo más que la cooperación y sus cifras, el texto de la agenda queda además como nota.
@@ -102,7 +103,7 @@ export function costoDeAgenda(texto: string | null | undefined, opcional: boolea
     return { costo: "cooperacion", precio: "", nota: solo ? null : t, texto: `Cooperación${como}: ${cifras}` };
   }
   const rango = rangoDePrecio(t);
-  if (rango?.entero) return { costo: "precio", precio: rango.desde, nota: null, texto: `$${rango.desde} a $${rango.hasta}` };
+  if (rango) return { costo: "precio", precio: rango.desde, nota: rango.entero ? null : t, texto: `$${rango.desde} a $${rango.hasta}` };
   const cifra = cifraDePrecio(t);
   if (cifra === "0") return { costo: "gratis", precio: "", nota: SOLO_CIFRA.test(t) ? null : t };
   if (cifra) return { costo: "precio", precio: cifra, nota: SOLO_CIFRA.test(t) ? null : t };

@@ -6,7 +6,8 @@ import { periodoDePrograma, ultimoDiaDelPeriodo } from "../claseEvento";
 import { configPublica } from "../config";
 import { conNotaDeCosto, costoDeAgenda } from "../costoDeAgenda";
 import { COOPERACION_SOLIDARIA, costoOpcional, GRATIS, POR_CONFIRMAR, textoCosto, validarEvento, type Clase } from "../eventos";
-import { diaLocal, esDeVariosDias, isoALocal, localAIso, zonaSegura } from "../fechas";
+import { FIN_DEL_DIA, sumarDiasIso } from "../calendario";
+import { diaLocal, esDeVariosDias, eventoPaso, isoALocal, localAIso, zonaSegura } from "../fechas";
 import { LIMITES_EVENTO } from "../limites";
 import { normalizarNombre } from "../lugares";
 import { urlSegura } from "../propuestas";
@@ -39,7 +40,8 @@ import { ubicarSitioEnArea, type AreaCiudad, type Mapbox } from "./mapbox";
  * Lo que se aprueba es lo que se publica (OL-522): nada se recorta en silencio; lo que no se puede guardar tal como viene no se publica y la
  * frase dice qué falta, y lo que se guarda distinto de lo escrito va en `avisos` (el informe de `proponer --simular` lo dice antes del «sí»).
  *   · Un fin en otro día sin `sesiones` (no una noche, `esDeVariosDias`): días seguidos con el mismo horario, del inicio al fin, sin filas
- *     (OL-310). Uno que ya empezó y no ha terminado se publica desde hoy, a su hora. Un taller así no se publica: le faltan sus sesiones.
+ *     (OL-310). Uno que ya empezó y no ha terminado se publica desde su próximo día, a su hora: hoy si la función de hoy no ha terminado,
+ *     mañana si ya (`desdeSuProximoDia`). Un taller así no se publica: le faltan sus sesiones.
  *   · Una exposición sin `termina` con un fin en otro día: ese fin es su cierre (`leerFormaEvento`); sin hora (00:00), exposición abierta.
  *   · Dos funciones el mismo día o más de 31 con filas en `eventos_sesiones`: no se publica (la base no lo guarda).
  *   · Un rango de precios o una cooperación con cifras se guarda entero en `precio` (`costoDeAgenda`, `precioEscrito`).
@@ -224,12 +226,13 @@ export async function prepararEvento(
   const sesiones: SesionPropuesta[] = forma.sesiones.filter((s) => Date.parse(s.inicio) >= ahora);
   // Días seguidos con el mismo horario, sin sesiones (OL-310): del inicio al fin. Antes el fin se perdía y quedaba de un día (OL-522).
   const seguidos = !esMarco && !forma.sesiones.length && forma.clase !== "exposicion" && !!finDatos && esDeVariosDias(inicioDatos, finDatos, ciudad.zona);
-  // Uno que ya empezó y no ha terminado sigue: se publica desde hoy, a su hora.
+  // Uno que ya empezó y no ha terminado sigue: se publica desde su próximo día, a su hora (`desdeSuProximoDia`).
   const enCurso = seguidos && Date.parse(inicioDatos) < ahora && Date.parse(finDatos!) >= ahora;
-  const hoyEnCiudad = diaLocal(dep.ahora, ciudad.zona);
-  const inicio = sesiones[0]?.inicio ?? (enCurso ? localAIso(`${hoyEnCiudad}T${isoALocal(inicioDatos, ciudad.zona).slice(11, 16)}`, ciudad.zona)! : new Date(inicioDatos).toISOString());
-  // Ya pasó: un marco, cuando acabó su último acto; con sesiones, cuando no queda ninguna; días seguidos, cuando acabó el último; si no, cuando empezó.
-  const paso = esMarco || visita ? Date.parse(forma.termina ?? inicio) < ahora : forma.sesiones.length ? !sesiones.length : seguidos ? Date.parse(finDatos!) < ahora : Date.parse(inicio) < ahora;
+  const proximo = enCurso ? desdeSuProximoDia(inicioDatos, finDatos!, dep.ahora, ciudad.zona) : null;
+  const inicio = sesiones[0]?.inicio ?? proximo ?? new Date(inicioDatos).toISOString();
+  // Ya pasó: un marco, cuando acabó su último acto; con sesiones, cuando no queda ninguna; días seguidos, cuando acabó el último (o su último
+  // día ya pasó, `desdeSuProximoDia`); si no, cuando empezó.
+  const paso = esMarco || visita ? Date.parse(forma.termina ?? inicio) < ahora : forma.sesiones.length ? !sesiones.length : seguidos ? Date.parse(finDatos!) < ahora || proximo === "" : Date.parse(inicio) < ahora;
   if (paso) return { ok: false, motivo: "pasado", error: "No se publicó: ese evento ya pasó. Recházala." };
   if (seguidos && forma.clase === "taller") {
     const de = (iso: string) => isoALocal(iso, ciudad.zona).slice(0, 10);
@@ -433,11 +436,34 @@ export async function prepararEvento(
   if (costo.nota) avisos.push(`el costo «${costoTexto}» se guarda como «${costoGuardado}»; el texto completo va al final de la descripción`);
   if (!costoTexto && !opcionalAlFinal) avisos.push("no trae precio: se publica como «Gratis»");
   if (seguidos) avisos.push(`se publica como todos los días del ${diaLocal(new Date(evento.inicio), zona)} al ${ultimoDiaDelPeriodo(evento.inicio, evento.fin, zona)} con el mismo horario; si no es diario, escribe sus funciones en \`sesiones\``);
-  if (enCurso) avisos.push(`ya empezó: se publica desde hoy, ${diaLocal(new Date(evento.inicio), zona)}`);
+  if (proximo) {
+    const desde = diaLocal(new Date(evento.inicio), zona);
+    avisos.push(`ya empezó: se publica desde ${desde === diaLocal(dep.ahora, zona) ? "hoy" : "mañana"}, ${desde}`);
+  }
   if (forma.sesiones.length > sesiones.length && sesiones.length) avisos.push(`${forma.sesiones.length - sesiones.length} de sus ${forma.sesiones.length} funciones ya pasaron: se publican las ${sesiones.length} que quedan`);
   const resumen = { cuando: cuandoPublicado(fila, extras, zona), costo: costoGuardado, avisos };
   if (espera) return { ok: true, titulo: evento.titulo, fila, espera, ...resumen };
   return porConfirmar && costoTexto ? { ok: true, titulo: evento.titulo, fila, nota: NOTA_COSTO_POR_CONFIRMAR, ...resumen } : { ok: true, titulo: evento.titulo, fila, ...resumen };
+}
+
+/**
+ * Días seguidos que ya empezaron (OL-522): el inicio de su próximo día, con el criterio de la agenda para un evento de varios días a medias
+ * (`ocurrenciasVigentes`): el día de hoy sigue hasta que acaba su función (su hora de fin, o 3 horas después de empezar sin ella, `terminaDe`);
+ * si ya acabó, mañana, a la misma hora. "" si ya no le queda ningún día (pasó). Null si no es un horario de cada día sino un evento corrido
+ * (el fin cae antes de la hora de inicio: «viernes 18:00 a domingo 11:00»): ese sigue con su inicio, de corrido hasta su fin.
+ */
+export function desdeSuProximoDia(inicio: string, fin: string, ahora: Date, zona: string): string | null {
+  const horaInicio = isoALocal(inicio, zona).slice(11, 16);
+  const horaFin = isoALocal(fin, zona).slice(11, 16);
+  if (horaFin !== FIN_DEL_DIA && horaFin <= horaInicio) return null;
+  const ultimo = diaLocal(new Date(fin), zona);
+  let dia = diaLocal(ahora, zona);
+  for (let n = 0; n < 2 && dia <= ultimo; n++, dia = sumarDiasIso(dia, 1)) {
+    const desde = localAIso(`${dia}T${horaInicio}`, zona);
+    const hasta = horaFin === FIN_DEL_DIA ? null : localAIso(`${dia}T${horaFin}`, zona);
+    if (desde && !eventoPaso(desde, hasta, ahora, zona)) return desde;
+  }
+  return "";
 }
 
 /**

@@ -121,6 +121,36 @@ describe("rangos y cooperaciones con cifras (OL-522)", () => {
     expect(costoDeAgenda("$1,500 a $2,000", false)).toMatchObject({ texto: "$1500 a $2000" });
   });
 
+  it("la forma más común de la cartelera de Ciudad de México («Desde $2,818, Hasta $10,000»): rango entero, sin nota y sin coma de miles", () => {
+    const casos: [string, string][] = [
+      ["Desde $2,818, Hasta $10,000", "$2818 a $10000"],
+      ["Desde $350, Hasta $1,600", "$350 a $1600"],
+      ["Desde $1,230, Hasta $34,716", "$1230 a $34716"],
+    ];
+    for (const [t, guardado] of casos) {
+      expect(costoDeAgenda(t, false), t).toEqual({ costo: "precio", precio: guardado.slice(1).split(" ")[0], nota: null, texto: guardado });
+      expect(publicado(t), t).toBe(guardado);
+      expect(precioDeAgenda(t), t).toBe(guardado);
+      expect(costoDeAgenda(precioDeAgenda(t), false).texto, t).toBe(guardado);
+    }
+    // Un precio suelto de mil o más ya se guarda así, sin coma.
+    expect(publicado("$1,500")).toBe("$1500");
+  });
+
+  it("un rango con más texto:el rango en el costo y el texto entero como nota (antes, «$300» y la nota)", () => {
+    for (const t of ["$300 a $700, preventa hasta el 20", "Boletos de $300 a $700 en taquilla"]) {
+      expect(costoDeAgenda(t, false), t).toEqual({ costo: "precio", precio: "300", nota: t, texto: "$300 a $700" });
+      expect(publicado(t), t).toBe("$300 a $700");
+      expect(claseDeCosto(publicado(t)), t).toBe("costo");
+      // La propuesta lo guarda tal cual (el texto entero) y volver a leerla da lo mismo.
+      expect(precioDeAgenda(t), t).toBe(t);
+      expect(costoDeAgenda(precioDeAgenda(t), false), t).toEqual(costoDeAgenda(t, false));
+    }
+    // Una lista de precios distintos sigue con el primero y su nota.
+    expect(costoDeAgenda("$600 y $400; preventa $350", false)).toEqual({ costo: "precio", precio: "600", nota: "$600 y $400; preventa $350" });
+    expect(publicado("$600 y $400; preventa $350")).toBe("$600");
+  });
+
   it("lo que no es un rango («$700 a $300», sin «$» ni «pesos», «y» sin «entre») sigue la regla de siempre", () => {
     expect(costoDeAgenda("$700 a $300", false)).toEqual({ costo: "precio", precio: "700", nota: "$700 a $300" });
     expect(costoDeAgenda("De 18 a 25 años", false)).toEqual({ costo: "por_confirmar", precio: "", nota: "De 18 a 25 años" });

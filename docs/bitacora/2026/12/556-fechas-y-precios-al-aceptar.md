@@ -29,7 +29,12 @@ app no puede guardar algo tal como viene, lo dice antes de aceptar (en el inform
 
 **Precios** (`src/lib/costoDeAgenda.ts`, `precioDeAgenda` en `src/lib/cargaEventos.ts`, `src/lib/eventos.ts`):
 
-- Un rango de cifras, y solo eso, se guarda entero y normalizado en `precio`: «$300 a $700». Sigue contando como «con costo» en los filtros.
+- Un rango de cifras se guarda entero y normalizado en `precio`: «$300 a $700». Sigue contando como «con costo» en los filtros. Si dice algo más
+  («$300 a $700, preventa hasta el 20», «Boletos de $300 a $700 en taquilla»), se guarda el rango y el texto entero queda además al final de la
+  descripción («Costo: …»); la propuesta conserva el texto entero y volver a leerla da lo mismo.
+- La forma más frecuente de los precios que se recortaban es la de la cartelera de la Ciudad de México: «Desde $2,818, Hasta $10,000» (coma de
+  miles, coma tras la primera cifra, «Hasta» con mayúscula; `precioDeCartelera` la arma así juntando sus dos costos). Se reconoce como rango
+  entero y se guarda «$2818 a $10000», sin coma de miles, como ya se guarda un precio suelto de mil o más («$1500»).
 - Una cooperación o donativo con cifras sigue siendo cooperación en los filtros y sus cifras se ven donde se lee el costo: se guarda «Cooperación:
   $400 a $800» (o «Cooperación sugerida: $50», «Cooperación mínima: $100»). Empieza por «Cooperación», así que `claseDeCosto` la cuenta como
   cooperación; `textoCosto` y `costoEnLista` la dicen tal cual; cabe en 60 caracteres. Si la agenda dice algo más («incluye café»), eso va además a la
@@ -47,7 +52,10 @@ app no puede guardar algo tal como viene, lo dice antes de aceptar (en el inform
 
 - Un fin en otro día sin sesiones (que no sea una noche que acaba de madrugada) se publica como la app guarda un evento de varios días con el mismo
   horario (OL-310, «Mismo horario todos los días»): inicio del primer día, fin del último, sin filas en `eventos_sesiones`. Uno que ya empezó y no ha
-  terminado se publica desde hoy, a su hora (antes se rechazaba como «ya pasó»).
+  terminado se publica desde su próximo día, a su hora (antes se rechazaba como «ya pasó»): hoy si la función de hoy no ha terminado, mañana si
+  ya terminó (su hora de fin, o 3 horas después de empezar si no la tiene: el mismo criterio con el que la agenda deja de enseñar el día de hoy,
+  `ocurrenciasVigentes`). Si era su último día y ya terminó, pasó. Un evento corrido («viernes 18:00 a lunes 11:00», el fin antes de la hora de
+  inicio) no es un horario de cada día: conserva su inicio, de corrido hasta su fin.
 - Un **taller** así no se publica: «No se publicó: el taller va del … al … y la propuesta no dice sus sesiones (el día y la hora de cada una).»
 - Una **exposición** sin `termina` con un fin en otro día toma ese fin como su cierre: con hora, inauguración ligada a la exposición; sin hora
   (00:00), exposición abierta del primer al último día.
@@ -71,6 +79,8 @@ con el texto que la app ya usa; una exposición con su periodo en `fin` dice «E
 | Caso (lo aprobado) | Antes (lo publicado) | Ahora |
 |---|---|---|
 | «$300 a $700», «$300 - $700», «$300–$700», «de $300 a $700», «entre 300 y 700 pesos» | `$300` + «Costo: …» en la descripción | `$300 a $700`, con costo |
+| «Desde $2,818, Hasta $10,000» (la cartelera de la Ciudad de México: la forma más frecuente de los precios recortados) | `$2818` + nota | `$2818 a $10000`, sin nota (sin coma de miles, como ya se guarda un precio suelto de mil o más) |
+| «$300 a $700, preventa hasta el 20», «Boletos de $300 a $700 en taquilla» | `$300` + nota | `$300 a $700` + el texto entero como «Costo: …» al final de la descripción (y el informe lo avisa) |
 | «Donativo de $400 a $800» | `Cooperación solidaria` + «Costo: …» en la descripción | `Cooperación: $400 a $800`, cooperación |
 | «Cooperación voluntaria, sugerida $50» | `Cooperación solidaria` + nota | `Cooperación sugerida: $50` |
 | «$150 general, $100 niños» | `$150` + nota | igual (y el informe lo avisa) |
@@ -107,7 +117,13 @@ y `hora` que no son las de la primera función.
   decir «jueves a domingo», el chat tiene que escribir `sesiones`. El informe de `--simular` lo avisa en cada caso.
 - **`fecha_fin` sin `hora_fin`** = dura hasta el final de su último día (como el alta «sin hora de fin» en varios días).
 - **Exposición sin `termina` con fin en otro día:** con hora, inauguración + exposición; a las 00:00, exposición abierta.
-- **Un evento de varios días que ya empezó** se publica desde hoy a su hora (antes se rechazaba como pasado).
+- **Un evento de varios días que ya empezó** se publica desde su próximo día a su hora (antes se rechazaba como pasado): hoy si la función de hoy
+  sigue, mañana si ya terminó (con la regla de la agenda: hora de fin, o 3 horas sin ella). Ejemplo probado: a las 22:00, función diaria de 19:00
+  a 21:00 y días por delante → empieza mañana a las 19:00, con su fin intacto; el aviso dice «desde mañana». Otra opción sería conservar el inicio
+  original (la agenda ya esconde los días pasados y el «Día n de N» contaría desde el primero); se eligió el próximo día para que la ficha y el
+  informe digan cuándo se puede ir.
+- **Un rango con más texto** («$300 a $700, preventa hasta el 20») guarda el rango en el costo y el texto entero como nota al final de la
+  descripción, como la cooperación con cifras.
 - **Un taller con fin a varios días y sin sesiones** no se publica (le faltan sus sesiones) en vez de inventarlas.
 - **Propuesta (no hecha):** la lista de precios distintos («$150 general, $100 niños») podría guardarse entera también (cabe en 60 caracteres casi
   siempre). No se cambió: sigue el primero con su nota, y el informe ahora lo avisa.
