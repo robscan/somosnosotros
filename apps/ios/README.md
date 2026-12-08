@@ -66,6 +66,13 @@ Un simulador propio (para no estorbar a otro chat que ya use uno):
 xcrun simctl create "mi-simulador" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-26-3
 ```
 
+## Capturas de tienda
+
+`scripts/capturas-tienda.sh` (OL-526, bitácora 560) toma de un tirón las capturas del App Store (6,5": 1284 × 2778, en un
+simulador propio iPhone 13 Pro Max con la barra de estado a las 9:41) y las de Google Play (1080 × 2337), sin canal alfa,
+en `privado/ios/capturas-<versión>/`. Necesita una compilación de simulador con firma ad hoc (para que las rutas se abran
+en la app y no en Safari); ver la cabecera del guion.
+
 ## Decisiones de esta pieza (con su porqué)
 
 - **Botones de Apple/Google, sin tocar `FormularioEntrar.tsx`.** En vez de llamar `Browser.open()` desde
