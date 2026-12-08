@@ -11,13 +11,13 @@ import styles from "./CargarMas.module.css";
  * que viene ya está en el teléfono y llega al tocarlo (el historial de una ficha, OL-473: la lista crece solo cuando se pide, y «Dónde» y lo que
  * sigue quedan al alcance).
  */
-export default function CargarMas({ hayMas, centinelaRef, onVerMas, redonda = false, esqueleto = true }: { hayMas: boolean; centinelaRef?: RefObject<HTMLDivElement | null>; onVerMas: () => void; redonda?: boolean; esqueleto?: boolean }) {
+export default function CargarMas({ hayMas, centinelaRef, onVerMas, redonda = false, esqueleto = true, texto = "Ver más" }: { hayMas: boolean; centinelaRef?: RefObject<HTMLDivElement | null>; onVerMas: () => void; redonda?: boolean; esqueleto?: boolean; /** Lo que dice el botón: «Ver más» o, en Inicio (OL-521), «Ver 3 más» y «Ver más días». */ texto?: string }) {
   if (!hayMas) return null;
   return (
     <div ref={centinelaRef} className={styles.zona}>
       {esqueleto && <EsqueletoRenglones cantidad={3} redonda={redonda} />}
       <Boton type="button" variante="secundario" forma="pildora" alto="control" ancho="contenido" className={styles.boton} onClick={onVerMas}>
-        Ver más
+        {texto}
       </Boton>
     </div>
   );

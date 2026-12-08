@@ -37,7 +37,7 @@ import styles from "./Destacados.module.css";
  * `estadoDe` (OL-176, bitácora 211): solo en los carriles de eventos, lo que la persona ya decidió (el `estado(id)` de `useAsistenciaEnLista`):
  * la tarjeta lleva el marcador «Te interesa» arriba a la izquierda (OL-382, I1) y dice «Vas» en el nombre del enlace. `Tarjeta` no lo trae: no es de la tarjeta, lo decide la persona.
  */
-export default function Destacados({ tarjetas, forma, encabezado = "Destacados", memoria = "destacados", estadoDe, verTodos }: { tarjetas: Tarjeta[]; forma: FormaCarril; encabezado?: string; memoria?: string; estadoDe?: (id: string) => Asistencia; verTodos?: { href: string; etiqueta: string } }) {
+export default function Destacados({ tarjetas, forma, encabezado = "Destacados", memoria = "destacados", estadoDe, verTodos, accionDe, enSuOrden = false }: { tarjetas: Tarjeta[]; forma: FormaCarril; encabezado?: string; memoria?: string; estadoDe?: (id: string) => Asistencia; verTodos?: { href: string; etiqueta: string }; /** OL-521: el botón de una tarjeta («Voy» en «Hoy»), arriba a la izquierda de su foto, hermano del enlace (nunca dentro). */ accionDe?: (t: Tarjeta) => ReactNode; /** OL-521: en el orden en que llegan (la hora, lo destacado primero), sin subir las que tienen foto. */ enSuOrden?: boolean }) {
   const titulo = useId();
   // Un carril que resulta vacío no deja hueco (OL-156, segunda vuelta): el esqueleto que ocupaba su lugar se recoge y se desvanece
   // (`.vacio`, CSS) en vez de desaparecer de golpe — sin salto para quien lo vio mientras cargaba, y sin nada que ver para quien
@@ -51,7 +51,7 @@ export default function Destacados({ tarjetas, forma, encabezado = "Destacados",
       </div>
     );
   }
-  const ordenadas = ordenarTarjetasPorFoto(tarjetas);
+  const ordenadas = enSuOrden ? tarjetas : ordenarTarjetasPorFoto(tarjetas);
   // OL-375: las portadas del sistema del carril, con la regla de las vecinas (dos seguidas de casi el mismo color no se repiten).
   const paletas = forma === "xl" || forma === "grande" || forma === "mediana" ? paletasDeCarril(ordenadas) : null;
   return (
@@ -65,9 +65,12 @@ export default function Destacados({ tarjetas, forma, encabezado = "Destacados",
           </Link>
         )}
       </div>
-      <TiraCarril memoria={memoria} className={`${styles.carril} ${columnasDe(forma)}`}>
+      <TiraCarril memoria={memoria} className={`${styles.carril} ${columnasDe(forma)}${accionDe ? ` ${styles.conAccion}` : ""}`}>
         {ordenadas.map((t, i) => (
-          <li key={t.clave ?? t.id}>{forma === "avatar" ? <TarjetaAvatar t={t} /> : forma === "artista" ? <TarjetaArtista t={t} /> : <TarjetaEvento t={t} tamano={forma} decision={estadoDe?.(t.id) ?? null} paleta={paletas?.[i]} />}</li>
+          <li key={t.clave ?? t.id}>
+            {forma === "avatar" ? <TarjetaAvatar t={t} /> : forma === "artista" ? <TarjetaArtista t={t} /> : <TarjetaEvento t={t} tamano={forma} decision={estadoDe?.(t.id) ?? null} paleta={paletas?.[i]} />}
+            {accionDe?.(t)}
+          </li>
         ))}
       </TiraCarril>
     </section>

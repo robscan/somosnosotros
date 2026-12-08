@@ -119,7 +119,7 @@ const dia = (page, fecha) => page.locator(`[data-fecha="${fecha}"]`);
 
 test("el festival es un bloque con sus actos del día, el taller dice «Sesión n de N» y «Para visitar hoy» va tras hoy", async () => {
   const { context, page, errores } = await abrir();
-  assert.deepEqual(await titulos(page), ["Hoy", "Para visitar hoy· 2", "Mañana", "vie 9 de oct", "sáb 10 de oct· 3", "lun 12 de oct"]);
+  assert.deepEqual(await titulos(page), ["Hoy", "Exposiciones para visitar hoy· 2", "Mañana", "vie 9 de oct", "sáb 10 de oct· 3", "lun 12 de oct"]);
   // El bloque: cabecera con su programa (el marco no cuenta en el «· 3» del día) y los dos actos de ese día, cada uno a su ficha con su «Voy».
   const sabado = grupo(page, "sáb 10 de oct");
   const bloque = sabado.locator("li", { has: page.locator("a[href='/eventos/cine']") });
@@ -128,7 +128,7 @@ test("el festival es un bloque con sus actos del día, el taller dice «Sesión 
   assert.equal(await bloque.getByRole("button", { name: /^Voy/ }).count(), 2);
   assert.match(await sabado.locator("a[href='/eventos/taller']").innerText(), /6:00–8:00 pm\s+· Sesión 2 de 3 · \$300/);
   // «Para visitar hoy»: la abierta hoy según su horario y, después, la que no tiene horario, sin prometer horas (OL-381).
-  const visitar = grupo(page, "Para visitar hoy");
+  const visitar = grupo(page, "Exposiciones para visitar hoy");
   assert.match(await visitar.innerText(), /Ecos de papel\s+10:00 am–6:00 pm\s+· hasta el sáb 31 de oct\s+MUNI[\s\S]*Fotovisión\s+Horario por confirmar\s+· hasta el dom 20 de dic\s+Foro/);
   assert.equal(await visitar.getByRole("button").count(), 0, "sin «Voy»");
   // Ninguna exposición ni el marco salen como renglón de un día; nada dice «00:00».
@@ -145,7 +145,7 @@ test("Filtros: «Qué» elige una sola cosa, el botón dice lo que se verá y ap
   const filtros = hoja(page, "Filtros");
   const que = filtros.getByRole("group", { name: "Qué" }).or(filtros.locator("[aria-label='Qué']"));
   assert.deepEqual(await que.getByRole("button").allTextContents(), ["Todo", "Eventos", "Exposiciones", "Talleres", "Festivales"]);
-  assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 7 eventos y 2 para visitar");
+  assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 7 eventos y 2 exposiciones");
   await que.getByRole("button", { name: "Talleres" }).click();
   assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 3 eventos");
   await que.getByRole("button", { name: "Festivales" }).click();
@@ -154,8 +154,8 @@ test("Filtros: «Qué» elige una sola cosa, el botón dice lo que se verá y ap
   assert.equal(await que.locator("[aria-pressed='true']").count(), 1, "una sola elección");
   assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 2 exposiciones");
   await aplicar(page, "Filtros").click();
-  assert.deepEqual(await titulos(page), ["Para visitar· 2"]);
-  assert.match(await grupo(page, "Para visitar").innerText(), /Ecos de papel\s+Hasta el sáb 31 de oct\s+· Abre hoy 10:00 am–6:00 pm[\s\S]*Fotovisión\s+Hasta el dom 20 de dic\s+· Horario por confirmar\s+Foro/);
+  assert.deepEqual(await titulos(page), ["Exposiciones· 2"]);
+  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+Hasta el sáb 31 de oct\s+· Abre hoy 10:00 am–6:00 pm[\s\S]*Fotovisión\s+Hasta el dom 20 de dic\s+· Horario por confirmar\s+Foro/);
   assert.equal(await page.evaluate(() => history.length), largo, "filtrar no es navegar");
   // El chip para quitarlo y, con él, la agenda de siempre.
   await page.getByRole("button", { name: "Exposiciones" }).click();
@@ -180,9 +180,9 @@ test("Cuándo: sin punto por la exposición ni por el marco; un día cuenta sus 
   assert.ok(!(await punto("2026-10-11")), "el marco dura hasta el 11 pero ese día no tiene actos");
   assert.ok(!(await punto("2026-10-14")), "la exposición no pone punto");
   await dia(page, "2026-10-10").click();
-  assert.equal(await aplicar(page, "Cuándo").innerText(), "Ver 3 eventos y 2 para visitar");
+  assert.equal(await aplicar(page, "Cuándo").innerText(), "Ver 3 eventos y 2 exposiciones");
   await aplicar(page, "Cuándo").click();
-  assert.deepEqual(await titulos(page), ["sáb 10 de oct· 3", "Para visitar el sáb 10 de oct· 2"]);
+  assert.deepEqual(await titulos(page), ["sáb 10 de oct· 3", "Exposiciones para visitar el sáb 10 de oct· 2"]);
   await context.close();
 });
 

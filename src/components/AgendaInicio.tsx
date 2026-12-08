@@ -155,7 +155,7 @@ export default function AgendaInicio({ agenda, ciudad, ciudades, hoy, zona = ZON
  * pendiente, suspende. Los filtros y cuántos van mostrados llegan como prop desde `AgendaInicio` (que sigue
  * siendo su dueño, para la memoria de pantalla): esta lista los usa, no los guarda.
  */
-function AgendaLista({
+export function AgendaLista({
   agenda,
   filtros,
   ciudad,
@@ -222,10 +222,10 @@ function AgendaLista({
       const exposiciones = exposicionesEnAgenda(datos, filtros);
       const dia = filtros.cuando && filtros.cuando.desde > hoy ? filtros.cuando.desde : hoy;
       if (exposiciones.length === 0) {
-        return <Vacio titulo="Para visitar" texto={filtros.cuando || filtros.cuanto.length > 0 || filtros.siguiendo ? "No hay exposiciones con lo que elegiste. Cambia o quita algún filtro para ver más." : `Aún no hay exposiciones para visitar en ${ciudad.nombre}.`} />;
+        return <Vacio titulo="Exposiciones" texto={filtros.cuando || filtros.cuanto.length > 0 || filtros.siguiendo ? "No hay exposiciones con lo que elegiste. Cambia o quita algún filtro para ver más." : `Aún no hay exposiciones para visitar en ${ciudad.nombre}.`} />;
       }
       return (
-        <Grupo titulo="Para visitar" cuenta={exposiciones.length}>
+        <Grupo titulo="Exposiciones" cuenta={exposiciones.length}>
           {exposiciones.map((e) => (
             <RenglonEvento key={e.id} evento={e} nota={notaDeVisita(e, dia, hoy)} estado={asistencia.estado(e.id)} />
           ))}

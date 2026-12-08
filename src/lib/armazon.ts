@@ -4,11 +4,11 @@ import type { Punto } from "./geo";
 /**
  * El armazón de la app (docs/rediseno/50, P4): una sola rejilla con la barra de la app, la pantalla y la navegación.
  * No sabe qué hay dentro de la pantalla: el layout le dice cuál es (`data-vista`, según la ruta) y el CSS solo lee ese
- * atributo. Aquí vive lo puro: qué vista es cada ruta, a dónde lleva el «+» y cuáles son los cinco destinos.
+ * atributo. Aquí vive lo puro: qué vista es cada ruta, a dónde lleva el «+» y cuáles son los tres destinos.
  */
 
 /**
- * - `raiz`: las cinco secciones de la navegación (y la pantalla que confirma un borrado): barra de la app y navegación.
+ * - `raiz`: las secciones de la navegación, Agenda y el listado de Artistas (y la pantalla que confirma un borrado): barra de la app y navegación.
  * - `ficha`: un evento, un lugar, un artista o una persona: en el teléfono llevan su propia cabecera; desde 792 la
  *   barra de la app ofrece Atrás y el menú, y el carril sigue a la vista.
  * - `tarea`: altas, ediciones, buscar, ajustes, entrar…: en el teléfono llevan su propia barra; desde 792 traen la barra de la
@@ -173,19 +173,19 @@ export function enlaceDeBusqueda(ciudad: string | null, desde: GrupoBuscador): s
 }
 
 /**
- * Los cinco destinos de la navegación, en su orden. `recuerda`: la sección vuelve a la última URL que se vio en ella
- * (filtro, ciudad); Perfil no tiene filtros que recordar.
+ * Los tres destinos de la navegación, en su orden (OL-521, prototipo firmado «Inicio que responde»: «Agenda deja de ser otra pestaña; la barra queda
+ * en Inicio · Lugares · Perfil»). `/agenda` y `/artistas` siguen vivas (pantalla, metadatos, sitemap): Agenda enciende Inicio (es su lista por día con
+ * filtros) y al listado de artistas se llega por Buscar y por las fichas, sin destino encendido. `recuerda`: la sección vuelve a la última URL que se
+ * vio en ella (filtros, ciudad); Perfil no tiene filtros que recordar. `tambien`: otras raíces que encienden el destino.
  */
 export const DESTINOS = [
-  { clave: "inicio", href: "/", etiqueta: "Inicio", recuerda: true },
-  { clave: "agenda", href: "/agenda", etiqueta: "Agenda", recuerda: true },
-  { clave: "lugares", href: "/lugares", etiqueta: "Lugares", recuerda: true },
-  { clave: "artistas", href: "/artistas", etiqueta: "Artistas", recuerda: true },
-  { clave: "perfil", href: "/perfil", etiqueta: "Perfil", recuerda: false },
+  { clave: "inicio", href: "/", etiqueta: "Inicio", recuerda: true, tambien: ["/agenda"] },
+  { clave: "lugares", href: "/lugares", etiqueta: "Lugares", recuerda: true, tambien: [] },
+  { clave: "perfil", href: "/perfil", etiqueta: "Perfil", recuerda: false, tambien: [] },
 ] as const;
 
-
-/** ¿La ruta está dentro de este destino? El inicio es solo `/`; los demás, su ruta y lo que cuelga de ella. */
-export function estaEnDestino(ruta: string, href: string): boolean {
+/** ¿La ruta está dentro de este destino? El inicio es solo `/` (y lo que diga `tambien`); los demás, su ruta y lo que cuelga de ella. */
+export function estaEnDestino(ruta: string, href: string, tambien: readonly string[] = []): boolean {
+  if (tambien.includes(ruta)) return true;
   return href === "/" ? ruta === "/" : ruta === href || ruta.startsWith(`${href}/`);
 }

@@ -43,8 +43,8 @@ export default function EventosPorDia({ eventos, marcos = [], de = "lugar", sinS
     <>
       {visitar.length > 0 && (
         <Fragment key="para-visitar">
-          <h3>Para visitar</h3>
-          <ul aria-label="Para visitar">
+          <h3>Exposiciones</h3>
+          <ul aria-label="Exposiciones">
             {visitar.map((e) => {
               const linea = lineaParaVisitar(e, ahora);
               return <RenglonEvento key={e.id} evento={e} sinSitio={sinSitio} cuando={linea.cuando} horas={linea.horas} nota={linea.nota} estado={asistencia.estado(e.id)} />;

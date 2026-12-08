@@ -54,11 +54,22 @@
 }
 /* Lo pasado de cada renglón (el enlace con su `small` de datos): la foto apagada, el título y el cuándo en gris. La fila de fotos de «Se ha
    presentado en» y «Han pasado por aquí» no lleva `small` y queda a color. */
-.plegado li > a:has(> small) > img {
+.plegado:not(.vigente) li > a:has(> small) > img {
   filter: grayscale(1);
   opacity: 0.7;
 }
-.plegado li > a > b,
-.plegado li > a > small > span:has(> b) {
+.plegado:not(.vigente) li > a > b,
+.plegado:not(.vigente) li > a > small > span:has(> b) {
   color: var(--texto-suave);
+}
+
+/* Lo vigente, plegado (OL-521, `vigente`): «Siguen abiertas» y cada día de la semana en Inicio, a todo lo ancho como una lista raíz. El renglón y la
+   lista de dentro llevan el aire a los lados (`--gutter`) y su raya abajo; dentro, los renglones a color (las reglas de arriba solo apagan lo pasado). */
+.vigente > summary {
+  padding: var(--espacio-2) var(--gutter);
+  border-bottom: 1px solid var(--borde);
+}
+.vigente > ul {
+  padding-inline: var(--gutter);
+  border-bottom: 1px solid var(--borde);
 }

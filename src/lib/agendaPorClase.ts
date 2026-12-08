@@ -193,11 +193,12 @@ export function notaDeVisita(e: Exposicion, dia: string, hoy: string): string | 
   return dia === hoy ? `Abre hoy ${textoRangos(rangos)}` : textoAbre(rangos);
 }
 
-/** El título de la sección de un día: «Para visitar hoy», «Para visitar mañana» o «Para visitar el sáb 10 de oct». */
+/** El título de la sección de un día: «Exposiciones para visitar hoy», «… mañana» o «… el sáb 10 de oct» (OL-521; founder, 2026-12-07: un bloque se
+ *  titula por lo que contiene: «Me gustaría que aclararas que son galerías»). */
 export function tituloParaVisitar(dia: string, hoy: string, ahora: Date = new Date(), zona?: string): string {
-  if (dia === hoy) return "Para visitar hoy";
-  if (dia === sumarDiasIso(hoy, 1)) return "Para visitar mañana";
-  return `Para visitar el ${diaConMesDe(dia, ahora, zona)}`;
+  if (dia === hoy) return "Exposiciones para visitar hoy";
+  if (dia === sumarDiasIso(hoy, 1)) return "Exposiciones para visitar mañana";
+  return `Exposiciones para visitar el ${diaConMesDe(dia, ahora, zona)}`;
 }
 
 /** ¿Sin punto en el calendario de Cuándo? Una exposición (no es una fecha: está en «Para visitar») y el marco de un festival (sus actos ponen los suyos). */
