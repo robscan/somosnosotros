@@ -77,7 +77,13 @@ Comentarios al día: la cabecera de `PortadaPorTiempo` (punto 1, «Hoy») y la d
 2. **El «Hoy · 1»** (un solo evento hoy) sigue siendo un renglón con su «Voy», como en Agenda: no es tarjeta ni tapa cartel, así que no entra en el
    pedido. Si el founder lo quería fuera también, es una línea.
 3. **La captura «con Voy marcado» se marca desde la Agenda**, no desde la ficha: en el respaldo local, tocar «Voy» en la ficha no quedaba marcado en
-   la captura automática (la ficha no cambió en esta pieza; no se investigó más). El resultado en Inicio es el mismo: la asistencia es la misma.
+   la captura automática (la ficha no cambió en esta pieza). El resultado en Inicio es el mismo: la asistencia es la misma.
+   **Causa, comprobada después a pedido del gestor: es el montaje de la prueba, no la app.** El respaldo local
+   (`scripts/ops/auditoria-ui/respaldo-local/server.mjs`, bloque «Escrituras») contesta la escritura de `asistencias` pero no la guarda (su
+   comentario dice «salvo asistencias/seguimientos en memoria» y ese manejo no existe, desde OL-227). La ficha vuelve a leer su asistencia al
+   guardar y recibe vacío; los renglones de las listas recuerdan la marca en el teléfono y por eso sí se veían marcados. Con toque real y página
+   hidratada: la petición sale y responde 200; sin sesión, «Voy» lleva a Entrar. En producción la escritura va a la base: el 7 de diciembre se
+   guardaron dos «Voy» (lectura del gestor, solo conteo). Queda como mejora aparte que el respaldo local guarde asistencias y seguimientos.
 
 ## Sin probar
 
