@@ -99,18 +99,6 @@
   min-width: 0;
   scroll-snap-align: start;
 }
-/* OL-521 (prototipo firmado «Inicio que responde»): con un botón por tarjeta («Voy» en «Hoy»), el botón va en la misma celda que la tarjeta, arriba a
-   la izquierda de la foto, sobre ella; es hermano del enlace, no va dentro. */
-.conAccion > li > * {
-  grid-area: 1 / 1;
-}
-.conAccion > li > button {
-  align-self: start;
-  justify-self: start;
-  z-index: var(--z-sobre);
-  margin: var(--espacio-2);
-}
-
 /*
  * Las tarjetas de Inicio (prototipo firmado `inicio-tarjetas.html`, E1 y E5; bitácora 398): el cartel entero en 4:5, grande en Tus planes,
  * Destacados y Festivales y expos (165×206; 190×237,5 desde 1048) y mediano en Esta semana, Nuevos eventos, Más adelante (OL-370) y «Artistas
