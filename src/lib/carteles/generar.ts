@@ -3,10 +3,10 @@ import { cartelDescargable } from "../cartelDescarga";
 import { configPublica } from "../config";
 import type { ParaCartel } from "./cargar";
 import { armarTextos } from "./datos";
-import { dibujarCartel, dibujarDocumento, dibujarImagenTuAnio, type Resultado, type ResultadoTuAnio } from "./dibujar";
+import { dibujarCartel, dibujarDocumento, dibujarImagenTuAnio, dibujarImagenTuAnioCampana, type Resultado, type ResultadoTuAnio } from "./dibujar";
 import { imagenAdmitida, PLAZO_DESCARGA_MS, TIEMPO_MAX_FOTO_MS, TOPE_BYTES } from "./imagenSegura";
 import type { Plantilla } from "./plantillas";
-import type { Formato } from "./tokens";
+import type { Formato, IdFormato } from "./tokens";
 import type { ResumenTuAnio } from "../tuAnio";
 import { FORMATOS_DOCUMENTO, type Documento, type FormatoDocumento } from "../documentos";
 import { pdfDeImagenes } from "../pdfDeImagenes";
@@ -145,6 +145,17 @@ export async function generarTuAnio(resumen: ResumenTuAnio, id: string, opciones
   const msImagen = Math.round(performance.now() - t0);
   const resultado = await dibujarImagenTuAnio({ resumen, id, foto, ancho: opciones.ancho, tiempoMaxFotoMs: Math.max(0, presupuesto - msImagen) });
   return { ...resultado, msImagen };
+}
+
+/**
+ * La felicitación de «Tu año» que publica la cuenta de la marca (OL-524), en publicación 4:5 o en historia 9:16: trae la portada del lugar (solo
+ * del Storage propio, con su plazo) y dibuja. Sin foto, o si no llega a tiempo, sale sin ella.
+ */
+export async function generarTuAnioCampana(resumen: ResumenTuAnio, id: string, formato: IdFormato, opciones: { ancho?: number; descarga?: OpcionesDescarga } = {}): Promise<Omit<ResultadoTuAnio, "ms">> {
+  const t0 = performance.now();
+  const presupuesto = opciones.descarga?.tiempoMaxFotoMs ?? TIEMPO_MAX_FOTO_MS;
+  const foto = resumen.quien.foto ? await traerImagen(resumen.quien.foto, { ...opciones.descarga, plazoMs: Math.min(opciones.descarga?.plazoMs ?? PLAZO_DESCARGA_MS, presupuesto) }) : null;
+  return dibujarImagenTuAnioCampana({ resumen, id, foto, formato, ancho: opciones.ancho, tiempoMaxFotoMs: Math.max(0, presupuesto - (performance.now() - t0)) });
 }
 
 /**

@@ -1589,13 +1589,42 @@ Object.assign(rpcs, {
     const vivo = t.redes_trabajos.find((x) => x[col] === p_ficha && (x.estado === "publicando" || (x.estado === "en_cola" && (!x.pedido?.casilla || Date.parse(x.siguiente_en) <= pronto))));
     if (vivo) return { duplicado: vivo.id };
     if (!p_repetir) {
-      const salio = t.instagram_publicaciones.filter((x) => x[col] === p_ficha && x.estado === "publicada").map((x) => x.creado_en).sort().at(-1);
+      // OL-524: la felicitación de «Tu año» (`pieza`) no es la tarjeta de la ficha: no cuenta como «ya salió».
+      const salio = t.instagram_publicaciones.filter((x) => x[col] === p_ficha && x.estado === "publicada" && !x.pieza).map((x) => x.creado_en).sort().at(-1);
       if (salio) return { repetido: salio };
     }
     const q = p_pedido ?? {};
     const pedido = { tipo: p_tipo, facebook: q.facebook !== false, texto: typeof q.texto === "string" && q.texto.trim() ? q.texto.trim().slice(0, 5000) : null, quitadas: Array.isArray(q.quitadas) ? q.quitadas.filter((x) => typeof x === "string").slice(0, 60) : [] };
     const ahora = new Date().toISOString();
     const fila = { id: crypto.randomUUID(), evento_id: null, artista_id: p_tipo === "artista" ? p_ficha : null, lugar_id: p_tipo === "lugar" ? p_ficha : null, red: "instagram", formato: "4x5", pedido, estado: "en_cola", avance: {}, resultado: null, intentos: 0, fallos: 0, error: null, turno: 0, ocupada_hasta: null, siguiente_en: ahora, avisado_en: null, pedido_por: sub, creado_en: ahora, actualizado_en: ahora, terminado_en: null };
+    t.redes_trabajos.push(fila);
+    return { id: fila.id };
+  },
+  // OL-524 (migración 20261207100000): la felicitación de «Tu año» de un lugar, con la regla de la base en corto (solo un lugar que se ve y no dijo
+  // que no, con algo ya pasado este año; duplicado si va algo de la ficha en camino; repetido si su «Tu año» de este año ya salió; el pedido limpio,
+  // con `pieza`). Los permisos, el candado y la regla entera, en PostgreSQL (`supabase/tests/pg/tu-anio-en-redes.test.mjs`).
+  redes_encolar_tu_anio: ({ p_tipo, p_ficha, p_pedido = {}, p_repetir = false }, t, { sub } = {}) => {
+    if (sub !== ADMIN) return errorSql("42501", "Solo la administración publica en redes.");
+    if (p_tipo !== "lugar" || (p_pedido && (typeof p_pedido !== "object" || Array.isArray(p_pedido)))) return errorSql("22023", "Pedido inválido.");
+    if (p_pedido && ("casilla" in p_pedido || "eventos" in p_pedido)) return errorSql("22023", "Pedido inválido: una publicación desde «Tu año» no es de un día de la semana.");
+    const f = t.lugares.find((x) => x.id === p_ficha);
+    if (!f) return errorSql("23503", "No existe esa ficha.");
+    if (f.visible === false || f.privado) return errorSql("22023", "Esa ficha está oculta: no se publica.");
+    if (t.instagram_fuera.some((x) => x.lugar_id === p_ficha)) return errorSql("22023", "Esa ficha está fuera de Instagram.");
+    const anio = `${new Date().getFullYear()}-`;
+    const pasado = t.eventos.some((e) => e.lugar_id === p_ficha && e.visible !== false && !e.borrador && !e.cancelado && Date.parse(e.termina ?? e.fin ?? e.inicio) < Date.now() && String(e.inicio).startsWith(anio));
+    if (!pasado) return errorSql("22023", "Esa ficha no tiene eventos pasados este año: no hay «Tu año» que publicar.");
+    const pronto = Date.now() + 60_000;
+    const vivo = t.redes_trabajos.find((x) => x.lugar_id === p_ficha && (x.estado === "publicando" || (x.estado === "en_cola" && (!x.pedido?.casilla || Date.parse(x.siguiente_en) <= pronto))));
+    if (vivo) return { duplicado: vivo.id };
+    if (!p_repetir) {
+      const salio = t.instagram_publicaciones.filter((x) => x.lugar_id === p_ficha && x.estado === "publicada" && x.pieza === "tu-anio" && String(x.creado_en).startsWith(anio)).map((x) => x.creado_en).sort().at(-1);
+      if (salio) return { repetido: salio };
+    }
+    const q = p_pedido ?? {};
+    const pedido = { tipo: "lugar", pieza: "tu-anio", facebook: q.facebook !== false, texto: typeof q.texto === "string" && q.texto.trim() ? q.texto.trim().slice(0, 5000) : null, quitadas: Array.isArray(q.quitadas) ? q.quitadas.filter((x) => typeof x === "string").slice(0, 60) : [] };
+    const ahora = new Date().toISOString();
+    const fila = { id: crypto.randomUUID(), evento_id: null, artista_id: null, lugar_id: p_ficha, red: "instagram", formato: "4x5", pedido, estado: "en_cola", avance: {}, resultado: null, intentos: 0, fallos: 0, error: null, turno: 0, ocupada_hasta: null, siguiente_en: ahora, avisado_en: null, pedido_por: sub, creado_en: ahora, actualizado_en: ahora, terminado_en: null };
     t.redes_trabajos.push(fila);
     return { id: fila.id };
   },
@@ -1671,7 +1700,7 @@ function candidatosEnMemoria({ p_ciudad, p_tipo, p_desde }, t) {
   const vale = (e) => e.visible !== false && !e.borrador && !e.cancelado && !e.retirado_por_admin;
   return fichas
     .map((f) => {
-      const ultima = t.instagram_publicaciones.filter((p) => p.estado === "publicada" && (p.artista_id === f.id || p.lugar_id === f.id)).map((p) => p.creado_en).sort().at(-1) ?? null;
+      const ultima = t.instagram_publicaciones.filter((p) => p.estado === "publicada" && !p.pieza && (p.artista_id === f.id || p.lugar_id === f.id)).map((p) => p.creado_en).sort().at(-1) ?? null;
       const ocupado = t.instagram_semana.filter((s) => (s.artista_id === f.id || s.lugar_id === f.id) && s.estado !== "quitado" && !s.dijo_no_en && s.fecha >= sumarDiaIso(p_desde, -182)).map((s) => s.fecha).sort()[0] ?? null;
       const suyos = t.eventos.filter((e) => vale(e) && (p_tipo === "artista" ? t.eventos_artistas.some((x) => x.evento_id === e.id && x.artista_id === f.id) : e.lugar_id === f.id));
       const prox = suyos.filter((e) => Date.parse(e.inicio) >= desde && Date.parse(e.inicio) < desde + 30 * 86400e3).sort((a, b) => a.inicio.localeCompare(b.inicio))[0] ?? null;

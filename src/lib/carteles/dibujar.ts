@@ -11,7 +11,8 @@ import type { Plantilla } from "./plantillas/tipos";
 import { arbolRepisa, arbolRepisaSemana, cajaDeFoto, cajasDeCarteles, type FichaRepisa, type SemanaRepisa } from "./plantillas/repisa";
 import { COLORES_DOCUMENTO, dibujarPaginaDocumento, maquetar } from "./plantillas/documento";
 import { COLORES_TU_ANIO, dibujarTuAnio, FORMATO_TU_ANIO } from "./plantillas/tuAnio";
-import { FORMATOS, type Formato } from "./tokens";
+import { dibujarTuAnioCampana, ladoFotoCampana } from "./plantillas/tuAnioCampana";
+import { FORMATOS, type Formato, type IdFormato } from "./tokens";
 import type { ReactElement } from "react";
 import type { ResumenTuAnio } from "../tuAnio";
 import type { Documento, FormatoDocumento } from "../documentos";
@@ -241,6 +242,18 @@ export async function dibujarImagenTuAnio(p: PedidoTuAnio): Promise<ResultadoTuA
     ms: { foto: Math.round(t1 - t0), svg: Math.round(t2 - t1), raster: Math.round(t3 - t2) },
     nodos,
   };
+}
+
+// ===== «Tu año» para publicar (OL-524): la felicitación que publica la cuenta de la marca, en publicación 4:5 y en historia 9:16.
+
+export type PedidoTuAnioCampana = Pick<PedidoTuAnio, "resumen" | "id" | "foto" | "ancho" | "tiempoMaxFotoMs" | "conNodos" | "png"> & { formato: IdFormato };
+
+/** Dibuja la felicitación de «Tu año» (1080×1350 o 1080×1920, o el ancho que se pida). Sin foto si la foto falla o no se admite, nunca una imagen rota. */
+export async function dibujarImagenTuAnioCampana(p: PedidoTuAnioCampana): Promise<Omit<ResultadoTuAnio, "ms">> {
+  const foto = await fotoATiempo(p.foto, ladoFotoCampana(p.formato), p.tiempoMaxFotoMs ?? TIEMPO_MAX_FOTO_MS);
+  const { elemento } = dibujarTuAnioCampana({ resumen: p.resumen, id: p.id, foto, formato: p.formato });
+  const r = await rasterizar(elemento, FORMATOS[p.formato], COLORES_TU_ANIO.fondo, { ancho: p.ancho, conNodos: p.conNodos, png: p.png });
+  return { imagen: r.imagen, tipo: p.png ? "image/png" : "image/jpeg", ancho: r.ancho, alto: r.alto, nodos: r.nodos };
 }
 
 // ===== La presentación y el informe en PDF (OL-396): la misma rasterización, una imagen por página.

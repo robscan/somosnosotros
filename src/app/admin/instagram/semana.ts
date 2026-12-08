@@ -547,12 +547,16 @@ export type EnInstagramDeFicha = {
  * la semana ya lo tiene programado. Solo responde a la administración (las tres tablas solo le dejan leer a ella); sin cliente, nada. «En camino»
  * es la misma regla con la que `redes_encolar_ficha` dice «duplicado».
  */
-export async function enInstagramDeFicha(supabase: ClienteServidor | null, tipo: "artista" | "lugar", id: string, ahora = new Date()): Promise<EnInstagramDeFicha> {
+export async function enInstagramDeFicha(supabase: ClienteServidor | null, tipo: "artista" | "lugar", id: string, ahora = new Date(), pieza?: "tu-anio"): Promise<EnInstagramDeFicha> {
   if (!supabase) return { salio: null, publicando: false, programada: null };
   const col = tipo === "artista" ? "artista_id" : "lugar_id";
   const pronto = new Date(ahora.getTime() + 60_000).toISOString();
+  // OL-524: la tarjeta de la ficha y la felicitación de «Tu año» son piezas distintas: cada hoja dice cuándo salió la suya (la de «Tu año», solo
+  // la de este año, como `redes_encolar_tu_anio`). «En camino» sí es de la ficha entera: una cosa a la vez.
+  const publicadas = supabase.from("instagram_publicaciones").select("creado_en").eq(col, id).eq("estado", "publicada");
+  const deSuPieza = pieza ? publicadas.eq("pieza", pieza).gte("creado_en", new Date(Date.UTC(ahora.getUTCFullYear(), 0, 1, 12)).toISOString()) : publicadas.is("pieza", null);
   const [ultima, cola, dia] = await Promise.all([
-    supabase.from("instagram_publicaciones").select("creado_en").eq(col, id).eq("estado", "publicada").order("creado_en", { ascending: false }).limit(1).maybeSingle<{ creado_en: string }>(),
+    deSuPieza.order("creado_en", { ascending: false }).limit(1).maybeSingle<{ creado_en: string }>(),
     // Lo que la semana programó para más tarde no está «Publicando…» (como en la lista de eventos, OL-479).
     supabase.from("redes_trabajos").select("id").eq(col, id).in("estado", ["en_cola", "publicando"]).or(`pedido->>casilla.is.null,siguiente_en.lte.${pronto},estado.eq.publicando`).limit(1),
     supabase.from("instagram_semana").select("programado_para").eq(col, id).eq("estado", "programado").is("dijo_no_en", null).gt("programado_para", pronto).order("programado_para").limit(1).maybeSingle<{ programado_para: string }>(),
@@ -560,7 +564,8 @@ export async function enInstagramDeFicha(supabase: ClienteServidor | null, tipo:
   return {
     salio: ultima.data ? lineaYaSalio(ultima.data.creado_en, ahora) : null,
     publicando: !!cola.data?.length,
-    programada: dia.data ? `el ${diaConMes(dia.data.programado_para, ahora, ZONA_INICIAL)}` : null,
+    // El día de la semana que tiene programado es el de su tarjeta: a la felicitación no le toca.
+    programada: dia.data && !pieza ? `el ${diaConMes(dia.data.programado_para, ahora, ZONA_INICIAL)}` : null,
   };
 }
 

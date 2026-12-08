@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
   despues: vi.fn(),
   disparar: vi.fn(),
   servicio: vi.fn(),
+  tuAnio: vi.fn(),
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Map([["host", "somosnosotros.org"]]) }));
 vi.mock("next/server", () => ({ after: m.despues }));
@@ -26,6 +27,7 @@ vi.mock("@/lib/supabase/servidor", () => ({ usuarioActual: m.usuario, clienteSer
 vi.mock("@/lib/supabase/admin", () => ({ clienteAdmin: m.servicio }));
 vi.mock("@/lib/instagram/ficha", async (original) => ({ ...(await original<typeof import("@/lib/instagram/ficha")>()), cargarFicha: m.cargarFicha, fichaConMaterial: m.material }));
 vi.mock("./semana", () => ({ comoCliente: (x: unknown) => x, fueraDeInstagram: m.fuera, enInstagramDeFicha: m.en }));
+vi.mock("@/lib/instagram/tuAnioDeLugar", () => ({ cargarTuAnioDeLugar: m.tuAnio }));
 
 const { prepararFicha, publicarFicha } = await import("./accionesFicha");
 
@@ -38,6 +40,11 @@ const lugar = (o: Partial<FichaParaPublicar> = {}): FichaParaPublicar => ({
   ...o,
 });
 const PEDIDO = { texto: null, quitadas: [], facebook: true };
+/** OL-524: «Tu año» del lugar, como lo da `cargarTuAnioDeLugar` (aquí solo importa lo que dice el texto). */
+const ANIO = {
+  resumen: { quien: { nombre: "Teatro El Rino", foto: null, tipo: "lugar" }, periodo: { titulo: "Tu 2026", desde: "del 5 feb al 7 dic" }, protagonista: { n: 12, frase: "eventos con 7 artistas" }, secundarios: [{ n: 7, palabra: "artistas" }], mas: null, color: "#445566" },
+  texto: { nombre: "Teatro El Rino", slug: "teatro-rino", tipo: "foro", ciudad: "San Luis Potosí", cuenta: "teatrorino", anio: "2026", eventos: 12, artistas: 7, mas: null, desde: "5 de febrero", hasta: "7 de diciembre" },
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -48,6 +55,7 @@ beforeEach(() => {
   m.fuera.mockResolvedValue(null);
   m.en.mockResolvedValue({ salio: null, publicando: false, programada: null });
   m.rpc.mockResolvedValue({ data: { id: "t1" }, error: null });
+  m.tuAnio.mockResolvedValue(ANIO);
 });
 
 describe("prepararFicha", () => {
@@ -133,5 +141,78 @@ describe("publicarFicha", () => {
     expect(await publicarFicha("lugar", ID, PEDIDO)).toEqual({ ok: false, mensaje: "Esa ficha ya no existe." });
     con("XX000", "algo raro");
     expect(await publicarFicha("lugar", ID, PEDIDO)).toEqual({ ok: false, mensaje: "No se pudo guardar la publicación. Intenta de nuevo; no se publicó nada." });
+  });
+});
+
+describe("OL-524: la felicitación de «Tu año» de un lugar, con la misma hoja y las mismas acciones", () => {
+  const TU_ANIO = { ...PEDIDO, pieza: "tu-anio" as const };
+
+  it("prepararFicha con la pieza: lo que dice su texto, sin carrusel de eventos, y cómo va su «Tu año» (no su tarjeta) en Instagram", async () => {
+    m.en.mockResolvedValue({ salio: "Salió en Instagram ayer", publicando: false, programada: null });
+    const r = await prepararFicha("lugar", ID, "tu-anio");
+    expect(r).toMatchObject({ ok: true, tipo: "lugar", nombre: "Teatro El Rino", carrusel: { titulos: ["Teatro El Rino"], eventos: 0 }, ubicacion: { nombre: "San Luis Potosí" }, en: { salio: "Salió en Instagram ayer" }, tuAnio: ANIO.texto });
+    expect(m.en).toHaveBeenCalledWith(expect.anything(), "lugar", ID, expect.any(Date), "tu-anio");
+    // La tarjeta de siempre no carga el año ni lo manda.
+    m.tuAnio.mockClear();
+    const tarjeta = await prepararFicha("lugar", ID);
+    expect(tarjeta).toMatchObject({ ok: true });
+    expect(tarjeta).not.toHaveProperty("tuAnio");
+    expect(m.tuAnio).not.toHaveBeenCalled();
+    expect(m.en).toHaveBeenLastCalledWith(expect.anything(), "lugar", ID, expect.any(Date));
+  });
+
+  it("solo un lugar, solo esa pieza y solo si tiene algo pasado este año", async () => {
+    expect(await prepararFicha("artista", ID, "tu-anio")).toEqual({ ok: false, mensaje: "Por ahora solo se publica «Tu año» de un lugar." });
+    expect((await prepararFicha("lugar", ID, "otra" as "tu-anio")).ok).toBe(false);
+    expect(m.cargarFicha).not.toHaveBeenCalled();
+    m.tuAnio.mockResolvedValueOnce(null);
+    expect(await prepararFicha("lugar", ID, "tu-anio")).toEqual({ ok: false, mensaje: "Este lugar todavía no tiene eventos pasados este año: no hay «Tu año» que publicar." });
+    m.usuario.mockResolvedValue({ perfil: { id: "p", rol: "persona" } });
+    expect(await prepararFicha("lugar", ID, "tu-anio")).toEqual({ ok: false, mensaje: "Solo la administración publica en Instagram." });
+  });
+
+  it("una ficha oculta o fuera de Instagram tampoco publica su «Tu año»", async () => {
+    m.cargarFicha.mockResolvedValueOnce(lugar({ visible: false }));
+    expect(await prepararFicha("lugar", ID, "tu-anio")).toMatchObject({ ok: false, mensaje: expect.stringMatching(/oculta/) });
+    m.fuera.mockResolvedValueOnce("el mié 7 de oct");
+    expect(await publicarFicha("lugar", ID, TU_ANIO)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/^Dijo que no/) });
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+
+  it("publicarFicha con la pieza guarda por `redes_encolar_tu_anio` (la base le pone la pieza), con la sesión, y pide el primer intento", async () => {
+    expect(await publicarFicha("lugar", ID, { ...TU_ANIO, texto: "  Felicidades, Rino.  ", quitadas: ["teatrorino"], facebook: false })).toEqual({ ok: true });
+    expect(m.rpc).toHaveBeenCalledOnce();
+    expect(m.rpc).toHaveBeenCalledWith("redes_encolar_tu_anio", { p_tipo: "lugar", p_ficha: ID, p_pedido: { texto: "Felicidades, Rino.", quitadas: ["teatrorino"], facebook: false }, p_repetir: false });
+    expect(m.servicio).not.toHaveBeenCalled();
+    expect(m.despues).toHaveBeenCalledOnce();
+  });
+
+  it("un artista, o un lugar sin nada este año, no llega a la base", async () => {
+    expect(await publicarFicha("artista", ID, TU_ANIO)).toEqual({ ok: false, mensaje: "Por ahora solo se publica «Tu año» de un lugar." });
+    m.tuAnio.mockResolvedValueOnce(null);
+    expect(await publicarFicha("lugar", ID, TU_ANIO)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/no tiene eventos pasados este año/) });
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+
+  it("revisa el texto de la felicitación (no el de la tarjeta) antes de guardar", async () => {
+    m.tuAnio.mockResolvedValueOnce({ ...ANIO, texto: { ...ANIO.texto, nombre: "a".repeat(2300) } });
+    expect(await publicarFicha("lugar", ID, TU_ANIO)).toEqual({ ok: false, mensaje: expect.stringMatching(/^El texto pasa de 2,200 caracteres/) });
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+
+  it("ya va en camino, ya salió este año (pide confirmar) y lo que dice la base, en frases llanas", async () => {
+    m.rpc.mockResolvedValueOnce({ data: { duplicado: "t0" }, error: null });
+    expect(await publicarFicha("lugar", ID, TU_ANIO)).toMatchObject({ ok: false, yaIba: true });
+    m.rpc.mockResolvedValueOnce({ data: { repetido: new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString() }, error: null });
+    expect(await publicarFicha("lugar", ID, TU_ANIO)).toEqual({ ok: false, repetido: "Salió en Instagram hace 2 días" });
+    expect(await publicarFicha("lugar", ID, TU_ANIO, true)).toEqual({ ok: true });
+    expect(m.rpc).toHaveBeenLastCalledWith("redes_encolar_tu_anio", expect.objectContaining({ p_repetir: true }));
+    m.rpc.mockResolvedValueOnce({ data: null, error: { code: "22023", message: "Esa ficha no tiene eventos pasados este año: no hay «Tu año» que publicar." } });
+    expect(await publicarFicha("lugar", ID, TU_ANIO)).toMatchObject({ ok: false, mensaje: expect.stringMatching(/no tiene eventos pasados este año/) });
+    // Sin la migración (la función no existe): no se guarda nada y se dice; nunca sale la tarjeta en su lugar.
+    m.rpc.mockClear();
+    m.rpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "Could not find the function public.redes_encolar_tu_anio" } });
+    expect(await publicarFicha("lugar", ID, TU_ANIO)).toEqual({ ok: false, mensaje: "No se pudo guardar la publicación. Intenta de nuevo; no se publicó nada." });
+    expect(m.rpc).toHaveBeenCalledOnce();
   });
 });

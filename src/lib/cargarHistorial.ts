@@ -72,12 +72,19 @@ export async function completar(supabase: SupabaseClient, filas: FilaPasado[]): 
   }));
 }
 
-async function leerHistorial(consulta: (supabase: SupabaseClient, ahora: string) => PromiseLike<{ data: unknown }>): Promise<Historial> {
-  const supabase = await clienteServidor();
-  if (!supabase) return { eventos: [], lleno: false };
-  const { data } = await consulta(supabase, new Date().toISOString());
+type Consulta = (supabase: SupabaseClient, ahora: string) => PromiseLike<{ data: unknown }>;
+
+/** La lectura con el cliente que se le dé y a la hora que se le diga. */
+async function leerCon(supabase: SupabaseClient, consulta: Consulta, ahora: string): Promise<Historial> {
+  const { data } = await consulta(supabase, ahora);
   const filas = (data ?? []) as FilaPasado[];
   return { eventos: await completar(supabase, filas), lleno: filas.length >= TOPE_HISTORIAL };
+}
+
+async function leerHistorial(consulta: Consulta): Promise<Historial> {
+  const supabase = await clienteServidor();
+  if (!supabase) return { eventos: [], lleno: false };
+  return leerCon(supabase, consulta, new Date().toISOString());
 }
 
 /** La trayectoria de un artista: sus fechas pasadas (por `eventos_artistas`). */
@@ -96,12 +103,20 @@ export const cargarTrayectoria = cache((artistaId: string) =>
   ),
 );
 
+const consultaDeLugar =
+  (lugarId: string): Consulta =>
+  (supabase, ahora) =>
+    supabase.from("eventos").select(COLUMNAS_PASADO).eq("lugar_id", lugarId).eq("visible", true).eq("borrador", false).lt("termina", ahora).order("inicio", { ascending: false }).order("id").limit(TOPE_HISTORIAL);
+
 /** El historial de un lugar: los eventos pasados con su `lugar_id`. */
-export const cargarHistorialLugar = cache((lugarId: string) =>
-  leerHistorial((supabase, ahora) =>
-    supabase.from("eventos").select(COLUMNAS_PASADO).eq("lugar_id", lugarId).eq("visible", true).eq("borrador", false).lt("termina", ahora).order("inicio", { ascending: false }).order("id").limit(TOPE_HISTORIAL),
-  ),
-);
+export const cargarHistorialLugar = cache((lugarId: string) => leerHistorial(consultaDeLugar(lugarId)));
+
+/**
+ * El mismo historial con el cliente que se le dé (OL-524): la felicitación de «Tu año» que publica la cuenta de la marca la arma el trabajador de
+ * la cola de redes, que no tiene sesión (llave de servicio), y su vista previa, con la sesión de la administración. La misma consulta y el mismo
+ * tope que la ficha: la imagen que se publica dice lo que dice «Tu año» del lugar.
+ */
+export const historialDeLugar = (supabase: SupabaseClient, lugarId: string, ahora: Date): Promise<Historial> => leerCon(supabase, consultaDeLugar(lugarId), ahora.toISOString());
 
 /**
  * Las fechas próximas de un artista con lo mismo que su trayectoria (sitio, festival, sus otros artistas), para «Próximas fechas» de su

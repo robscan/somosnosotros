@@ -26,6 +26,9 @@ let fallaInstagram = process.env.INSTAGRAM_FALLA ?? "";
 // «devolvería el modelo» y el cartel local que se sirve como la imagen subida). Storage: la subida se anota y la imagen pública es ese archivo.
 let siguiente = { lectura: null, archivo: null };
 const subidas = new Map();
+// OL-524: lo que la app sube sin cartel preparado (la imagen que el trabajador manda a Instagram), tal cual, para poder mirarlo después. Solo
+// JPEG y solo los últimos (no crece sin fin).
+const subidasCrudas = new Map();
 function mensajeDeModelo(lectura) {
   return { id: "msg_respaldo", type: "message", role: "assistant", model: "claude-sonnet-5", content: [{ type: "text", text: JSON.stringify(lectura) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
 }
@@ -312,8 +315,12 @@ const servidor = http.createServer(async (req, res) => {
   // Storage (solo el bucket `fotos`): subir anota la ruta con el cartel preparado; la URL pública sirve ese archivo.
   const subida = ruta.match(/^\/storage\/v1\/object\/fotos\/(.+)$/);
   if (subida && (req.method === "POST" || req.method === "PUT")) {
-    await leerCrudo(req);
+    const crudo = await leerCrudo(req);
     subidas.set(subida[1], siguiente.archivo);
+    if (!siguiente.archivo && crudo.length > 2 && crudo[0] === 0xff && crudo[1] === 0xd8) {
+      subidasCrudas.set(subida[1], crudo);
+      if (subidasCrudas.size > 24) subidasCrudas.delete(subidasCrudas.keys().next().value);
+    }
     return responder(res, 200, { Key: `fotos/${subida[1]}`, Id: crypto.randomUUID() });
   }
   const publica = ruta.match(/^\/storage\/v1\/object\/public\/fotos\/(.+)$/);
@@ -321,6 +328,11 @@ const servidor = http.createServer(async (req, res) => {
     // OL-464: los carteles del festival del carrusel (`RESPALDO_CARRUSEL_IG=1`), que el recorrido dibuja en `RESPALDO_CARRUSEL_DIR`.
     const demo = publica[1].match(/^demo-carrusel\/([a-z0-9-]+\.jpg)$/);
     const archivo = demo && process.env.RESPALDO_CARRUSEL_DIR ? `${process.env.RESPALDO_CARRUSEL_DIR}/${demo[1]}` : subidas.get(publica[1]);
+    const cruda = (!archivo || !fs.existsSync(archivo)) && subidasCrudas.get(publica[1]);
+    if (cruda) {
+      res.writeHead(200, { ...CORS, "Content-Type": "image/jpeg", "Cache-Control": "no-store" });
+      return res.end(req.method === "HEAD" ? undefined : cruda);
+    }
     if (!archivo || !fs.existsSync(archivo)) return responder(res, 404, { message: "sin imagen" });
     res.writeHead(200, { ...CORS, "Content-Type": archivo.endsWith(".png") ? "image/png" : "image/jpeg", "Cache-Control": "no-store" });
     return res.end(req.method === "HEAD" ? undefined : fs.readFileSync(archivo));

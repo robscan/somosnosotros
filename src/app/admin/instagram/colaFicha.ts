@@ -9,7 +9,11 @@ import type { ClienteServidor } from "@/lib/supabase/servidor";
  * recibe el cliente ya comprobado.
  */
 
-export type PedidoFicha = { texto: string | null; quitadas: string[]; facebook: boolean };
+/** OL-524: qué pieza de la ficha sale en vez de su tarjeta; hoy solo la felicitación de «Tu año» de un lugar. */
+export type PiezaFicha = "tu-anio";
+
+/** `pieza` (OL-524): sin ella, la tarjeta de la ficha (lo de siempre). */
+export type PedidoFicha = { texto: string | null; quitadas: string[]; facebook: boolean; pieza?: PiezaFicha };
 
 export type Encolada =
   | { ok: true; id: string }
@@ -25,11 +29,19 @@ export function pedidoLimpio(p: Partial<PedidoFicha> | null | undefined): Pedido
     texto: typeof p?.texto === "string" && p.texto.trim() ? p.texto.trim().slice(0, 5000) : null,
     quitadas: Array.isArray(p?.quitadas) ? p.quitadas.filter((x): x is string => typeof x === "string").slice(0, 60) : [],
     facebook: p?.facebook !== false,
+    // La clave solo existe si se pidió esa pieza: el pedido de la tarjeta sigue siendo el de siempre.
+    ...(p?.pieza === "tu-anio" ? { pieza: "tu-anio" as const } : {}),
   };
 }
 
+/**
+ * OL-524: la felicitación de «Tu año» (`pedido.pieza`) se guarda por su propia función (`redes_encolar_tu_anio`, migración 20261207100000), que
+ * comprueba lo suyo (hoy solo un lugar, con algo pasado este año, y si su «Tu año» de este año ya salió) y le pone la pieza al pedido. Si esa
+ * migración no está, la base dice que la función no existe y no se guarda nada: nunca sale la tarjeta en su lugar.
+ */
 export async function encolarFicha(supabase: ClienteServidor, tipo: "artista" | "lugar", id: string, pedido: PedidoFicha, repetir: boolean): Promise<Encolada> {
-  const { data, error } = await supabase.rpc("redes_encolar_ficha", { p_tipo: tipo, p_ficha: id, p_pedido: pedidoLimpio(pedido), p_repetir: repetir === true });
+  const { pieza, ...limpio } = pedidoLimpio(pedido);
+  const { data, error } = await supabase.rpc(pieza === "tu-anio" ? "redes_encolar_tu_anio" : "redes_encolar_ficha", { p_tipo: tipo, p_ficha: id, p_pedido: limpio, p_repetir: repetir === true });
   if (error) return { ok: false, error: { code: error.code, message: error.message } };
   const r = (data ?? {}) as { id?: unknown; duplicado?: unknown; repetido?: unknown };
   if (typeof r.id === "string") return { ok: true, id: r.id };

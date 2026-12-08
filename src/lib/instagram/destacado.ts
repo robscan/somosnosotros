@@ -28,7 +28,8 @@ import { conCreditoDeFoto, CUENTA_INSTAGRAM, hashtag, revisarTexto, usuarioDeIns
 export const DOMINIO = "somosnosotrxs.org";
 
 const POR_DISCIPLINA: Record<string, string> = { musica: "Musica", teatro: "Teatro", danza: "Danza", artes_visuales: "ArteVisual", letras: "Literatura", cine: "Cine", circo: "Circo" };
-const POR_TIPO_LUGAR: Record<string, string> = { museo: "Museo", galeria: "Galeria", foro: "Foro", casa_de_cultura: "CasaDeCultura", biblioteca: "Biblioteca", cafe_bar: "Cafe", escuela: "Escuela", colectivo: "Colectivo" };
+/** La etiqueta (#) de cada tipo de lugar; también la usa la felicitación de «Tu año» (OL-524). */
+export const POR_TIPO_LUGAR: Record<string, string> = { museo: "Museo", galeria: "Galeria", foro: "Foro", casa_de_cultura: "CasaDeCultura", biblioteca: "Biblioteca", cafe_bar: "Cafe", escuela: "Escuela", colectivo: "Colectivo" };
 
 /** La frase gancho: las primeras oraciones de la descripción hasta tener 60 letras, sin pasar de 220, cortada siempre en una oración. */
 export function gancho(descripcion: string): string {

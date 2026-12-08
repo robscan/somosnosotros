@@ -1,6 +1,6 @@
-# 558 · OL-524 · Campaña «Tu año» de lugares en redes (diciembre de 2026): propuesta para firmar
+# 558 · OL-524 · Campaña «Tu año» de lugares en redes (diciembre de 2026): propuesta para firmar, y «Publicar en Instagram» desde «Tu año»
 
-**Fecha:** 2026-12-07. **Rama:** `campana-tu-anio` (desde `origin/main` `06b2792e`). **Quién:** operador del gestor de cambios (Claude Fable 5.2, árbol de trabajo aislado, sin agentes, sin API de pago). **Estado:** propuesta del tramo 1. Nada se programó ni se publicó, no se tocó la cuenta de Instagram, producción se leyó en solo lectura. Sin código de la app y sin migración: solo esta bitácora, nueve imágenes de muestra y el guion de prototipo que las dibuja.
+**Fecha:** 2026-12-07. **Rama:** `campana-tu-anio` (desde `origin/main` `06b2792e`). **Quién:** operador del gestor de cambios (Claude Fable 5.2, árbol de trabajo aislado, sin agentes, sin API de pago). **Estado:** dos entregas en la misma rama. **(1) La propuesta de la campaña, para firmar** (secciones 1 a 6): nada se programó ni se publicó. **(2) Código nuevo, pedido por el founder el mismo día** (sección 7): la administración publica la felicitación de «Tu año» de un lugar desde su pantalla, con la hoja de publicar que ya existía. Lleva **una migración, que se aplica antes de desplegar**. No se tocó la cuenta de Instagram ni se publicó nada real; producción se leyó en solo lectura.
 
 ## En cinco minutos
 
@@ -8,7 +8,8 @@
 - **Qué se ve.** La imagen de «Tu año» ya existe, pero solo en formato de publicación (4:5) y le habla al dueño del lugar. Propongo cinco cambios chicos y un formato nuevo para historia (9:16). Abajo están las tres muestras reales, en publicación e historia.
 - **Qué dice.** «Felicidades, Teatro de la Paz (@teatrodelapazslp). Tu 2026 en Somos Nosotrxs: 59 eventos con 34 artistas.» La plantilla y tres ejemplos completos, abajo.
 - **Cuándo.** Dos lugares por día, a las 12:00 pm y a las 4:00 pm, cada uno con su historia, todos los días del viernes 11 al jueves 31 de diciembre. Caben los 42. Calendario día por día, abajo.
-- **Qué falta.** Hoy la app no puede programar esta campaña: hace falta código (cuatro piezas chicas, descritas abajo). Con la firma el martes 8, la primera publicación podría salir el viernes 11.
+- **Publicar a mano: ya está construido.** En «Tu año» de un lugar, la administración ve «Publicar en Instagram». Abre la hoja de siempre con la felicitación (publicación e historia), el texto editable, la etiqueta y Facebook, y sale en el momento. Sección 7.
+- **Qué falta.** La app todavía no puede **programar** la campaña: falta guardar lugar, día y hora y la lista en Administración (la pieza D de la sección 5). La imagen, el texto y la publicación ya están hechos con el botón. Con la firma el martes 8, la primera publicación programada podría salir el viernes 11.
 - **Lo que decides tú:** ¿solo San Luis o todas las ciudades?, ¿«3 o más» o «más de 3»?, ¿la imagen, el texto y el calendario así?
 
 ## El pedido
@@ -237,22 +238,26 @@ El calendario con cuentas y el guion que lo arma están fuera del repositorio, e
 
 ## 5. Qué se puede hacer hoy y qué necesita código
 
-**Con la app como está**
+**Con la app que hoy está en producción**
 
 - Tú, como administrador, puedes abrir `/lugares/<lugar>/tu-anio`, descargar la imagen de hoy (4:5, con «fueron» y sin felicitación) y subirla a mano desde el teléfono. Son 42 publicaciones y 42 historias a mano, sin formato de historia.
 - Ya existen y se reutilizan: la cola que publica a su hora, la publicación con su historia automática y su copia a Facebook, el aviso si algo falla y la cuenta del límite diario.
 - **No se puede programar nada de esta campaña sin código:** la cola solo sabe publicar eventos, tarjetas de artista o de lugar y el carrusel de la semana, y solo guarda una publicación por ciudad y día.
 
-**Lo que hay que construir** (nada de esto está hecho; solo existe el guion de prototipo que dibuja las muestras)
+**Con esta rama publicada**
 
-| Pieza | Qué es | Su prueba |
-|---|---|---|
-| A. La imagen de campaña | La plantilla de las muestras, dentro de la app, en 4:5 y 9:16. Reduce la portada que pese de más en vez de quedarse sin foto. | Pruebas automáticas: ningún texto fuera de la zona segura con nombre corto y largo, 1 a 3 cifras, con y sin foto, con y sin artistas, con y sin «lo más»; el pie siempre abajo; el dominio con x. |
-| B. El año de un lugar sin sesión | La cola necesita leer el año de un lugar sin que haya nadie con sesión. La misma cuenta que la ficha, ni un criterio más. | Con los mismos datos, da el mismo resumen que la ficha; ignora ocultos, borradores y cancelados. |
-| C. La publicación «Tu año» en la cola | Un trabajo nuevo: dibuja la imagen (A) con los datos del momento (B), escribe la felicitación, publica, saca su historia y su copia a Facebook. Si el lugar ya no llega al mínimo o está oculto, no publica y dice por qué. | Pruebas del texto (con y sin cuenta, sin artistas, singular, las dos formas de «lo más», menos de 2 200 caracteres) y del trabajo con Instagram simulado. |
-| D. Programar con fecha y lista en Administración | Una migración: la campaña guarda lugar, día y hora (solo el administrador), y sus publicaciones **no cuentan** para la regla que saca de «Lugar de la semana» a quien salió en los últimos seis meses. En Administración › Instagram, la lista por día con «Quitar» y «Mover». Un guion siembra el calendario: primero imprime la lista y, con tu «sí», la escribe. | Comprobaciones de base: solo el administrador, un lugar una vez, no en el pasado, el lugar sigue siendo candidato a «Lugar de la semana». Capturas 390 × 844 de la lista. |
+- En esa misma pantalla aparece «Publicar en Instagram» (sección 7): un toque saca la felicitación de ese lugar, con su historia y su copia a Facebook, en el momento. La campaña entera se podría sacar así, a mano, un lugar por toque; **programarla** para que salga sola sigue pidiendo la pieza D.
 
-El riesgo que resuelve la pieza D, dicho aparte porque no se ve: hoy, cualquier lugar que sale en Instagram queda fuera de «Lugar de la semana» seis meses. Si la campaña se registrara igual, los 42 lugares más activos de San Luis desaparecerían de esa rotación hasta junio.
+**Las cuatro piezas** (al firmar la propuesta no había nada hecho; con el botón de la sección 7 quedaron hechas A, B y la mitad de C; D espera la firma)
+
+| Pieza | Qué es | Su prueba | Cómo va |
+|---|---|---|---|
+| A. La imagen de campaña | La plantilla de las muestras, dentro de la app, en 4:5 y 9:16. Reduce la portada que pese de más en vez de quedarse sin foto. | Pruebas automáticas: ningún texto fuera de la zona segura con nombre corto y largo, 1 a 3 cifras, con y sin foto, con y sin artistas, con y sin «lo más»; el pie siempre abajo; el dominio con x. | **Hecha** (15 pruebas). |
+| B. El año de un lugar sin sesión | La cola necesita leer el año de un lugar sin que haya nadie con sesión. La misma cuenta que la ficha, ni un criterio más. | Con los mismos datos, da el mismo resumen que la ficha; ignora ocultos, borradores y cancelados. | **Hecha.** Es la misma consulta de la ficha, con otra llave. |
+| C. La publicación «Tu año» en la cola | Un trabajo nuevo: dibuja la imagen (A) con los datos del momento (B), escribe la felicitación, publica, saca su historia y su copia a Facebook. Si el lugar ya no llega al mínimo o está oculto, no publica y dice por qué. | Pruebas del texto (con y sin cuenta, sin artistas, singular, las dos formas de «lo más», menos de 2 200 caracteres) y del trabajo con Instagram simulado. | **Hecha para «publicar ahora»** (el botón). Falta que salga sola a su hora y la regla del mínimo de eventos: van con D. |
+| D. Programar con fecha y lista en Administración | Una migración: la campaña guarda lugar, día y hora (solo el administrador), y sus publicaciones **no cuentan** para la regla que saca de «Lugar de la semana» a quien salió en los últimos seis meses. En Administración › Instagram, la lista por día con «Quitar» y «Mover». Un guion siembra el calendario: primero imprime la lista y, con tu «sí», la escribe. | Comprobaciones de base: solo el administrador, un lugar una vez, no en el pasado, el lugar sigue siendo candidato a «Lugar de la semana». Capturas 390 × 844 de la lista. | **Pendiente** (tramo 2). De esta pieza ya está hecho lo de «Lugar de la semana». |
+
+Un riesgo que no se ve, y que ya quedó resuelto en esta rama: hoy, cualquier lugar que sale en Instagram queda fuera de «Lugar de la semana» seis meses. Si la felicitación se anotara igual, los 42 lugares más activos de San Luis desaparecerían de esa rotación hasta junio. La migración de la sección 7 anota la felicitación aparte: no cuenta para esa regla ni hace que la ficha diga «Salió en Instagram».
 
 ## 6. Lo que decides tú
 
@@ -260,6 +265,83 @@ El riesgo que resuelve la pieza D, dicho aparte porque no se ve: hoy, cualquier 
 2. **¿«3 o más» o «más de 3»?** Dijiste las dos. **Recomiendo «3 o más»**: son solo dos lugares de diferencia y la pieza con «3» se sostiene (mira la de Bajo Ceiba).
 3. **¿La imagen y el texto así?** «Felicidades,» sobre el nombre, sin «fueron», artistas una vez, dominio con x, pie abajo, historia en 9:16, y la plantilla de la sección 3.
 4. **¿El calendario así?** Dos por día, 12:00 pm y 4:00 pm, todos los días del 11 al 31, de menos a más.
+5. **¿El botón «Publicar en Instagram» de «Tu año» así?** (sección 7, ya construido) Un toque saca la publicación con su historia; solo en lugares; sin bloqueo por ciudad. Lo que decidí para no detenerme está en esa sección.
+
+## 7. «Publicar en Instagram» desde «Tu año» de un lugar (construido en esta rama)
+
+**El pedido** (founder, 2026-12-07, el mismo día): «Además de preparar la campaña automática, me gustaría que me pusieras la opción de publicar directamente, así como lo puedo hacer desde cualquier evento, también publicar directamente desde la ficha de tu año, desde ahí publicar la imagen en redes sociales con las mismas características del publicador normal, que es decir, la puedo publicar como publicación y como historia en las redes sociales de Somos Nosotros, por favor.»
+
+### Cómo es hoy publicar (lo que averigüé antes de construir)
+
+- **Desde un evento.** «···» › «Publicar en Instagram» abre una hoja (`HojaInstagram`): la imagen tal cual saldrá, los chips «Publicación 4:5» e «Historia 9:16», a quién se etiqueta (se puede quitar), la ubicación, el texto ya armado y editable con su contador, la casilla «También en Facebook» y un solo botón. Sale **en el momento** (no programa) en @smsnstrsapp y en la página de Facebook. En el evento, el chip elige qué sale: la publicación o la historia, una por toque.
+- **Desde la ficha de un artista o de un lugar** (OL-515) ya existía la hermana de esa hoja (`HojaFicha`): los mismos mandos, y **un toque saca la publicación con su historia**. Ahí los chips solo cambian la vista previa.
+- «Tu año» de un lugar es una pieza de la ficha del lugar, así que reutilicé la segunda. **No hay publicador nuevo:** es la misma hoja, la misma cola, el mismo trabajador y los mismos avisos, con una pieza más («tu-anio»).
+
+### Qué se ve
+
+Capturas a 390 × 844, abiertas y miradas una por una. Las seis primeras son de la pieza suelta en Chromium, con las imágenes que dibuja el código de la app con los datos reales del Teatro de la Paz al 7 de diciembre (las mismas cifras de las muestras de la sección 2). Las `e2e-` son de la app compilada, de punta a punta, contra el respaldo local (datos de demostración, Instagram y Facebook de mentira).
+
+| Captura | Qué se ve |
+|---|---|
+| `accion-tu-anio-sin-accion.png` | «Tu año» de un lugar como lo ve hoy quien lo gestiona: la imagen, «Compartir» y «Guardar». Sin cambios. |
+| `accion-tu-anio-con-publicar.png` | Lo mismo para la administración: debajo de «Compartir» y «Guardar», a todo lo ancho, «Publicar en Instagram» con su icono. Todo cabe en 844 sin desplazar; la imagen se encoge lo justo. |
+| `accion-tu-anio-hoja-publicar.png` | La hoja «Publicar en Instagram»: chips «Publicación 4:5» (elegido) e «Historia 9:16», la felicitación («FELICIDADES, Teatro de la Paz», 59 eventos, 34 artistas, somosnosotrxs.org), «Sale ahora en @smsnstrsapp, con su historia.», la etiqueta @teatrodelapazslp con su ✕, «Ubicación: San Luis Potosí», el texto (528 de 2 200) y «Publicar ahora». |
+| `accion-tu-anio-hoja-historia.png` | El chip «Historia 9:16»: la felicitación en vertical y «La historia sale con la publicación y dura 24 horas: no lleva texto.» Abajo, «También en Facebook» (marcada) y «Publicar ahora». |
+| `accion-tu-anio-hoja-texto.png` | La hoja desplazada: la etiqueta, la ubicación, «Texto de la publicación · 528/2200 · Felicidades, Teatro de la Paz (@teatrodelapazslp)…», «También en Facebook» y el botón en el pie. |
+| `accion-tu-anio-publicacion-en-camino.png` | Después de «Publicar ahora»: la hoja se cierra y sale el aviso «Publicación en camino» (el aviso de siempre, 2,5 s), entre la imagen y los botones. |
+| `e2e-01-tu-anio-con-publicar.png` | La app compilada, con la sesión de la administración: «Tu año» del museo de demostración (48 eventos, 9 artistas) con «Compartir», «Guardar» y, debajo, «Publicar en Instagram». Con la letra de la app. |
+| `e2e-02-hoja-publicacion.png` | La hoja en la app: la felicitación que dibuja el servidor («FELICIDADES, Museo Leonora Carrington (demo)», 48 eventos, 9 artistas, somosnosotrxs.org), la etiqueta de su cuenta con su ✕, la ubicación y el texto (547 de 2 200). |
+| `e2e-03-hoja-historia.png` | El chip «Historia 9:16» en la app: la felicitación en vertical, la nota de que no lleva texto, «También en Facebook» y «Publicar ahora». |
+| `e2e-05-en-camino.png` | Después de «Publicar ahora» en la app: la hoja cerrada y el aviso «Publicación en camino» entre la imagen y los botones, sin tapar ninguno. |
+| `e2e-06-ficha-menu-sin-salio.png` | Ya publicada la felicitación, el «···» de la ficha del lugar sigue diciendo «Publicar en Instagram · En @smsnstrsapp» (no «Salió en Instagram»): la felicitación no cuenta como su tarjeta. |
+| `e2e-07-otra-vez.png` | Al volver a «Tu año» y tocar «Publicar otra vez»: «¿Publicar otra vez el año de Museo Leonora Carrington (demo)?», «Salió en Instagram hoy. Sale ahora, con las cifras de hoy. La publicación anterior sigue en Instagram…», «Mejor no» y «Sí, publicar otra vez». |
+| `e2e-08-tu-anio-sin-accion.png` | La misma pantalla con la sesión de quien gestiona ese lugar sin ser de la administración: solo «Compartir» y «Guardar». |
+| `e2e-recibida-4x5.jpg`, `e2e-recibida-9x16.jpg` | Lo que recibió el Instagram de mentira: la felicitación a 1080 × 1350 y la historia a 1080 × 1920. |
+
+### Qué sale al publicar
+
+- **La imagen:** la felicitación de las muestras (sección 2), dibujada ya por la app: «Felicidades,» sobre el nombre, sin «fueron», los artistas una vez, el dominio con x. En 4:5 para la publicación y en 9:16 para la historia. Se dibuja **con las cifras del momento en que sale**, no con las del momento en que abriste la hoja.
+- **El texto:** la plantilla de la sección 3 («Felicidades, Teatro de la Paz (@teatrodelapazslp). Tu 2026 en Somos Nosotrxs: 59 eventos con 34 artistas…»), editable antes de publicar como en cualquier publicación. Con los datos reales del Teatro de la Paz, el código da palabra por palabra el ejemplo de la sección 3.
+- **Un toque, tres cosas:** la publicación, su historia (sin texto) y, si la casilla sigue marcada, la copia en la página de Facebook con el enlace a la ficha del lugar.
+- **Si ya salió este año,** el botón dice «Publicar otra vez» y pide confirmar: «¿Publicar otra vez el año de …?», «Sale ahora, con las cifras de hoy. La publicación anterior sigue en Instagram: si ya no la quieres, se borra desde la cuenta.»
+- **No estorba a lo demás:** la felicitación se anota aparte de la tarjeta del lugar. Su ficha no pasa a decir «Salió en Instagram», y el lugar sigue en la rotación de «Lugar de la semana».
+- **Si el lugar no tiene nada pasado este año, está oculto o dijo que no quiere salir en Instagram,** la hoja lo dice y no hay botón de publicar.
+
+### Quién la ve
+
+Solo la administración (la misma regla de «Publicar en Instagram» en un evento o una ficha), y solo en «Tu año» de un **lugar**. Quien gestiona su lugar sigue viendo lo de siempre. «Tu año» de una persona y de un artista no cambian.
+
+### Lo que decidí y queda por confirmar
+
+- **El artista se quedó fuera.** Su «Tu año» dice otras cosas (fechas, lugares, hitos) y no tiene felicitación ni texto propios; no era «sin más trabajo». La base, las acciones y la pantalla lo rechazan o no lo muestran.
+- **Publicación e historia salen juntas,** como en la ficha de un lugar. En el evento se elige una u otra; aquí no se puede sacar solo la historia. Tu pedido de campaña dice «como publicaciones dentro del feed y además como historias», así que lo dejé así.
+- **La pantalla enseña una imagen y se publica otra.** «Tu año» sigue mostrando la imagen del dueño («LUGAR · SOMOS NOSOTRXS», con «fueron» y somosnosotros.org); lo que se publica es la felicitación, que se ve al abrir la hoja. No cambié la imagen del dueño.
+- **«Instagram solo San Luis» no bloquea este botón** (lo indicó el gestor: lo decides caso por caso). Hoy puedes publicar el año de un lugar de otra ciudad desde aquí.
+- **Sin mínimo de eventos.** El botón aparece con un evento pasado este año (lo mismo que hace falta para que exista «Tu año»); el «3 o más» es de la campaña.
+- **El botón aparece aunque el lugar esté oculto o fuera de Instagram;** al abrir la hoja dice por qué no se puede.
+
+### Por dentro (para el gestor)
+
+- **Migración `20261207100000_tu_anio_en_redes.sql`, solo añade:** la columna `instagram_publicaciones.pieza` (vacía = lo de siempre; `tu-anio`); la función `redes_encolar_tu_anio` (solo administración, solo un lugar visible, no privado, no fuera de Instagram y con algo pasado este año; mismo candado que `redes_encolar_ficha`; «duplicado» si va algo de la ficha en camino; «repetido» si su «Tu año» de este año ya salió); y `redes_encolar_ficha` e `instagram_candidatos` vueltas a crear con `pieza is null`. No tocadas, por confirmar: `instagram_falta_material` y `instagram_resultado` (el resumen de resultados cuenta la felicitación como una publicación más del lugar).
+- **Orden: la migración va ANTES del despliegue.** Solo añade, y el código de hoy no la nota. Al revés (código nuevo sin migración) nada se rompe, pero: «Publicar ahora» de «Tu año» contesta «No se pudo guardar la publicación» y las fichas de artista y de lugar dejan de decir «Salió en Instagram hace…» hasta que se aplique (preguntan por la columna nueva). Lo mismo se verá en una vista previa de Vercel si la migración no está.
+- **Ojo con la vista previa:** con la migración aplicada, «Publicar ahora» desde la vista previa publica de verdad si esa vista tiene las llaves de Instagram. Para mirar basta abrir la hoja.
+- **Código:** `PublicarTuAnio` (el botón) en `VistaTuAnio` por un hueco `accion`, puesto por `PantallaTuAnio` solo si el perfil es de la administración; `HojaFicha` con `pieza="tu-anio"`; `prepararFicha` / `publicarFicha` / `encolarFicha` con la pieza; la ruta `/api/instagram/ficha/[id]?pieza=tu-anio` para la vista previa; el trabajador (`enFicha` en `redes/trabajar.ts`) dibuja y escribe con `cargarTuAnioDeLugar` + `generarTuAnioCampana` + `textoTuAnio`; `enInstagramDeFicha` distingue la tarjeta de la felicitación. El año del lugar se lee con la misma consulta de la ficha (`historialDeLugar`), sin sesión.
+- **Respaldo local al día:** `fixture.mjs` ya tiene `redes_encolar_tu_anio` y las dos reglas con `pieza`; `server.mjs` guarda el JPEG que la app sube sin cartel preparado, para poder mirar lo que llegó al Instagram de mentira. Guion nuevo de punta a punta: `scripts/ops/auditoria-ui/capturar-tu-anio-publicar.mjs` (en un árbol sin `.env`).
+- **Sin etiqueta en la cola de Administración:** un trabajo de «Tu año» se ve en Administración › Instagram como cualquier publicación del lugar; no dice «Tu año».
+- **Una llamada más:** la pantalla «Tu año» de un lugar pregunta dos veces por el perfil (una para saber si puede verla y otra para saber si es de la administración).
+
+### Qué se probó y qué no
+
+- **`npm run lint`, `npm run typecheck`:** en verde.
+- **`npm test`:** 334 archivos, 5 286 pruebas, todas pasan. Nuevas: la imagen de la felicitación (15), su texto (11), el trabajador con la pieza «Tu año» (7) y las acciones de la hoja (7).
+- **`npm run inventario`:** sin novedades. **`npm run medir`:** 64 pantallas × 4 anchos, sin novedades («Tu año» no está entre las pantallas que mide).
+- **Base de datos** (`npm run test:db`, PostgreSQL local): 135 migraciones aplicadas, 3 197 comprobaciones, ninguna falla. Nueva: `tu-anio-en-redes.test.mjs` (solo la administración; solo lugares; oculto, fuera de Instagram o sin año, no; duplicado y repetido; la tarjeta no cuenta la felicitación ni al revés; el lugar sigue candidato a «Lugar de la semana»).
+- **La pieza en Chromium** (`PublicarTuAnio.componentes.test.mjs`, 390 × 844, toques por coordenadas): 7 pruebas. La hoja de siempre (`HojaFicha.componentes.test.mjs`, 8 pruebas) sigue pasando sin cambios.
+- **De punta a punta** (`capturar-tu-anio-publicar.mjs`): la app compilada contra el respaldo local, con Instagram y Facebook de mentira y el trabajador de verdad. 33 comprobaciones, todas bien, sin errores de página: la administración ve el botón; la hoja pide la felicitación al servidor (720 × 900 y 720 × 1280); «Publicar ahora» deja el trabajo en la cola con su pieza; el trabajador publica; al Instagram de mentira le llegan el texto de la felicitación, la etiqueta en la foto, la ubicación y las dos imágenes (1080 × 1350 y 1080 × 1920); a la página de Facebook, el texto con el enlace a la ficha; la ficha del lugar no pasa a «Salió en Instagram»; la segunda vez pide confirmar; quien gestiona el lugar sin ser de la administración no ve el botón.
+- **Con datos reales:** el código de la app, con el historial real del Teatro de la Paz (leído de producción en solo lectura), da el texto del ejemplo de la sección 3 y las imágenes de las muestras.
+- **Dos cosas que encontré mirando las capturas y corregí:** el aviso «Publicación en camino» tapaba «Compartir» y «Guardar» (ahora sube sobre el pie; con su prueba), y una cita en un comentario rompía la prueba de la marca.
+
+**Lo que no se pudo probar** (por la regla de no tocar la cuenta): la publicación real en Instagram y en Facebook. Queda sin comprobar contra las cuentas de verdad que Instagram acepte la imagen de 9:16 como historia, que la etiqueta en la foto y la ubicación entren, y cómo se ve el texto ya publicado. La primera publicación real conviene hacerla contigo mirando.
 
 ## Por confirmar (lo decidí para no detenerme; se cambia fácil)
 
@@ -291,10 +373,12 @@ El riesgo que resuelve la pieza D, dicho aparte porque no se ve: hoy, cualquier 
 - **Medición:** consultas de solo lectura a producción (sesión abierta con transacciones de solo lectura; comprobado que crear una tabla temporal falla). Sin cadenas de conexión ni llaves en la salida. Listas con cuentas y datos de uso, fuera del repositorio.
 - **Muestras:** `docs/rediseno/prototipos/campana-tu-anio/muestras.mjs` (prototipo, nada de la app lo usa) arma las imágenes con las piezas de la app: `resumirTuAnio`, `dibujarImagenTuAnio`, `figuraTuAnio`, las letras y el símbolo SN. La columna «hoy» es la función de la app sin tocar. Las nueve imágenes se regeneraron al final y se abrieron una por una.
 - **Calendario:** armado con un guion a partir de la medición; comprobado que ningún lugar sale antes de que su número quede firme, que nunca hay dos sin foto el mismo día y que con arranque el 11, el 14 y el 18 caben todos.
-- **Pruebas:** no se tocó código de la app ni ninguna pantalla, así que no hay capturas 390 × 844 ni cambia el resultado de las pruebas. Se corrió `npm run lint` porque el guion vive en el repositorio.
+- **Pruebas de la propuesta (secciones 1 a 6):** no tocó código de la app ni ninguna pantalla. Se corrió `npm run lint` porque el guion vive en el repositorio.
+- **Pruebas del botón (sección 7):** están al final de esa sección, con sus capturas 390 × 844.
 
-**Desviaciones, dichas:** la rama se creó en un árbol de trabajo aparte (`.claude/worktrees/campana-tu-anio`) en vez de cambiar de rama en la carpeta compartida, por la regla de no cambiar de rama donde trabajan otros chats; los módulos de Node se clonaron de la carpeta principal para poder dibujar.
+**Desviaciones, dichas:** la rama se creó en un árbol de trabajo aparte (`.claude/worktrees/campana-tu-anio`) en vez de cambiar de rama en la carpeta compartida, por la regla de no cambiar de rama donde trabajan otros chats; los módulos de Node se clonaron de la carpeta principal para poder dibujar. Mientras se hacía esta pieza, `main` avanzó (OL-525 y OL-526): de lo que toca esta rama solo coincide `docs/ops/OPEN_LOOPS.md`; `main` no trae migraciones nuevas, así que la de esta rama sigue siendo la última. No se unió `main` aquí: lo hace el gestor al publicar.
 
 ## Siguiente paso
 
-Tramo 2, solo con la firma del founder: construir A a D, verificarlas, imprimir la lista definitiva y, con su «sí» a esa lista, programarla.
+- **El gestor** revisa esta rama, abre el PR y te pasa la vista previa. La migración se aplica antes de desplegar.
+- **Tramo 2, solo con tu firma:** construir la pieza D (programar con fecha y la lista en Administración), imprimir la lista definitiva y, con tu «sí» a esa lista, programarla. La imagen, el texto y la publicación ya están hechos y son los mismos que usa el botón.
