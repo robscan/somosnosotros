@@ -7,10 +7,10 @@ import { DESTINOS, estaEnDestino } from "@/lib/armazon";
 import { destinoDeCiudad, raizConCiudad } from "@/lib/ciudad";
 import { leerUrlSeccion } from "@/lib/memoriaPantalla";
 import { pedirVuelta } from "./MemoriaScroll";
-import { IconoCalendario, IconoCasa, IconoEstrella, IconoPin } from "./ui/Iconos";
+import { IconoCasa, IconoPin } from "./ui/Iconos";
 import styles from "./NavSecciones.module.css";
 
-const ICONOS = { inicio: IconoCasa, agenda: IconoCalendario, lugares: IconoPin, artistas: IconoEstrella } as const;
+const ICONOS = { inicio: IconoCasa, lugares: IconoPin } as const;
 
 function sinSuscripcion() {
   return () => {};
@@ -20,10 +20,9 @@ function leerUltimas() {
 }
 
 /**
- * La navegación entre las cinco secciones: Inicio · Agenda · Lugares · Artistas · Perfil (OL-156, segunda vuelta: la app
- * abre siempre en Inicio, que es la raíz del dominio, `/`; Agenda vive en `/agenda`; Perfil entra como quinto destino en la
- * reestructura, OL-232). Los destinos salen de `lib/armazon.ts`. En el teléfono es la barra de abajo, en las raíces; desde 792
- * es un carril a la izquierda, en dos grupos (las cuatro secciones arriba, Perfil con su foto abajo), que sigue en fichas y
+ * La navegación entre las tres secciones: Inicio · Lugares · Perfil (OL-521, prototipo firmado «Inicio que responde»; antes cinco, con Agenda y
+ * Artistas, que siguen vivas en `/agenda` y `/artistas`: Agenda enciende Inicio). Los destinos salen de `lib/armazon.ts`. En el teléfono es la
+ * barra de abajo, en las raíces; desde 792 es un carril a la izquierda, en dos grupos (Inicio y Lugares arriba, Perfil con su foto abajo), que sigue en fichas y
  * tareas y no se guarda (OL-236, docs/rediseno/50, P7). Es el mismo elemento: la rejilla del armazón (`Armazon.module.css`) dice
  * dónde va y cuándo se ve.
  * Navega, no actúa (publicar es el «+» de la barra de arriba). El destino activo lleva una píldora de color detrás del
@@ -58,7 +57,7 @@ function Navegacion({ perfil, consulta }: { perfil: ReactNode; consulta: string 
   return (
     <nav className={styles.nav} aria-label="Secciones">
       {DESTINOS.map((d, i) => {
-        const activo = estaEnDestino(ruta, d.href);
+        const activo = estaEnDestino(ruta, d.href, d.tambien);
         return (
           <Link key={d.href} href={d.clave === "perfil" ? d.href : activo ? raizConCiudad(d.href, params.toString()) : destinoDeCiudad(d.href, ultimas[i], ciudad)} replace={activo} onClick={activo ? (e) => aLaRaiz(e, d.href) : pedirVuelta} className={[styles.destino, activo && styles.activo, d.clave === "perfil" && styles.perfil].filter(Boolean).join(" ")} aria-current={activo ? "page" : undefined}>
             <span className={styles.icono}>{d.clave === "perfil" ? perfil : <Icono clave={d.clave} />}</span>

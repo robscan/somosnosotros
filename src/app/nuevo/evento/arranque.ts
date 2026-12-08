@@ -1,5 +1,5 @@
 import type { QuienItem } from "@/lib/artistas";
-import { claseDeCosto, costoOpcional, esCooperacion, extraerNumero, LIMITES_EVENTO, type Evento } from "@/lib/eventos";
+import { claseDeCosto, costoOpcional, esCooperacion, extraerNumero, LIMITES_EVENTO, precioEscrito, type Evento } from "@/lib/eventos";
 import type { LugarResumen } from "@/lib/lugares";
 import { OTRO_VACIO, sitioDeLugar, type Respuestas, type Sitio } from "./pasos";
 
@@ -51,21 +51,31 @@ export function sitioDeEvento(e: EventoBase, lugares: readonly LugarResumen[]): 
  * escrito, gratis; con un número, ese precio. Sin precio, gratis en un evento suelto (el costo era obligatorio) y «por confirmar» en uno de costo
  * opcional (`opcional`, OL-411: su ficha lo dice así y así sigue). Un texto sin número («taquilla»), null: se pregunta, nunca se borra sin verse.
  */
-export function costoDeEvento(precio: string | null, opcional = false): Pick<Respuestas, "costo" | "precio"> | null {
+export function costoDeEvento(precio: string | null, opcional = false): Pick<Respuestas, "costo" | "precio" | "precioTexto"> | null {
   if (!precio?.trim()) return { costo: opcional ? "por_confirmar" : "gratis", precio: "" };
   if (esCooperacion(precio)) return { costo: "cooperacion", precio: "" };
-  if (claseDeCosto(precio) === "gratis") return { costo: "gratis", precio: "" };
+  const clase = claseDeCosto(precio);
+  if (clase === "gratis") return { costo: "gratis", precio: "" };
+  const escrito = precio.trim();
+  // Una cooperación con cifras («Cooperación: $400 a $800», OL-522): cooperación, y el texto se vuelve a guardar tal cual si no se toca.
+  if (clase === "cooperacion" && precioEscrito(escrito, { cooperacion: true, precio: "" })) return { costo: "cooperacion", precio: "", precioTexto: escrito };
   const numero = extraerNumero(precio).slice(0, LIMITES_EVENTO.precio);
-  return numero ? { costo: "precio", precio: numero } : null;
+  if (!numero) return null;
+  // Un precio que dice más que su cifra («$300 a $700», «$150 general, $100 niños»): ese precio, y el texto entero si no se toca (OL-522).
+  const dice = escrito.replace(/[\s.,]/g, "") !== `$${numero}` && precioEscrito(escrito, { cooperacion: false, precio: numero });
+  return dice ? { costo: "precio", precio: numero, precioTexto: escrito } : { costo: "precio", precio: numero };
 }
 
 /** Las respuestas del evento que se duplica: nombre, sitio, costo, quién, descripción y enlace; sin día ni hora (se preguntan) ni cartel. */
 export function respuestasDeEvento(e: EventoBase, lugares: readonly LugarResumen[], quien: QuienItem[]): Partial<Respuestas> {
   const sitio = sitioDeEvento(e, lugares);
+  // El texto guardado del costo (OL-522) es del evento que se edita: el que se duplica es nuevo y guarda lo que se elija.
+  const { precioTexto: _texto, ...costo } = costoDeEvento(e.precio, costoOpcional(e)) ?? {};
+  void _texto;
   return {
     nombre: e.titulo.slice(0, LIMITES_EVENTO.titulo),
     ...(sitio ? { sitio } : {}),
-    ...costoDeEvento(e.precio, costoOpcional(e)),
+    ...costo,
     quien,
     descripcion: e.descripcion ?? "",
     enlace: e.enlace ?? "",

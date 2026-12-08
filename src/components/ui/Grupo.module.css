@@ -15,11 +15,17 @@
   font-size: var(--letra-xl);
   transition: top var(--duracion-recogida, var(--duracion)) var(--curva);
 }
+/* La cuenta nunca se parte: con un título largo que se dobla («Exposiciones para visitar el sáb 12 de dic», OL-521), «· 9» queda entero a su lado. */
 .titulo > span {
   color: var(--texto-suave);
   font-weight: 500;
+  white-space: nowrap;
 }
 .lista {
   list-style: none;
   padding-inline: var(--gutter);
+}
+/* Un bloque de la portada de Inicio (OL-521): el mismo aire que hay entre dos carriles (`Destacados`, `--espacio-7`). */
+.aparte {
+  margin-top: var(--espacio-7);
 }

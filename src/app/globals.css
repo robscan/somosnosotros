@@ -450,10 +450,9 @@ button:active:not(:disabled) {
   }
 }
 
-/* Las historias de Inicio abiertas (`inicio/Historias`) o una capa de la pila del fondo (`lib/bloqueoFondo`: las hojas, el mapa de una ficha):
-   la página de atrás no se desplaza. Atributos y no un estilo en línea: cada dueño quita el suyo sin adivinar qué había antes, y nunca se queda
-   puesto si el desmontaje se retrasa. */
-html[data-historia],
+/* Una capa de la pila del fondo (`lib/bloqueoFondo`: las hojas, el mapa de una ficha): la página de atrás no se desplaza. Un atributo y no un
+   estilo en línea: cada dueño quita el suyo sin adivinar qué había antes, y nunca se queda puesto si el desmontaje se retrasa. (Las historias de
+   Inicio, que ponían `data-historia`, salieron con la fila «Ahora» en OL-521.) */
 html[data-capas] {
   overflow: hidden;
 }

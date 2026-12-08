@@ -12,6 +12,7 @@ import {
   filtrosDeUrl,
   filtrosPuestos,
   hrefAgenda,
+  hrefInicio,
   LIMITE_NUEVOS,
   listarAgenda,
   paraVisitarEnAgenda,
@@ -175,6 +176,13 @@ describe("Cuándo y Cuánto en la agenda (docs/rediseno/50, P5)", () => {
     expect(ids({ siguiendo: true })).toEqual(["jazz"]);
     expect(ids({ cuanto: ["cooperacion"] })).toEqual(["domingo"]);
     expect(ids({ cuando: { desde: "2026-09-19", hasta: "2026-09-21" }, cuanto: ["cooperacion"] })).toEqual(["domingo"]);
+  });
+  it("Inicio filtra en su sitio: la misma consulta que Agenda, en «/» (OL-521)", () => {
+    const filtros = { cuando: { desde: "2026-10-03", hasta: "2026-10-04" }, cuanto: ["gratis" as const], siguiendo: false, que: "exposiciones" as const };
+    expect(hrefInicio(filtros, "queretaro")).toBe("/?ciudad=queretaro&desde=2026-10-03&hasta=2026-10-04&cuanto=gratis&que=exposiciones");
+    expect(hrefInicio(SIN_FILTROS)).toBe("/");
+    expect(hrefInicio(SIN_FILTROS, "queretaro")).toBe("/?ciudad=queretaro");
+    expect(filtrosDeUrl({ desde: "2026-10-03", hasta: "2026-10-04", cuanto: "gratis", que: "exposiciones" })).toEqual(filtros);
   });
   it("los filtros viajan por la URL de Agenda y lo que no se reconoce se ignora", () => {
     const filtros = { cuando: { desde: "2026-10-03", hasta: "2026-10-04" }, cuanto: ["gratis" as const], siguiendo: true };
@@ -431,6 +439,6 @@ describe("«Para visitar» un día: también las exposiciones sin horario (OL-38
       const cuenta = contarAgenda(datos, filtros, hoy, undefined, ahora);
       expect(cuenta.visitar).toBe(paraVisitarEnAgenda(datos, filtros, hoy)?.exposiciones.length);
     }
-    expect(textoVer(contarAgenda(datos, manana, hoy, undefined, ahora))).toBe("Ver 3 para visitar");
+    expect(textoVer(contarAgenda(datos, manana, hoy, undefined, ahora))).toBe("Ver 3 exposiciones");
   });
 });

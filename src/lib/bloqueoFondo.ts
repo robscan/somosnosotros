@@ -8,7 +8,7 @@
  * pila (un `inert` ajeno se conserva); lo que llega al body con capas abiertas queda inerte también. El desplazamiento se bloquea con
  * `html[data-capas]` (globals.css): un atributo y no un estilo en línea, para no pisar el de otras piezas (las historias, el mando), y solo en
  * `<html>` (con `<html>` y `<body>` a la vez la página volvía arriba al abrir una hoja: medido, de 300 a 0).
- * Sin React: lo usan `ui/Hoja` y `CapaMapa` desde sus efectos. Las historias de Inicio llevan su propio `html[data-historia]` (OL-412).
+ * Sin React: lo usan `ui/Hoja` y `CapaMapa` desde sus efectos.
  */
 
 /** Lo único que la pila toca de cada hijo del body. */

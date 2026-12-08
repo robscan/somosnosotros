@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inicio que responde · prototipo</title>
+<meta name="claude:search" content="Prototipo navegable de la pantalla de Inicio de una app de agenda cultural. Se elige la versión de hoy o la propuesta y una de cinco personas, y se toca dentro de un teléfono de 390 × 844: la palomita «Voy», el menú «Ya fui» y «No me interesa», los gustos y los días plegados. A un lado van las notas con las medidas, las reglas y lo que queda por confirmar.">
+<style>
+/* Prototipo OL-520 (bitácora 554): «Inicio que responde». Founder, 7 de diciembre de 2026: «la pantalla de inicio es redundante porque presenta
+   varias veces el mismo contenido… no promueve las acciones para que los usuarios tengan misiones al entrar… Las secciones que están, además de
+   inicio, tienden a ser inútiles»; y después: «las galerías activas siempre aparecen ahí, aunque no tenga interés o aunque ya las haya visitado.
+   No puedo declarar que ya las visité o quitarlas de ahí… Me parece que nada cambia». Y: «lleva a prototipo de inicio tus propuestas».
+
+   Sobre las pantallas REALES (regla de OL-409): Inicio, Agenda, la lista de exposiciones, Lugares y Perfil de producción del lunes 7 de diciembre
+   (San Luis Potosí), guardadas con `prototipo/inicio-respuesta-pantallas.mjs`; `prototipo/inicio-respuesta.mjs` arma este archivo. El teléfono es
+   un `iframe` con el CSS servido tal cual. «Hoy» es la pantalla tal cual. La «Propuesta» mueve las mismas piezas (tarjetas, renglones, bloques de
+   festival, el banner, el botón Voy, «Ver más») y suma cuatro que la app ya tiene, con su marcado y sus clases: `ui/Plegado`, `ui/Hoja` con
+   renglones de menú, el aviso con Deshacer y el chip de filtro. Lo de este archivo (fuera del marco) es solo el armazón del prototipo; las clases
+   `p-…` de dentro son las únicas reglas propias (colocar, plegar y ocultar, y que lo plegado no se vea «pasado»: `ui/Plegado` nació para lo
+   que ya pasó y apaga sus fotos; aquí guarda cosas vigentes). */
+:root {
+  --pg-fondo: #e6e4de; --pg-panel: #fbfaf7; --pg-texto: #1a1a1a; --pg-suave: #5e5b54; --pg-borde: #d3d0c8; --pg-acento: #6d34c8; --pg-acento-texto: #ffffff;
+  --pg-bien: #1f6f43; --pg-mal: #b3261e;
+  --fuente: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ancho-tel: 390px; --alto-tel: 844px;
+}
+* { box-sizing: border-box; }
+html { font: 400 1rem / 1.45 var(--fuente); font-variation-settings: "wdth" 80; color: var(--pg-texto); background: var(--pg-fondo); -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+button { font: inherit; font-variation-settings: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.escena { display: grid; gap: 16px; padding: 16px; align-content: start; }
+.columna { display: grid; gap: 8px; justify-items: center; align-content: start; min-width: 0; }
+.selector { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.selector button { min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--pg-panel); color: var(--pg-suave); font-size: 0.875rem; font-weight: 700; }
+.selector button[aria-pressed="true"] { background: var(--pg-acento); color: var(--pg-acento-texto); }
+.selector.sub button { min-height: 32px; background: transparent; box-shadow: inset 0 0 0 1px var(--pg-borde); }
+.selector.sub button[aria-pressed="true"] { background: var(--pg-texto); color: var(--pg-panel); box-shadow: none; }
+.selector.sub[data-apagado] { opacity: 0.45; }
+.etiqueta { margin: 0; min-height: 2.6em; color: var(--pg-suave); font-size: 0.875rem; line-height: 1.3; text-align: center; max-width: var(--ancho-tel); }
+.etiqueta b { color: var(--pg-texto); }
+.tel { display: block; width: var(--ancho-tel); max-width: 100%; height: var(--alto-tel); border: 0; border-radius: 28px; background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22); }
+.notas { display: grid; gap: 16px; align-content: start; padding: 20px; border-radius: 16px; background: var(--pg-panel); }
+.notas h1 { margin: 0; font-size: 1.5rem; line-height: 1.1; font-variation-settings: "wdth" 75; }
+.notas h2 { margin: 0 0 6px; font-size: 1.0625rem; font-variation-settings: "wdth" 75; }
+.notas p, .notas ul, .notas ol { margin: 0; font-size: 0.9375rem; }
+.notas ul, .notas ol { padding-left: 1.2em; display: grid; gap: 6px; }
+.notas .chica { color: var(--pg-suave); font-size: 0.875rem; }
+.cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cifra { padding: 8px 10px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--pg-borde); }
+.cifra small { display: block; color: var(--pg-suave); font-size: 0.75rem; }
+.cifra b { font-size: 1.25rem; }
+.cifra i { display: block; color: var(--pg-suave); font-size: 0.75rem; font-style: normal; }
+.bien { color: var(--pg-bien); }
+@media (min-width: 820px) { .escena { grid-template-columns: minmax(0, 1fr) 440px; align-items: start; } .notas { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; } }
+</style>
+</head>
+<body>
+<main class="escena">
+  <section class="columna" aria-label="El teléfono">
+    <div class="selector" role="group" aria-label="Versión" id="sel-version"></div>
+    <div class="selector sub" role="group" aria-label="Persona" id="sel-persona"></div>
+    <p class="etiqueta" id="etiqueta"></p>
+    <iframe class="tel" id="tel" title="Inicio (pantalla real)"></iframe>
+  </section>
+  <aside class="notas" aria-labelledby="notas-titulo">
+    <div>
+      <h1 id="notas-titulo">Inicio que responde</h1>
+      <p class="chica">OL-520 · prototipo, sin código de la app · sobre las pantallas reales de producción del lun 7 de dic de 2026, 4:20 pm (San Luis Potosí, <span id="n-total"></span> eventos próximos)</p>
+    </div>
+    <section aria-labelledby="t-persona"><h2 id="t-persona">Esta persona</h2><p id="texto-persona"></p></section>
+    <section aria-labelledby="t-pantalla"><h2 id="t-pantalla">Lo que ves</h2><ul id="texto-pantalla"></ul></section>
+    <section aria-labelledby="t-medida">
+      <h2 id="t-medida">Medida de esta pantalla</h2>
+      <div class="cifras">
+        <div class="cifra"><small>Pestañas</small><b id="m-pestanas">–</b><i id="h-pestanas"></i></div>
+        <div class="cifra"><small>Carriles de lado</small><b id="m-carriles">–</b><i id="h-carriles"></i></div>
+        <div class="cifra"><small>Piezas a la vista</small><b id="m-piezas">–</b><i id="h-piezas"></i></div>
+        <div class="cifra"><small>Alto (pantallas)</small><b id="m-alto">–</b><i id="h-alto"></i></div>
+      </div>
+      <p class="chica">Medido dentro del marco. En gris, el Inicio de hoy. «Piezas»: fichas distintas (eventos, lugares, artistas) que se ven sin abrir nada. La propuesta trae la semana entera en menos alto, y nada de lo que enseña se repite en otra pestaña.</p>
+    </section>
+    <section aria-labelledby="t-reglas">
+      <h2 id="t-reglas">Las reglas de la propuesta</h2>
+      <ol>
+        <li><b>Una sola pantalla ordenada por tiempo</b>: hoy, las exposiciones, lo recién anunciado, mañana y el resto de la semana (un renglón por día; desde el jueves, el fin de semana abierto). Agenda deja de ser otra pestaña; la barra queda en Inicio · Lugares · Perfil.</li>
+        <li><b>Cada cosa sale una vez.</b> Los lugares viven en su pestaña; los artistas, en Buscar y en las fichas. Ninguna dirección se borra.</li>
+        <li><b>Lo que dura se encoge</b>: una exposición se ve entera cuando abre, en sus últimos días o si la marcaste; las demás, en un renglón plegado.</li>
+        <li><b>Puedes contestarle</b>: la palomita «Voy» en la tarjeta y en el renglón; «···» en lo que dura, con «Ya fui» y «No me interesa». Lo que quitas se va de tu Inicio, no de la app.</li>
+        <li><b>Una misión arriba, según quién entra</b>; si no hay ninguna, no se pinta nada.</li>
+        <li><b>Gustos dichos por la persona</b> (hasta tres), a la vista y editables; ordenan cada día. Sin agente y sin gastar en modelos.</li>
+        <li><b>Un festival con varios actos el mismo día es un renglón</b> que se abre ahí mismo; con un solo acto, sale el acto.</li>
+        <li><b>Si no hay nada nuevo, se dice</b>, y lo ya visto se encoge.</li>
+        <li><b>Cada bloque se llama por lo que contiene</b>: «Exposiciones», no «Para visitar» (tu observación del 7 de diciembre, después de firmar).</li>
+      </ol>
+    </section>
+    <section aria-labelledby="t-confirmar">
+      <h2 id="t-confirmar">Por confirmar contigo</h2>
+      <ul>
+        <li>Se va la fila de círculos «Ahora»: sus piezas son las tarjetas de «Hoy».</li>
+        <li>«Destacados» deja de ser un carril: lo destacado sube dentro de su día y caduca a los 7 días si nadie lo renueva (DESIERTO lleva destacado desde el 7 de octubre).</li>
+        <li>«Lugares de la semana» y los dos carriles de artistas salen de Inicio.</li>
+        <li><b>Falta un dato para ordenar por gusto</b>: hoy <span id="n-condato"></span> de <span id="n-total2"></span> eventos tienen disciplina (la heredan de sus artistas). En este prototipo la deduje del título en <span id="n-deducidas"></span>; en la app habría que guardarla en el alta y en la carga de agendas.</li>
+        <li>«Ya fui» y «No me interesa» piden guardar dos respuestas nuevas: en el teléfono si no hay cuenta, en la cuenta si la hay.</li>
+        <li>Cuándo y Filtros filtrarían esta misma pantalla (hoy te mandan a Agenda). Aquí no se tocan: abren sus hojas de siempre.</li>
+      </ul>
+    </section>
+  </aside>
+</main>
+<template id="maqueta-css"><style>/*@CSS*/</style></template>
+<script>
+(() => {
+  /*@DATOS*/
+  const HOJAS = document.getElementById('maqueta-css').content.querySelector('style').textContent;
+  // La letra de la app, también para el armazón (va dentro del archivo: el visor no trae nada de fuera).
+  { const caras = document.createElement('style'); caras.textContent = (HOJAS.match(/@font-face\s*\{[^}]*\}/g) || []).join('\n'); document.head.appendChild(caras); }
+  for (const id of Object.keys(PANTALLAS)) PANTALLAS[id] = PANTALLAS[id].replace(/__IMG_(\d+)__/g, (_, n) => IMAGENES[n]);
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
+  const analizar = (cuerpo) => new DOMParser().parseFromString('<!doctype html><html><body>' + cuerpo + '</body></html>', 'text/html');
+  const F = { inicio: analizar(PANTALLAS.inicio), agenda: analizar(PANTALLAS.agenda), expos: analizar(PANTALLAS['agenda-expos']), lugares: analizar(PANTALLAS.lugares) };
+
+  // Las únicas reglas propias dentro del teléfono: colocar, plegar y ocultar.
+  const PROPIAS = `
+.p-nav3{grid-template-columns:repeat(3,1fr)!important}
+.p-oculto{display:none!important}
+.p-mision{margin-top:var(--espacio-4)!important}
+.p-con-chips{grid-template-areas:"icono titulo cerrar" "icono texto cerrar" "chips chips chips" "boton boton boton"!important}
+.p-chips{grid-area:chips;display:flex;flex-wrap:wrap;gap:var(--espacio-2);margin-top:var(--espacio-3)}
+.p-carta{position:relative}
+.p-voy{position:absolute;top:var(--espacio-2);left:var(--espacio-2);z-index:1}
+.p-quieto{margin:var(--espacio-5) var(--gutter) 0;color:var(--texto-suave);font-size:var(--letra-sm);line-height:1.4}
+.p-quieto b{color:var(--texto);font-weight:600}
+.p-quieto button{position:relative;border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--primario);cursor:pointer}
+.p-quieto button::before{content:"";position:absolute;inset:-14px -10px}
+.p-quieto[data-p-mision]{margin-bottom:var(--espacio-2)}
+.p-ver{display:grid;justify-items:start;padding:var(--espacio-2) var(--gutter) var(--espacio-3)}
+.p-caret{transition:transform var(--duracion)}
+[aria-expanded="true"]>.p-caret{transform:rotate(180deg)}
+.p-plegado>summary{padding:var(--espacio-2) var(--gutter)}
+.p-plegado li>a:has(>small)>img{filter:none;opacity:1}
+.p-plegado li>a>b{color:var(--texto)}
+.p-plegado li>a>small>span:has(>b){color:var(--primario)}
+.p-dia>summary{border-bottom:1px solid var(--borde)}
+.p-dia>ul{border-bottom:1px solid var(--borde)}
+.p-fin{display:grid;justify-items:center;padding:var(--espacio-5) var(--gutter) var(--espacio-7)}
+.p-pie{margin-top:var(--espacio-3)}`;
+
+  // Iconos de la app (ui/Iconos), como los pinta React.
+  const svg = (dentro, { t = 24, grosor = 1.8, relleno = false, clase = '' } = {}) => `<svg viewBox="0 0 24 24" width="${t}" height="${t}" fill="${relleno ? 'currentColor' : 'none'}" stroke="${relleno ? 'none' : 'currentColor'}" stroke-width="${grosor}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${clase ? ` class="${clase}"` : ''}>${dentro}</svg>`;
+  const CARET = svg('<path d="M6 9l6 6 6-6"></path>', { grosor: 2 });
+  const CARET_GIRA = svg('<path d="M6 9l6 6 6-6"></path>', { grosor: 2, t: 18, clase: 'p-caret' });
+  const PUNTOS = svg('<circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle>', { t: 22, relleno: true });
+  const OK = (t = 22) => svg('<path d="M5 12.5l4.5 4.5L19 7.5"></path>', { t, grosor: 2.2 });
+  const CERRAR = svg('<path d="M6 6l12 12M18 6L6 18"></path>', { t: 22, grosor: 2 });
+  const OJO_TACHADO = svg('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="3"></circle><path d="M4 4l16 16"></path>');
+  const MAS = svg('<path d="M12 5v14M5 12h14"></path>', { t: 20, grosor: 2.2 });
+  const COMPARTIR = svg('<path d="M12 3v12M8 7l4-4 4 4"></path><path d="M6 11v8.5A1.5 1.5 0 0 0 7.5 21h9a1.5 1.5 0 0 0 1.5-1.5V11"></path>', { t: 20, grosor: 1.9 });
+
+  const NOMBRE = { musica: 'música', teatro: 'teatro', danza: 'danza', artes_visuales: 'artes visuales', cine: 'cine', letras: 'letras', circo: 'circo' };
+  const ROTULO = { musica: 'Música', teatro: 'Teatro', danza: 'Danza', artes_visuales: 'Artes visuales', cine: 'Cine', letras: 'Letras', circo: 'Circo' };
+  const lista = (xs) => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs.at(-1);
+  const sl = (prefijo) => Object.keys(EVENTOS).find((s) => s.startsWith(prefijo));
+  const dias = (a, b) => Math.round((Date.parse(b + 'T12:00') - Date.parse(a + 'T12:00')) / 86400000);
+  const DOMINGO = (() => { const d = new Date(HOY + 'T12:00'); d.setDate(d.getDate() + (7 - d.getDay()) % 7); return d.toISOString().slice(0, 10); })();
+  const hora = (iso, conMeridiano = true) => { const [h, m] = iso.slice(11).split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')}${conMeridiano ? (h < 12 ? ' am' : ' pm') : ''}`; };
+  function rango(slugs) {
+    const hs = slugs.map((s) => EVENTOS[s]?.i).filter(Boolean).sort();
+    if (!hs.length) return '';
+    const a = hs[0], b = hs.at(-1);
+    if (a.slice(11) === b.slice(11)) return hora(a);
+    return (Number(a.slice(11, 13)) < 12) === (Number(b.slice(11, 13)) < 12) ? `${hora(a, false)}–${hora(b)}` : `${hora(a)}–${hora(b)}`;
+  }
+
+  const PERSONAS = {
+    nueva: { titulo: '1 · Primera visita', gustos: [], texto: 'Entra por primera vez, sin cuenta. La app no sabe nada de ella, así que se lo pregunta con tres toques en vez de adivinar.' },
+    sinplan: { titulo: '2 · Vuelve, sin plan', gustos: ['musica', 'danza'], ultima: 'el jueves', texto: 'Tiene cuenta, dijo que le gustan la música y la danza, y entró por última vez el jueves. Hoy no tiene plan.' },
+    conplan: { titulo: '3 · Con plan hoy', gustos: ['musica', 'danza'], ultima: 'el jueves', voy: ['ricardo-arjona'], texto: 'La misma persona, que ya dijo «Voy» al concierto de esta noche.' },
+    foro: { titulo: '4 · Tiene un foro', gustos: [], foro: true, texto: 'Administra la ficha de un lugar que no tiene fechas próximas publicadas. Su misión no es ir a algo: es publicar.' },
+    visto: { titulo: '5 · Ya lo vio todo', gustos: ['musica', 'danza'], ultima: 'esta mañana', nadaNuevo: true, fui: ['mirar-debajo'], quitadas: ['luz-interior', 'invisibilis'], texto: 'Entró en la mañana y vuelve en la tarde. Antes dijo «Ya fui» a una exposición y «No me interesa» a otras dos.' },
+  };
+  const VE = {
+    hoy: [
+      'La pantalla de producción tal cual, sin sesión: nueve bloques, ocho de ellos se deslizan de lado.',
+      'Arriba, la fila «Ahora» repite los dos eventos de hoy que vuelven a salir en «Esta semana». «Destacados» lleva la misma exposición desde el 7 de octubre.',
+      'Nada se puede contestar desde aquí: para decir «Voy» hay que abrir la ficha; no hay forma de decir «ya fui» ni de quitar algo.',
+      'Toca Agenda, Lugares y Perfil en la barra: son las pantallas reales. Lo de Inicio vuelve a salir en ellas.',
+    ],
+    nueva: [
+      'Arriba, la misión: «¿Qué te mueve?». Toca hasta tres y «Listo»: los días se reordenan y queda una línea que lo dice y deja cambiarlo.',
+      '«Hoy»: los dos eventos de hoy en tarjeta grande, con la palomita «Voy» encima. Tócala.',
+      '«Exposiciones»: de 16 abiertas se ven dos (la que cierra el miércoles y la que se cargó hoy). Las otras 14 están en «Siguen abiertas». Toca «···» en cualquiera.',
+      'Mañana, con los renglones de Agenda (un festival con varios actos ese día es un renglón que se abre). El resto de la semana, un renglón por día que dice cuánto hay y se abre ahí mismo.',
+    ],
+    sinplan: [
+      'Sin banner: la misión es el título, «Hoy, ¿cuál te late?». Toca una palomita: aparece «Hoy vas a…» con «Invitar a alguien», y el aviso con Deshacer.',
+      '«Nuevo desde el jueves»: solo lo anunciado para después de esta semana, para no repetir lo de abajo.',
+      'La línea «Primero lo que te gusta: música y danza · Cambiar»: es toda la memoria que la app guarda de ella, a la vista.',
+      'En cada día, primero la música y la danza; cada renglón dice su disciplina, y el renglón de cada día dice cuánto hay de lo suyo («13 eventos · 7 de música y danza»).',
+    ],
+    conplan: [
+      'La misión cambia sola: «Hoy vas a Ricardo Arjona», con hora, lugar e «Invitar a alguien» (el compartir del teléfono). El banner de compartir deja de estar siempre: sale cuando hay algo que compartir.',
+      '«También hoy»: lo otro de hoy, como renglón (un carril con una sola tarjeta no se dibuja).',
+      'Lo demás, igual que la persona 2.',
+    ],
+    foro: [
+      'La misión es de quien publica: «Tu foro no tiene próximas fechas» y un solo botón, «Publicar un evento», al alta con su lugar puesto.',
+      'Debajo, el mismo Inicio que ve cualquiera.',
+    ],
+    visto: [
+      'Una línea quieta: «Nada nuevo desde esta mañana». No hay carril de novedades y lo de hoy, que ya vio, pasa de tarjeta a renglón.',
+      '«Exposiciones» ya no trae las tres que contestó; al pie, «Ya fuiste a 1 · quitaste 2 · Ver».',
+    ],
+    otra: ['La pantalla real, con la barra de tres destinos de la propuesta. Toca «Inicio» para volver.'],
+  };
+
+  const INICIAL = { version: 'propuesta', persona: 'nueva', pantalla: 'inicio' };
+  let estado = { ...INICIAL };
+  try { Object.assign(estado, JSON.parse(localStorage.getItem('proto-inicio-respuesta') || '{}')); } catch {}
+  if (!PERSONAS[estado.persona] || !['hoy', 'propuesta'].includes(estado.version) || !PANTALLAS[estado.pantalla]) estado = { ...INICIAL };
+  const guardar = () => { try { localStorage.setItem('proto-inicio-respuesta', JSON.stringify(estado)); } catch {} };
+  /** Lo que la persona ha contestado en esta visita (se reinicia al cambiar de persona). */
+  let S = null;
+  function reiniciar() {
+    const p = PERSONAS[estado.persona];
+    S = { gustos: [...p.gustos], elegidos: new Set(), cambiando: false, voy: new Set((p.voy ?? []).map(sl)), fui: new Set((p.fui ?? []).map(sl)), quitadas: new Set((p.quitadas ?? []).map(sl)), misionCerrada: false };
+  }
+  reiniciar();
+
+  // ---------- Piezas reales que la propuesta mueve ----------
+  const secInicio = (titulo) => [...F.inicio.querySelectorAll('main section')].find((s) => s.querySelector('h2')?.textContent.trim() === titulo);
+  const secsAgenda = [...F.agenda.querySelectorAll('main section')].filter((s) => s.querySelector(':scope > h2'));
+  const tituloDe = (sec) => sec.querySelector(':scope > h2').childNodes[0].textContent.trim();
+  const slugDe = (el) => (el.matches('a[href^="/eventos/"]') ? el : el.querySelector('a[href^="/eventos/"]'))?.getAttribute('href').slice(9) ?? null;
+  const VOY_REAL = F.agenda.querySelector('button[aria-label^="Voy — "]');
+  const VOY_SVG = VOY_REAL.innerHTML;
+  // «Ver más» (ui/CargarMas): la Agenda guardada ya trae todas sus tandas y no lo pinta; el mismo botón está en Lugares.
+  const VER_MAS_REAL = [...F.agenda.querySelectorAll('button'), ...F.lugares.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Ver más');
+  const BANNER_REAL = F.inicio.querySelector('section[aria-label="Comparte la app"]');
+  const DE_HOY = Object.entries(EVENTOS).filter(([, e]) => e.i.slice(0, 10) === HOY && e.c !== 'exposicion' && e.c !== 'festival').sort((a, b) => a[1].i.localeCompare(b[1].i)).map(([s]) => s);
+  const tarjetaDe = (slug) => [...F.inicio.querySelectorAll('main li > a[href^="/eventos/"]')].find((a) => a.getAttribute('href') === '/eventos/' + slug && /_tarjeta/.test(a.className))?.parentElement ?? null;
+  const lugarDe = (slug) => tarjetaDe(slug)?.querySelector('[class*="_lugar"]')?.textContent.trim() ?? EVENTOS[slug]?.l ?? '';
+  /** El día (AAAA-MM-DD) de una sección de la Agenda: el de su primer renglón que no es la cabeza de un festival. */
+  const fechaDe = (sec) => { for (const a of sec.querySelectorAll('li > a[href^="/eventos/"]')) { const e = EVENTOS[slugDe(a)]; if (e && e.c !== 'festival') return e.i.slice(0, 10); } return '9999-12-31'; };
+  const DIAS = secsAgenda.filter((s) => tituloDe(s) !== 'Hoy' && !tituloDe(s).startsWith('Para visitar')).map((s) => ({ sec: s, fecha: fechaDe(s) }));
+
+  function decidir(boton, si) {
+    const titulo = boton.getAttribute('aria-label').replace(/^(Voy|Vas) — /, '');
+    boton.setAttribute('aria-pressed', String(si));
+    boton.setAttribute('aria-label', (si ? 'Vas — ' : 'Voy — ') + titulo);
+    boton.classList.toggle(K.decidido, si);
+    boton.innerHTML = si ? OK(22) : VOY_SVG;
+  }
+  function botonVoy(doc, slug, encima) {
+    const b = doc.importNode(VOY_REAL, true);
+    b.setAttribute('aria-label', 'Voy — ' + (EVENTOS[slug]?.t ?? ''));
+    b.dataset.p = 'voy'; b.dataset.slug = slug;
+    if (encima) b.classList.add(K.elevado, 'p-voy');
+    if (S.voy.has(slug)) decidir(b, true);
+    return b;
+  }
+  function botonMas(doc, slug) {
+    const b = doc.importNode(VOY_REAL, true);
+    b.removeAttribute('aria-pressed');
+    b.setAttribute('aria-label', 'Más acciones — ' + (EVENTOS[slug]?.t ?? ''));
+    b.setAttribute('aria-haspopup', 'dialog');
+    b.dataset.p = 'mas'; b.dataset.slug = slug;
+    b.innerHTML = PUNTOS;
+    return b;
+  }
+  function verMas(doc, texto, accion, clase) {
+    const caja = doc.createElement('div');
+    caja.className = clase;
+    const b = doc.importNode(VER_MAS_REAL, true);
+    b.textContent = texto; b.dataset.p = accion;
+    caja.append(b);
+    return caja;
+  }
+  function quieto(doc, html) { const p = doc.createElement('p'); p.className = 'p-quieto'; p.innerHTML = html; return p; }
+
+  /** La línea 1 de un renglón (la del reloj o el calendario): ahí se añade un dato más, como hoy el precio («· Desde $1,630»). */
+  function anotar(li, texto) {
+    const linea = li.querySelector(':scope > a small > span');
+    if (!linea) return;
+    const extra = [...linea.children].find((h) => h.tagName === 'SPAN');
+    if (extra) extra.append(' · ' + texto); else linea.insertAdjacentHTML('beforeend', `<span>· ${esc(texto)}</span>`);
+  }
+
+  // ---------- Los bloques de la propuesta ----------
+  function banner(doc, { titulo, texto, boton, icono = '', accion, cerrar = true, chips }) {
+    const b = doc.importNode(BANNER_REAL, true);
+    b.setAttribute('aria-label', titulo);
+    b.classList.add('p-mision');
+    const [t, x] = b.querySelectorAll('p');
+    t.textContent = titulo; x.textContent = texto;
+    const [equis, principal] = b.querySelectorAll('button');
+    if (cerrar) equis.dataset.p = 'cerrar-mision'; else equis.remove();
+    if (boton) { principal.innerHTML = icono + esc(boton); principal.dataset.p = accion; } else principal.remove();
+    if (chips) {
+      const caja = doc.createElement('div');
+      caja.className = 'p-chips';
+      caja.innerHTML = Object.keys(ROTULO).map((g) => `<button type="button" class="${K.chip} ${K.chipToque}${S.elegidos.has(g) ? ' ' + K.chipActivo : ''}" aria-pressed="${S.elegidos.has(g)}" data-p="gusto" data-v="${g}">${ROTULO[g]}</button>`).join('');
+      b.classList.add('p-con-chips');
+      if (boton) principal.before(caja); else b.append(caja);
+    }
+    return b;
+  }
+  function mision(doc) {
+    const p = PERSONAS[estado.persona];
+    if (S.misionCerrada) return null;
+    const plan = DE_HOY.find((s) => S.voy.has(s));
+    if (plan) return banner(doc, { titulo: `Hoy vas a ${EVENTOS[plan].t}`, texto: [hora(EVENTOS[plan].i), lugarDe(plan)].filter(Boolean).join(' · '), boton: 'Invitar a alguien', icono: COMPARTIR, accion: 'invitar', cerrar: false });
+    if (p.foro) return banner(doc, { titulo: 'Tu foro no tiene próximas fechas', texto: 'Publica la siguiente y sale aquí, en su día.', boton: 'Publicar un evento', icono: MAS, accion: 'publicar' });
+    if (!S.gustos.length && (!p.ultima || S.cambiando)) return banner(doc, { titulo: '¿Qué te mueve?', texto: 'Elige hasta tres y tu Inicio se ordena solo.', boton: 'Listo', accion: 'gustos-listo', chips: true });
+    if (p.nadaNuevo) return quieto(doc, `Nada nuevo desde ${esc(p.ultima)}.`);
+    return null;
+  }
+  function ponerMision(doc) {
+    const main = doc.querySelector('main');
+    main.querySelector('[data-p-mision]')?.remove();
+    const m = mision(doc);
+    if (m) { m.dataset.pMision = ''; let rama = main.querySelector('header'); while (rama.parentElement !== main) rama = rama.parentElement; rama.after(m); }
+    const h2 = main.querySelector('[data-p-hoy] h2');
+    if (h2 && h2.dataset.pregunta !== undefined) h2.textContent = DE_HOY.some((s) => S.voy.has(s)) ? 'Hoy' : 'Hoy, ¿cuál te late?';
+  }
+
+  /** Un día de la Agenda con sus renglones reales: el festival con un solo acto ese día deja el acto; con varios, se pliega en su cabeza. */
+  function dia(doc, sec, { titulo, solo, entero } = {}) {
+    const s = doc.importNode(sec, true);
+    const ul = s.querySelector(':scope > ul');
+    let filas = [];
+    for (const li of [...ul.children]) {
+      const dentro = li.querySelector(':scope > ul');
+      if (!dentro) { filas.push(li); continue; }
+      const actos = [...dentro.children];
+      if (actos.length === 1) { filas.push(actos[0]); continue; }
+      const cabeza = li.querySelector(':scope > a');
+      const slugs = actos.map(slugDe);
+      const ds = [...new Set(slugs.map((x) => EVENTOS[x]?.d).filter(Boolean))];
+      cabeza.querySelector('small').textContent = [`${actos.length} actividades`, rango(slugs), ds.length && ds.length <= 2 ? lista(ds.map((d) => NOMBRE[d])) : ''].filter(Boolean).join(' · ');
+      const flechas = cabeza.querySelectorAll(':scope > svg');
+      flechas[flechas.length - 1].outerHTML = CARET_GIRA;
+      cabeza.setAttribute('role', 'button'); cabeza.setAttribute('aria-expanded', 'false'); cabeza.dataset.p = 'festival';
+      dentro.classList.add('p-oculto');
+      li.dataset.gustos = ds.join(' ');
+      for (const acto of actos) marcar(acto);
+      filas.push(li);
+    }
+    function marcar(li) {
+      const slug = slugDe(li), e = EVENTOS[slug];
+      const b = li.querySelector(':scope > button');
+      if (b && slug) { b.dataset.p = 'voy'; b.dataset.slug = slug; if (S.voy.has(slug)) decidir(b, true); }
+      if (e?.d) { anotar(li, NOMBRE[e.d]); li.dataset.gustos = e.d; }
+    }
+    for (const li of filas) if (!li.dataset.gustos && !li.querySelector(':scope > ul')) marcar(li);
+    if (solo) filas = filas.filter((li) => solo.includes(slugDe(li)));
+    const gusta = (li) => (li.dataset.gustos ?? '').split(' ').some((g) => S.gustos.includes(g));
+    filas = filas.map((li, i) => ({ li, i })).sort((a, b) => (gusta(b.li) ? 1 : 0) - (gusta(a.li) ? 1 : 0) || a.i - b.i).map((x) => x.li);
+    ul.replaceChildren(...filas);
+    if (titulo) { const h2 = s.querySelector(':scope > h2'); h2.childNodes[0].textContent = titulo; const n = h2.querySelector('span'); if (n) n.textContent = '· ' + filas.length; }
+    if (!entero && filas.length > 5) {
+      for (const li of filas.slice(4)) li.classList.add('p-oculto');
+      s.append(verMas(doc, `Ver ${filas.length - 4} más`, 'ver-dia', 'p-ver'));
+    }
+    return s;
+  }
+
+  /** Un día del resto de la semana, plegado (`ui/Plegado`): su renglón dice cuánto hay y cuánto de eso es de lo que le gusta; se abre ahí mismo. */
+  function diaPlegado(doc, sec) {
+    const s = dia(doc, sec, { entero: true });
+    const h2 = s.querySelector(':scope > h2');
+    const ul = s.querySelector(':scope > ul');
+    const sueltos = [...ul.querySelectorAll('li')].filter((li) => !li.querySelector(':scope > ul'));
+    const n = sueltos.length;
+    const k = sueltos.filter((li) => (li.dataset.gustos ?? '').split(' ').some((g) => S.gustos.includes(g))).length;
+    const d = doc.createElement('details');
+    d.className = `${K.plegado} p-plegado p-dia`;
+    d.setAttribute('aria-label', h2.childNodes[0].textContent.trim());
+    d.innerHTML = `<summary><h2>${esc(h2.childNodes[0].textContent.trim())}</h2><small>${esc([n === 1 ? '1 evento' : `${n} eventos`, S.gustos.length && k ? `${k} de ${lista(S.gustos.map((g) => NOMBRE[g]))}` : rango(sueltos.map(slugDe))].filter(Boolean).join(' · '))}</small>${CARET}</summary>`;
+    d.append(ul);
+    return d;
+  }
+
+  function bloqueHoy(doc) {
+    const p = PERSONAS[estado.persona];
+    const plan = DE_HOY.filter((s) => S.voy.has(s));
+    const resto = DE_HOY.filter((s) => !plan.includes(s));
+    const cartas = (p.nadaNuevo ? [] : plan.length ? resto : DE_HOY).filter(tarjetaDe);
+    let s;
+    if (cartas.length >= 2) {
+      s = doc.importNode(secInicio('Esta semana'), true);
+      const h2 = s.querySelector('h2');
+      if (p.ultima && !plan.length) { h2.textContent = 'Hoy, ¿cuál te late?'; h2.dataset.pregunta = ''; } else h2.textContent = 'Hoy';
+      s.querySelector('a[href^="/agenda"]')?.remove();
+      const ul = s.querySelector('ul');
+      ul.className = secInicio('Festivales y expos').querySelector('ul').className;
+      ul.replaceChildren(...cartas.map((slug) => {
+        const li = doc.importNode(tarjetaDe(slug), true);
+        const a = li.querySelector('a');
+        a.className = a.className.split(' ').filter((c) => !/_mediana$/.test(c)).join(' ');
+        li.classList.add('p-carta');
+        li.append(botonVoy(doc, slug, true));
+        return li;
+      }));
+    } else {
+      const hoy = secsAgenda.find((x) => tituloDe(x) === 'Hoy');
+      const solo = p.nadaNuevo ? DE_HOY : resto;
+      if (!hoy || !solo.length) return null;
+      s = dia(doc, hoy, { titulo: plan.length ? 'También hoy' : 'Hoy', solo });
+    }
+    s.dataset.pHoy = '';
+    return s;
+  }
+
+  function bloqueVisitar(doc) {
+    const s = doc.importNode(F.expos.querySelector('main section'), true);
+    s.dataset.pVisitar = '';
+    // El bloque se llama por lo que contiene (founder, 7 de dic: «aclararas que son galerías, talleres, lo que sea que sean los elementos
+    // listados»): «Exposiciones», no «Para visitar», que es como lo titula hoy Agenda.
+    s.querySelector(':scope > h2').childNodes[0].textContent = 'Exposiciones ';
+    const ul = s.querySelector(':scope > ul');
+    const filas = [...ul.children].filter((li) => { const x = slugDe(li); return !S.fui.has(x) && !S.quitadas.has(x); });
+    const arriba = [], abajo = [];
+    for (const li of filas) {
+      const slug = slugDe(li), e = EVENTOS[slug];
+      li.append(botonMas(doc, slug));
+      const cierra = e ? dias(HOY, e.f.slice(0, 10)) : 99;
+      const abrio = e ? dias(e.i.slice(0, 10), HOY) : 99;
+      const cargada = e ? dias(e.n, HOY) : 99;
+      const negrita = li.querySelector(':scope > a small > span > b');
+      if (cierra >= 0 && cierra <= 7) { if (negrita) negrita.textContent = 'Últimos días · ' + negrita.textContent.replace(/^H/, 'h'); arriba.push({ li, orden: cierra }); }
+      else if ((abrio >= 0 && abrio <= 7) || cargada <= 7) { if (negrita) negrita.textContent = 'Nueva · ' + negrita.textContent.replace(/^H/, 'h'); arriba.push({ li, orden: 100 + Math.min(abrio, cargada) }); }
+      else abajo.push(li);
+    }
+    ul.replaceChildren(...arriba.sort((a, b) => a.orden - b.orden).map((x) => x.li));
+    const plegado = doc.createElement('details');
+    plegado.className = `${K.plegado} p-plegado`;
+    plegado.setAttribute('aria-label', 'Siguen abiertas');
+    plegado.innerHTML = `<summary><h2>Siguen abiertas</h2><small></small>${CARET}</summary>`;
+    const dentro = doc.createElement('ul');
+    dentro.className = ul.className;
+    dentro.append(...abajo);
+    plegado.append(dentro);
+    s.append(plegado);
+    s.append(quieto(doc, ''));
+    s.lastElementChild.dataset.pResumen = '';
+    recontar(s);
+    return s;
+  }
+  /** Las cuentas de «Exposiciones» salen de lo que hay puesto: el número del título, el del plegado y el pie con lo contestado. */
+  function recontar(raiz) {
+    const s = raiz.matches?.('[data-p-visitar]') ? raiz : raiz.querySelector('[data-p-visitar]');
+    if (!s) return;
+    const arriba = s.querySelector(':scope > ul').children.length;
+    const plegado = s.querySelector(':scope > details');
+    const abajo = plegado.querySelector('ul').children.length;
+    const n = s.querySelector(':scope > h2 > span');
+    if (n) n.textContent = '· ' + (arriba + abajo);
+    plegado.querySelector('small').textContent = abajo === 1 ? '1 exposición' : `${abajo} exposiciones`;
+    plegado.classList.toggle('p-oculto', abajo === 0);
+    const pie = s.querySelector('[data-p-resumen]');
+    const partes = [S.fui.size ? `Ya fuiste a ${S.fui.size}` : '', S.quitadas.size ? `quitaste ${S.quitadas.size}` : ''].filter(Boolean);
+    pie.innerHTML = partes.length ? `${esc(partes.join(' · ').replace(/^q/, 'Q'))} · <button type="button" data-p="historial">Ver</button>` : '';
+    pie.classList.toggle('p-oculto', !partes.length);
+    pie.classList.add('p-pie');
+  }
+
+  function bloqueNuevo(doc) {
+    const p = PERSONAS[estado.persona];
+    const real = secInicio('Nuevos eventos');
+    if (p.nadaNuevo || !real) return null;
+    const s = doc.importNode(real, true);
+    s.querySelector('h2').textContent = p.ultima ? `Nuevo desde ${p.ultima}` : 'Recién anunciado';
+    s.querySelector('a[href^="/agenda"]')?.remove();
+    const ul = s.querySelector('ul');
+    const despues = [...ul.children].filter((li) => { const e = EVENTOS[slugDe(li)]; return e && e.i.slice(0, 10) > DOMINGO; });
+    if (despues.length < 2) return null;
+    ul.replaceChildren(...despues);
+    return s;
+  }
+  function lineaGustos(doc) {
+    if (!S.gustos.length) return null;
+    const l = quieto(doc, `Primero lo que te gusta: <b>${esc(lista(S.gustos.map((g) => NOMBRE[g])))}</b> · <button type="button" data-p="gustos-cambiar">Cambiar</button>`);
+    l.dataset.pGustos = '';
+    return l;
+  }
+  function navTres(doc) {
+    const nav = doc.querySelector('nav[aria-label="Secciones"]');
+    if (!nav) return;
+    nav.querySelector('a[href="/agenda"]')?.remove();
+    nav.querySelector('a[href="/artistas"]')?.remove();
+    nav.classList.add('p-nav3');
+  }
+
+  function armarInicio() {
+    const doc = analizar(PANTALLAS.inicio);
+    const main = doc.querySelector('main');
+    let rama = main.querySelector('header');
+    while (rama.parentElement !== main) { for (const h of [...rama.parentElement.children]) if (h !== rama) h.remove(); rama = rama.parentElement; }
+    for (const h of [...main.children]) if (h !== rama) h.remove();
+    navTres(doc);
+    const semana = DIAS.filter((d) => d.fecha <= DOMINGO);
+    // Abiertos, hoy y mañana; el resto de la semana, un renglón por día. Desde el jueves, el fin de semana también abierto.
+    const manana = (() => { const d = new Date(HOY + 'T12:00'); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); })();
+    const finde = new Date(HOY + 'T12:00').getDay() >= 4 || new Date(HOY + 'T12:00').getDay() === 0;
+    const abierto = (f) => f === manana || (finde && [6, 0].includes(new Date(f + 'T12:00').getDay()));
+    const bloques = [bloqueHoy(doc), bloqueVisitar(doc), bloqueNuevo(doc), lineaGustos(doc), ...semana.map((d) => abierto(d.fecha) ? dia(doc, d.sec) : diaPlegado(doc, d.sec))].filter(Boolean);
+    main.append(...bloques);
+    if (DIAS.length > semana.length) main.append(verMas(doc, 'Ver más días', 'ver-dias', 'p-fin'));
+    ponerMision(doc);
+    return doc.body.innerHTML;
+  }
+  function cuerpoActual() {
+    if (estado.version === 'hoy') return PANTALLAS[estado.pantalla];
+    if (estado.pantalla === 'inicio') return armarInicio();
+    const doc = analizar(PANTALLAS[estado.pantalla]);
+    navTres(doc);
+    return doc.body.innerHTML;
+  }
+  const documento = (cuerpo) => `<!doctype html>${HTML_TAG}<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>${HOJAS}</style><style>${PROPIAS}</style></head><body>${cuerpo}</body></html>`;
+
+  // ---------- El teléfono ----------
+  const tel = $('tel');
+  let pintado = Promise.resolve();
+  let aviso = null;
+  function etiqueta() {
+    const p = PERSONAS[estado.persona];
+    const nombre = { inicio: 'Inicio', agenda: 'Agenda', lugares: 'Lugares', perfil: 'Perfil (sin sesión)' }[estado.pantalla];
+    $('etiqueta').innerHTML = estado.version === 'hoy' ? `<b>Hoy, en producción</b> · ${nombre} · sin sesión · 390 × 844` : `<b>Propuesta · ${esc(p.titulo)}</b> · ${nombre} · 390 × 844`;
+  }
+  function decir(texto) { $('etiqueta').textContent = texto; clearTimeout(aviso); aviso = setTimeout(etiqueta, 4500); }
+  function pintar() {
+    guardar();
+    const id = `${estado.version}-${estado.persona}-${estado.pantalla}`;
+    pintado = new Promise((ok) => {
+      tel.addEventListener('load', async () => {
+        const doc = tel.contentDocument;
+        conectar(doc);
+        try { await doc.fonts.ready; } catch {}
+        medir(doc);
+        document.documentElement.dataset.pintado = id;
+        ok(doc);
+      }, { once: true });
+      tel.srcdoc = documento(cuerpoActual());
+    });
+    botones('sel-version', [['hoy', 'Hoy (producción)'], ['propuesta', 'Propuesta']], estado.version, (v) => ir({ version: v, pantalla: 'inicio' }));
+    botones('sel-persona', Object.entries(PERSONAS).map(([v, x]) => [v, x.titulo]), estado.persona, (v) => ir({ persona: v, version: 'propuesta', pantalla: 'inicio' }, true));
+    $('sel-persona').toggleAttribute('data-apagado', estado.version === 'hoy');
+    clearTimeout(aviso); etiqueta();
+    const p = PERSONAS[estado.persona];
+    $('texto-persona').textContent = estado.version === 'hoy' ? 'Cualquiera, sin sesión: hoy Inicio enseña lo mismo a todo el mundo (con sesión solo suma «Tus planes» y cambia el título de un carril).' : p.texto;
+    const ve = estado.version === 'hoy' ? VE.hoy : estado.pantalla === 'inicio' ? VE[estado.persona] : VE.otra;
+    $('texto-pantalla').innerHTML = ve.map((x) => `<li>${esc(x)}</li>`).join('');
+    return pintado;
+  }
+  function botones(id, opciones, actual, alElegir) {
+    const caja = $(id);
+    caja.innerHTML = opciones.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${v === actual}">${esc(t)}</button>`).join('');
+    caja.onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) alElegir(b.dataset.v); };
+  }
+  function ir(cambio, nuevaPersona = false) {
+    const antes = estado.persona;
+    Object.assign(estado, cambio);
+    if (nuevaPersona || estado.persona !== antes) reiniciar();
+    return pintar();
+  }
+
+  // ---------- Los toques dentro del teléfono ----------
+  let tHecho = null, deshacer = null;
+  function hecho(doc, texto, alDeshacer) {
+    doc.querySelector('[data-p-hecho]')?.remove();
+    const a = doc.createElement('p');
+    a.className = K.hecho; a.setAttribute('role', 'status'); a.dataset.pHecho = '';
+    a.innerHTML = `<span>${esc(texto)}</span>${alDeshacer ? '<button type="button" data-p="deshacer">Deshacer</button>' : ''}`;
+    doc.body.append(a);
+    deshacer = alDeshacer ?? null;
+    clearTimeout(tHecho); tHecho = setTimeout(() => a.remove(), 7000);
+  }
+  function abrirMenu(doc, slug) {
+    const e = EVENTOS[slug];
+    const fondo = doc.createElement('div');
+    fondo.className = K.hojaFondo; fondo.dataset.pHoja = '';
+    fondo.innerHTML = `<div class="${K.hoja} ${K.hojaConCabecera}" role="dialog" aria-modal="true" aria-label="Más acciones" tabindex="-1"><button type="button" class="${K.hojaCerrar}" aria-label="Cerrar" data-p="hoja-cerrar">${CERRAR}</button><h3>${esc(e?.t ?? '')}</h3><div class="${K.hojaCuerpo}"><ul class="${K.tarjeta}"><li><button type="button" class="${K.ajuste}" data-p="ya-fui" data-slug="${esc(slug)}">${OK(24)}<b>Ya fui</b><small>Sale de tu Inicio y queda en tu historial.</small></button></li><li><button type="button" class="${K.ajuste}" data-p="no-interesa" data-slug="${esc(slug)}">${OJO_TACHADO}<b>No me interesa</b><small>Sale de tu Inicio. Sigue en Buscar y en el mapa.</small></button></li></ul></div></div>`;
+    doc.body.append(fondo);
+  }
+  function contestar(doc, slug, grupo) {
+    doc.querySelector('[data-p-hoja]')?.remove();
+    const li = [...doc.querySelectorAll('[data-p-visitar] li')].find((x) => slugDe(x) === slug);
+    if (!li) return;
+    const padre = li.parentElement, siguiente = li.nextElementSibling;
+    li.remove(); S[grupo].add(slug); recontar(doc);
+    const t = EVENTOS[slug]?.t ?? '';
+    hecho(doc, grupo === 'fui' ? `Ya fuiste a «${t}»` : `Quitaste «${t}» de tu Inicio`, () => { S[grupo].delete(slug); padre.insertBefore(li, siguiente?.parentElement === padre ? siguiente : null); recontar(doc); });
+  }
+  function conectar(doc) {
+    doc.addEventListener('submit', (e) => e.preventDefault(), true);
+    doc.addEventListener('click', (e) => {
+      if (e.target.closest('summary')) return;
+      if (e.target.matches('[data-p-hoja]')) { e.target.remove(); return; }
+      const el = e.target.closest('a, button');
+      if (!el) return;
+      e.preventDefault();
+      const accion = el.dataset.p, slug = el.dataset.slug;
+      if (accion === 'voy') {
+        const si = !S.voy.has(slug);
+        const poner = (v) => { v ? S.voy.add(slug) : S.voy.delete(slug); for (const b of doc.querySelectorAll('[data-p="voy"]')) if (b.dataset.slug === slug) decidir(b, v); ponerMision(doc); };
+        poner(si);
+        if (si) hecho(doc, `Vas a «${EVENTOS[slug]?.t ?? ''}»`, () => poner(false)); else doc.querySelector('[data-p-hecho]')?.remove();
+        return;
+      }
+      if (accion === 'deshacer') { deshacer?.(); deshacer = null; doc.querySelector('[data-p-hecho]')?.remove(); return; }
+      if (accion === 'mas') return abrirMenu(doc, slug);
+      if (accion === 'hoja-cerrar') return void doc.querySelector('[data-p-hoja]')?.remove();
+      if (accion === 'ya-fui') return contestar(doc, slug, 'fui');
+      if (accion === 'no-interesa') return contestar(doc, slug, 'quitadas');
+      if (accion === 'festival') { const abierto = el.getAttribute('aria-expanded') !== 'true'; el.setAttribute('aria-expanded', String(abierto)); el.parentElement.querySelector(':scope > ul').classList.toggle('p-oculto', !abierto); return; }
+      if (accion === 'ver-dia') { for (const li of el.closest('section').querySelectorAll(':scope > ul > .p-oculto')) li.classList.remove('p-oculto'); el.parentElement.remove(); return; }
+      if (accion === 'ver-dias') { const caja = el.parentElement; for (const d of DIAS.filter((x) => x.fecha > DOMINGO)) caja.before(diaPlegado(doc, d.sec)); caja.remove(); return; }
+      if (accion === 'gusto') {
+        const g = el.dataset.v;
+        if (S.elegidos.has(g)) S.elegidos.delete(g); else if (S.elegidos.size < 3) S.elegidos.add(g); else return decir('Hasta tres: quita uno para poner otro.');
+        el.setAttribute('aria-pressed', String(S.elegidos.has(g))); el.classList.toggle(K.chipActivo, S.elegidos.has(g));
+        return;
+      }
+      if (accion === 'gustos-listo') { if (!S.elegidos.size) return decir('Elige al menos uno, o cierra con la ✕.'); S.gustos = Object.keys(ROTULO).filter((g) => S.elegidos.has(g)); S.cambiando = false; return void pintar(); }
+      if (accion === 'gustos-cambiar') { S.elegidos = new Set(S.gustos); S.gustos = []; S.cambiando = true; return void pintar(); }
+      if (accion === 'cerrar-mision') { S.misionCerrada = true; el.closest('[data-p-mision]')?.remove(); return; }
+      if (accion === 'invitar') return decir('En la app abre el compartir del teléfono con el enlace del evento.');
+      if (accion === 'publicar') return decir('En la app abre el alta de evento con tu lugar ya puesto.');
+      if (accion === 'historial') return decir('En la app lleva a tu historial, en Perfil: ahí se deshace.');
+      const href = el.getAttribute('href') ?? '';
+      const destino = { '/': 'inicio', '/agenda': 'agenda', '/lugares': 'lugares', '/perfil': 'perfil' }[href];
+      if (destino && el.closest('nav, header') && (estado.version === 'hoy' || destino !== 'agenda')) { estado.pantalla = destino; return void pintar(); }
+      if (el.matches('[aria-haspopup="dialog"]') && el.closest('header')) return decir(estado.version === 'hoy' ? 'En la app abre su hoja y te manda a Agenda.' : 'En la app abre su hoja y filtra esta misma pantalla.');
+      if (href) return decir(`En la app, esto lleva a ${href}`);
+      decir('En la app, este botón hace lo de siempre.');
+    }, true);
+  }
+
+  // ---------- La medida ----------
+  const aLaVista = (a) => (a.checkVisibility ? a.checkVisibility() : a.getClientRects().length > 0) && !a.closest('details:not([open]) > :not(summary)');
+  const fichas = (raiz, soloVisibles) => new Set([...raiz.querySelectorAll('main a[href^="/eventos/"], main a[href^="/lugares/"], main a[href^="/artistas/"]')].filter((a) => !soloVisibles || aLaVista(a)).map((a) => a.getAttribute('href')));
+  const carriles = (raiz) => raiz.querySelectorAll('main ul[class*="_carril"], main section[aria-label="Lo de hoy"]').length;
+  const pantallas = (px) => (Math.round(px / 844 * 10) / 10).toLocaleString('es-MX');
+  const BASE = { pestanas: F.inicio.querySelectorAll('nav[aria-label="Secciones"] a').length, carriles: carriles(F.inicio), piezas: fichas(F.inicio, false).size + F.inicio.querySelectorAll('section[aria-label="Lo de hoy"] li').length, alto: DATOS.altoHoy };
+  function medir(doc) {
+    const r = { pestanas: doc.querySelectorAll('nav[aria-label="Secciones"] a').length, carriles: carriles(doc), piezas: fichas(doc, true).size + doc.querySelectorAll('section[aria-label="Lo de hoy"] li').length, alto: doc.documentElement.scrollHeight };
+    $('m-pestanas').textContent = r.pestanas; $('m-carriles').textContent = r.carriles; $('m-piezas').textContent = r.piezas; $('m-alto').textContent = pantallas(r.alto);
+    const hoy = estado.version === 'hoy';
+    $('h-pestanas').textContent = hoy ? '' : `hoy ${BASE.pestanas}`; $('h-carriles').textContent = hoy ? '' : `hoy ${BASE.carriles}`; $('h-piezas').textContent = hoy ? '' : `hoy ${BASE.piezas}`; $('h-alto').textContent = hoy ? '' : `hoy ${pantallas(BASE.alto)}`;
+    return r;
+  }
+  $('n-total').textContent = DATOS.total; $('n-total2').textContent = DATOS.total; $('n-condato').textContent = DATOS.conDato; $('n-deducidas').textContent = DATOS.deducidas;
+
+  window.prototipo = {
+    ir: (cambio) => ir(cambio, 'persona' in cambio),
+    estado: () => ({ ...estado }),
+    medir: () => medir(tel.contentDocument),
+    listo: () => pintado,
+    base: BASE,
+  };
+  pintar();
+})();
+</script>
+</body>
+</html>

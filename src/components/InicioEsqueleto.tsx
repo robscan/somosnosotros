@@ -1,22 +1,35 @@
 import CarrilEsqueleto from "./CarrilEsqueleto";
 import { CabeceraEsqueleto } from "./ListaEsqueleto";
+import esqueleto from "./ListaEsqueleto.module.css";
+import { EsqueletoRenglones } from "./ui/Esqueleto";
 import plantilla from "@/components/ui/Plantilla.module.css";
 
 /**
+ * La portada por tiempo mientras llega la agenda (OL-521): el carril de «Hoy» (tarjetas grandes) y los renglones de lo que sigue, del tamaño de lo
+ * que sustituyen. Es el `fallback` de `Inicio.tsx` y lo que pinta `InicioEsqueleto` bajo la cabecera.
+ */
+export function PortadaEsqueleto() {
+  return (
+    <>
+      <CarrilEsqueleto forma="grande" cantidad={2} />
+      <div className={esqueleto.lista}>
+        <EsqueletoRenglones cantidad={4} />
+      </div>
+    </>
+  );
+}
+
+/**
  * Inicio mientras llega (OL-455): lo que pone `app/loading.tsx` en la raíz, en vez del símbolo SN solo. Al abrir la app el primer cuadro ya
- * trae, bajo la barra, la cabecera con sus chips en gris (como `ListaEsqueleto` en Agenda y Artistas) y los primeros carriles con su esqueleto,
- * los mismos `fallback` y en el mismo orden que `Inicio.tsx` («Tus planes», que depende de la sesión, no: aún no se sabe si hay). Solo los que
- * llenan la pantalla del teléfono: es lo que se ve, y el HTML que llega primero queda chico (los de más abajo los pone `Inicio.tsx` al llegar).
- * Nada propio: piezas que ya existen, del tamaño de lo que sustituyen.
+ * trae, bajo la barra, la cabecera con sus chips en gris (como `ListaEsqueleto` en Agenda y Artistas) y la portada por tiempo en gris (OL-521:
+ * antes, los carriles estelar, «Esta semana» y «Festivales y expos», que ya no existen). Nada propio: piezas que ya existen.
  */
 export default function InicioEsqueleto() {
   return (
     <main className={plantilla.raiz} aria-busy="true" aria-live="polite" aria-label="Cargando">
       <div aria-hidden="true">
         <CabeceraEsqueleto />
-        <CarrilEsqueleto forma="xl" />
-        <CarrilEsqueleto forma="mediana" />
-        <CarrilEsqueleto forma="grande" tituloDentro />
+        <PortadaEsqueleto />
       </div>
     </main>
   );

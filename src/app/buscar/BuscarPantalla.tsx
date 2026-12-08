@@ -232,6 +232,14 @@ export default function BuscarPantalla({ ciudad, ciudades, desde, hoy, conSesion
               </Chips>
             </li>
           </Grupo>
+          {/* OL-521: Artistas ya no está en la barra (Inicio · Lugares · Perfil); su directorio sigue vivo y aquí tiene su puerta. */}
+          <Grupo titulo="Artistas">
+            <li className={styles.atajos}>
+              <Chips ariaLabel="Artistas" envuelve>
+                <Chip href={raizConCiudad("/artistas", slugEnUrl ? `ciudad=${slugEnUrl}` : "")}>Ver artistas</Chip>
+              </Chips>
+            </li>
+          </Grupo>
         </>
       )}
 

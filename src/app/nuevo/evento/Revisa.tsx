@@ -12,7 +12,7 @@ import renglon from "@/components/ui/Renglon.module.css";
 import { unirNombres, type ArtistaResumen } from "@/lib/artistas";
 import { etiquetaHora } from "@/lib/calendario";
 import { SIN_FOTO } from "@/lib/imagen";
-import { COOPERACION_SOLIDARIA, GRATIS, POR_CONFIRMAR, nombreDeClase, type Clase, type ErroresEvento } from "@/lib/eventos";
+import { COOPERACION_SOLIDARIA, GRATIS, POR_CONFIRMAR, nombreDeClase, precioEscrito, type Clase, type ErroresEvento } from "@/lib/eventos";
 import { renglonParecido, type EventoParecido } from "@/lib/eventosParecidos";
 import type { Franja } from "@/lib/horarioLugar";
 import { HORARIOS_POR_DIA, cuandoVariosDias, diaConMesDe, diaLocal, formatearCuando, localAIso, rangoCorto, yaPaso } from "@/lib/fechas";
@@ -135,7 +135,9 @@ export default function Revisa({ r, zona, lugar, mios, cartel, errores, general,
     unDia
   );
   // «Dejar por confirmar» (OL-411) se dice como lo dirá su ficha; si la clase cambió a evento, vuelve a faltar.
-  const cuanto = r.costo === "gratis" ? GRATIS : r.costo === "cooperacion" ? COOPERACION_SOLIDARIA : r.costo === "precio" ? (r.precio ? `$${r.precio}` : null) : r.costo === "por_confirmar" && costoOpcionalEn(r) ? POR_CONFIRMAR : null;
+  // Al editar, el costo guardado que dice más (un rango, una cooperación con cifras, OL-522) se dice tal cual mientras no se cambie.
+  const escrito = precioEscrito(r.precioTexto, { cooperacion: r.costo === "cooperacion", precio: r.costo === "precio" ? r.precio : "" });
+  const cuanto = escrito ?? (r.costo === "gratis" ? GRATIS : r.costo === "cooperacion" ? COOPERACION_SOLIDARIA : r.costo === "precio" ? (r.precio ? `$${r.precio}` : null) : r.costo === "por_confirmar" && costoOpcionalEn(r) ? POR_CONFIRMAR : null);
   const extras = errores.descripcion ?? errores.enlace ?? errores.imagen;
   // Con cartel, o al editar, entra la cabeza entera (la miniatura, el sello y el nombre, como una pieza); en el alta sin cartel, el nombre.
   // Al editar, la cabeza lleva los lápices del cartel y del nombre (en el alta el nombre se cambia con Atrás); sin cartel, la miniatura es el

@@ -1,16 +1,16 @@
-/* La navegación entre las cinco secciones (NavSecciones.tsx). En el teléfono, una barra fija al pie, elevada sobre el contenido,
+/* La navegación entre las tres secciones (NavSecciones.tsx; OL-521: Inicio · Lugares · Perfil). En el teléfono, una barra fija al pie, elevada sobre el contenido,
    que se recoge con la barra de arriba: baja y se va al bajar, y vuelve al subir; y se va también mientras la hoja de Lugares
    cubre la ventana (`data-llena`). Solo la ven las raíces: el armazón la esconde en las demás vistas (`Armazon.module.css`). Desde 792 es un carril a la izquierda, una columna de la rejilla del armazón bajo la
-   barra de la app, en dos grupos (las cuatro secciones arriba, Perfil abajo), que no se guarda. El destino activo lleva una
+   barra de la app, en dos grupos (Inicio y Lugares arriba, Perfil abajo), que no se guarda. El destino activo lleva una
    píldora de color detrás del icono. */
 .nav {
   position: fixed;
   inset: auto 0 0;
   z-index: var(--z-flotante);
   display: grid;
-  grid-template-columns: repeat(5, 1fr); /* Inicio · Agenda · Lugares · Artistas · Perfil */
+  grid-template-columns: repeat(3, 1fr); /* Inicio · Lugares · Perfil */
   height: var(--nav-abajo);
-  /* Los cinco destinos se reparten en la columna; a cada lado queda lo que sobra del ancho de la barra (fija: su 100% es la ventana) */
+  /* Los tres destinos se reparten en la columna; a cada lado queda lo que sobra del ancho de la barra (fija: su 100% es la ventana) */
   padding: 0 max(var(--espacio-1), calc((100% - var(--columna)) / 2)) var(--piso);
   background: var(--fondo);
   border-top: 1px solid var(--borde);
@@ -64,7 +64,7 @@
 }
 
 /* El carril: sticky bajo la barra de la app, del alto de lo que queda de la ventana (con la ventana muy baja, un teléfono de
-   lado, se desplaza dentro de sí). Sus filas: las cuatro secciones, lo que sobre y Perfil al final. */
+   lado, se desplaza dentro de sí). Sus filas: Inicio y Lugares, lo que sobre y Perfil al final. */
 @media (min-width: 792px) {
   .nav {
     position: sticky;
@@ -72,7 +72,7 @@
     grid-area: nav;
     align-self: start;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(4, max-content) minmax(0, 1fr) max-content;
+    grid-template-rows: repeat(2, max-content) minmax(0, 1fr) max-content;
     justify-items: center;
     row-gap: var(--espacio-2);
     height: calc(100dvh - var(--barra-flujo));
@@ -88,7 +88,7 @@
     border-radius: var(--radio);
   }
   .perfil {
-    grid-row: 6;
+    grid-row: 4;
   }
 }
 
