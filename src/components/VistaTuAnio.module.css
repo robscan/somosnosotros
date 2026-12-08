@@ -1,7 +1,7 @@
 /* ==========================================================================
    La vista previa de «Tu año» (OL-394, `.previa` del prototipo firmado `tu-anio-propuestas.html`): pantalla completa sobre la banda oscura, en
    tres filas planas: la barra (Atrás, el título, la ✕), la imagen al centro y el pie anclado abajo con «Compartir» y «Guardar».
-   1. La pantalla · 2. La barra · 3. La imagen · 4. El pie
+   1. La pantalla · 2. La barra · 3. La imagen · 4. El pie · 5. La acción de la administración
    ========================================================================== */
 
 /* 1. */
@@ -84,4 +84,13 @@
   border-color: var(--sobre-banda-borde);
   background: var(--sobre-banda);
   color: var(--primario-texto);
+}
+
+/* 5. OL-524: la acción de la administración («Publicar en Instagram»), un tercer botón a lo ancho bajo los dos; la imagen le cede su alto y su
+   separación para que todo siga cabiendo en una pantalla. */
+.entero {
+  grid-column: 1 / -1;
+}
+.previa[data-accion] > .imagen {
+  width: min(calc(100% - 2 * var(--gutter)), calc((100dvh - 2 * var(--alto-barra) - 2 * var(--toque) - var(--boton-icono-grande) - var(--espacio-2) - var(--tope) - var(--piso)) * 0.8));
 }

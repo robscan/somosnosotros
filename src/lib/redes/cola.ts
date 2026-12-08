@@ -22,6 +22,8 @@ export type PedidoTrabajo = {
   casilla?: string;
   tipo?: "artista" | "evento" | "lugar" | "semana";
   eventos?: string[];
+  /** OL-524: qué pieza de la ficha sale en vez de su tarjeta; hoy solo la felicitación de «Tu año» de un lugar (`redes_encolar_tu_anio`). */
+  pieza?: "tu-anio";
 };
 
 export type AvanceTrabajo = {

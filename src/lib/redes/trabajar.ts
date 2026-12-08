@@ -9,6 +9,8 @@ import { etiquetasPorImagen, imagenesPedidas, PORTADA, type ImagenCarrusel } fro
 import { sePuedePublicar } from "../instagram/elegir";
 import { FRASES, FRASES_FACEBOOK } from "../instagram/frases";
 import { armarTexto, etiquetasDeLaFoto, revisarTexto } from "../instagram/texto";
+import { textoTuAnio } from "../instagram/tuAnio";
+import type { TuAnioDeLugar } from "../instagram/tuAnioDeLugar";
 import type { AvisoPush } from "../push";
 import { cerrarCasilla, devolverACola, guardarAvance, marcarAvisado, reclamarTrabajo, terminar, type AvanceTrabajo, type Trabajo } from "./cola";
 import { avisoDeTrabajo, MAX_REINTENTOS, trasFallo, type ClaveFallo, type EspejoFacebook, type ResultadoTrabajo } from "./reglas";
@@ -36,6 +38,11 @@ import { avisoDeTrabajo, MAX_REINTENTOS, trasFallo, type ClaveFallo, type Espejo
  *
  * OL-516: una ficha con eventos esa semana sale como carrusel: su tarjeta y una imagen por obra (`imagenesDeLaFicha`, hasta cinco); su historia
  * sigue siendo la tarjeta sola y Facebook lleva todas las fotos. Sin eventos (o si ninguno se pudo dibujar), la tarjeta sola, como antes.
+ *
+ * OL-524: «Publicar en Instagram» desde la pantalla «Tu año» de un lugar (`redes_encolar_tu_anio`) es ese mismo trabajo con otra pieza
+ * (`pedido.pieza = "tu-anio"`): en vez de su tarjeta sale la felicitación con las cifras de su año (la publicación 4:5 y la historia 9:16), con
+ * su texto de felicitación, su cuenta etiquetada y el espejo en Facebook; sin carrusel de eventos. Las cifras son las del momento en que sale.
+ * Lo publicado se anota con `pieza` para que no cuente como la tarjeta del lugar.
  */
 
 /** Lo que tarda como mucho cada paso (para no empezar uno que no cabe en lo que le queda a la función). */
@@ -66,6 +73,12 @@ export type Herramientas = {
    * se pudieron dibujar (un cartel que no se baja), fuera. Sin esta herramienta, la tarjeta sola.
    */
   dibujarEventos?: (db: SupabaseClient, items: ImagenCarrusel[], perfilId: string | null) => Promise<{ item: ImagenCarrusel; bytes: Buffer }[]>;
+  /**
+   * OL-524: «Tu año» de un lugar (lo que pinta la felicitación y lo que dice su texto; null si no tiene nada pasado este año) y su imagen en JPEG
+   * a 4:5 o a 9:16. Sin estas herramientas, un trabajo de «Tu año» no se publica.
+   */
+  cargarTuAnio?: (db: SupabaseClient, f: FichaParaPublicar, ahora: Date) => Promise<TuAnioDeLugar | null>;
+  dibujarTuAnio?: (a: TuAnioDeLugar, f: FichaParaPublicar, formato: "4x5" | "9x16") => Promise<Buffer>;
   cargarSemana: (db: SupabaseClient, eventos: readonly string[], ahora: Date) => Promise<SemanaParaPublicar | null>;
   /** OL-518: la portada y una imagen por evento: su cartel o, sin él, el cartel de la app (con la llave de servicio, a nombre de nadie). */
   imagenesSemana: (db: SupabaseClient, s: SemanaParaPublicar, ahora: Date) => Promise<{ bytes: Buffer; etiquetas: string[] }[]>;
@@ -83,6 +96,9 @@ export type Dependencias = {
 
 /** La forma que espera `atenderCorrer` (la misma ruta del motor de rutinas): `corrida` null para la serie de pasos de esta llamada. */
 export type ResultadoTrabajoPaso = { corrida: string | null; tipo: string | null; estado: "nada" | "corriendo" | "terminada" | "fallida" | "cancelada"; usd: number };
+
+/** OL-524: lo que dice una felicitación de «Tu año» que no salió porque el lugar ya no tiene nada pasado este año. */
+export const FRASE_SIN_ANIO = "Este lugar no tiene eventos pasados este año: no hay «Tu año» que publicar.";
 
 /** OL-488: lo que dice un día de artista o de lugar que no salió por falta de material. */
 export const FRASE_SIN_MATERIAL = "Le falta su foto en la app: no se publicó sin ella. Súbela o pídesela en «Falta material».";
@@ -151,9 +167,13 @@ async function tituloDe(db: SupabaseClient, t: Trabajo): Promise<string> {
 /** De qué es lo que se anota: el evento, el artista o el lugar del trabajo (OL-479: exactamente uno). */
 const deQue = (t: Trabajo) => (t.artista_id ? { artista_id: t.artista_id } : t.lugar_id ? { lugar_id: t.lugar_id } : { evento_id: t.evento_id });
 
+/** OL-524: qué pieza de la ficha sale; hoy, su tarjeta (nada) o la felicitación de «Tu año» de un lugar. Solo se anota en Instagram. */
+const esTuAnio = (t: Trabajo) => t.pedido.pieza === "tu-anio" && !!t.lugar_id;
+const piezaDe = (t: Trabajo) => (esTuAnio(t) ? { pieza: "tu-anio" as const } : {});
+
 /** Anota un intento fallido en Instagram (como antes de la cola: la lista y la base guardan cada error). */
 async function anotarErrorInstagram(dep: Dependencias, t: Trabajo, error: Exclude<ClaveFallo, "texto">, imagenes: number, formato: "4x5" | "9x16" = t.formato) {
-  await dep.db.from("instagram_publicaciones").insert({ ...deQue(t), formato: imagenes > 1 ? "carrusel" : formato, imagenes, estado: "error", error, publicado_por: t.pedido_por });
+  await dep.db.from("instagram_publicaciones").insert({ ...deQue(t), ...piezaDe(t), formato: imagenes > 1 ? "carrusel" : formato, imagenes, estado: "error", error, publicado_por: t.pedido_por });
 }
 
 /** Una publicación de Instagram (con su espejo en Facebook, si se pidió). */
@@ -352,6 +372,7 @@ async function anotarPublicada(dep: Dependencias, t: Trabajo, avance: AvanceTrab
     .from("instagram_publicaciones")
     .insert({
       ...deQue(t),
+      ...piezaDe(t),
       formato: o.formato,
       imagenes: o.imagenes.length,
       estado: "publicada",
@@ -398,14 +419,24 @@ async function enFicha(dep: Dependencias, t: Trabajo): Promise<"corriendo" | "te
   // OL-488 y OL-505: sin su foto en la app, la tarjeta del artista saldría con el símbolo SN en su círculo: no se publica (y se dice qué falta).
   // El lugar siempre tiene material (sin portada sale L1).
   if (!t.avance?.instagram && dep.h.conMaterial && !dep.h.conMaterial(f)) return cerrar(dep, t, null, "fallido", { mensaje: FRASE_SIN_MATERIAL }, "imagen", f.nombre);
-  const formato = "4x5" as const;
   const quitadas = quitadasDe(t);
+  // OL-524: la felicitación de «Tu año»: sus cifras de ahora. Sin nada pasado este año no hay qué publicar (si ya salió y solo falta la historia
+  // o Facebook, se sigue con lo que haya).
+  const anio = esTuAnio(t) ? ((await dep.h.cargarTuAnio?.(dep.db, f, ahora)) ?? null) : null;
+  if (esTuAnio(t) && !anio && !t.avance?.instagram) return cerrar(dep, t, null, "fallido", { mensaje: FRASE_SIN_ANIO }, "otro", f.nombre);
+  const textoDelSistema = (cuando: Date) => (anio ? textoTuAnio(anio.texto, quitadas) : textoDeFicha(f, cuando, quitadas));
+  const dibujar = (alto: "4x5" | "9x16", cuando: Date): Promise<Buffer> => {
+    if (!esTuAnio(t)) return dep.h.dibujarFicha(f, alto, cuando, { aMano: !t.pedido.casilla });
+    if (!anio || !dep.h.dibujarTuAnio) throw new Error("sin «Tu año» que dibujar");
+    return dep.h.dibujarTuAnio(anio, f, alto);
+  };
+  const formato = "4x5" as const;
   const avance: AvanceTrabajo = { ...t.avance };
   const etiquetas = f.cuenta && !quitadas.includes(f.cuenta) ? [f.cuenta] : [];
   const ubicacion = f.ubicacion?.id ?? null;
 
   if (!avance.instagram) {
-    const texto = propioDe(t) ?? textoDeFicha(f, ahora, quitadas);
+    const texto = propioDe(t) ?? textoDelSistema(ahora);
     if (texto) {
       const r = revisarTexto(texto);
       if (r.problema) return cerrar(dep, t, null, "fallido", { mensaje: r.problema }, "texto", f.nombre);
@@ -414,13 +445,14 @@ async function enFicha(dep: Dependencias, t: Trabajo): Promise<"corriendo" | "te
       if (!cabe(dep, "imagenes")) return sinTiempo(dep, t);
       let bytes: Buffer | null = null;
       try {
-        bytes = await dep.h.dibujarFicha(f, formato, ahora, { aMano: !t.pedido.casilla });
+        bytes = await dibujar(formato, ahora);
       } catch {
         bytes = null;
       }
       if (!bytes) return fallo(dep, t, "imagen", async () => (await anotarErrorInstagram(dep, t, "imagen", 1, formato), cerrar(dep, t, null, "fallido", { mensaje: FRASES.imagen }, "imagen", f.nombre)));
       // OL-516: sus eventos de la semana, después de la tarjeta (los que no se pudieron dibujar, fuera; ninguno: la tarjeta sola).
-      const eventos = await imagenesDeEventos(dep, t, f, ahora);
+      // OL-524: la felicitación de «Tu año» sale sola, sin los eventos de la semana.
+      const eventos = esTuAnio(t) ? [] : await imagenesDeEventos(dep, t, f, ahora);
       const subidas = await subirTodas(dep, t, [bytes, ...eventos.map((x) => x.bytes)]);
       const n = 1 + eventos.length;
       if (!subidas) return fallo(dep, t, "otro", async () => (await anotarErrorInstagram(dep, t, "otro", n, formato), cerrar(dep, t, null, "fallido", { mensaje: FRASES.otro }, "otro", f.nombre)));
@@ -453,7 +485,7 @@ async function enFicha(dep: Dependencias, t: Trabajo): Promise<"corriendo" | "te
   // La historia 9:16, una sola vez y sin reintentos: lo que importa ya salió.
   if (!avance.historia) {
     if (!cabe(dep, "instagram")) return sinTiempo(dep, t);
-    avance.historia = await historiaDeFicha(dep, t, f, etiquetas);
+    avance.historia = await historiaDeFicha(dep, t, etiquetas, () => dibujar("9x16", dep.ahora()));
     await guardarAvance(dep.db, t, avance, dep.ahora());
   }
 
@@ -464,7 +496,7 @@ async function enFicha(dep: Dependencias, t: Trabajo): Promise<"corriendo" | "te
   if (!cabe(dep, "facebook")) return sinTiempo(dep, t);
   if (!ig.fila) return cerrar(dep, t, null, "publicado", { instagram: deInstagram, historia, facebook: { ok: false, error: "otro", mensaje: FRASES_FACEBOOK.otro } }, null, f.nombre);
   const enlace = enlaceFichaConOrigen(tipo === "artista" ? "artistas" : "lugares", f.slug, "facebook", "post", campanaDe(t));
-  const espejo = await espejar(dep, t, { id: ig.fila, formato: ig.formato, imagenes: avance.imagenes ?? [] }, () => textoDeFacebookFicha(ig.texto ?? textoDeFicha(f, dep.ahora(), quitadas), f.cuenta, enlace));
+  const espejo = await espejar(dep, t, { id: ig.fila, formato: ig.formato, imagenes: avance.imagenes ?? [] }, () => textoDeFacebookFicha(ig.texto ?? textoDelSistema(dep.ahora()), f.cuenta, enlace));
   if (espejo === "reintentar") return "corriendo";
   return cerrar(dep, t, null, "publicado", { instagram: deInstagram, historia, facebook: espejo }, null, f.nombre);
 }
@@ -493,10 +525,11 @@ function etiquetasDelCarrusel(f: FichaParaPublicar, eventos: ImagenCarrusel[], d
   return etiquetasPorImagen([tarjeta, ...eventos], { lugar: cuenta, permitidas });
 }
 
-/** La historia de una ficha: la tarjeta alta, con su cuenta etiquetada; anotada como cualquier publicación. Nunca lanza. */
-async function historiaDeFicha(dep: Dependencias, t: Trabajo, f: FichaParaPublicar, etiquetas: string[]): Promise<{ ok: boolean; permalink: string | null }> {
+/** La historia de una ficha: su imagen alta (la tarjeta o, OL-524, la felicitación de «Tu año»), con su cuenta etiquetada; anotada como cualquier
+ *  publicación. Nunca lanza. */
+async function historiaDeFicha(dep: Dependencias, t: Trabajo, etiquetas: string[], dibujar: () => Promise<Buffer>): Promise<{ ok: boolean; permalink: string | null }> {
   try {
-    const bytes = await dep.h.dibujarFicha(f, "9x16", dep.ahora(), { aMano: !t.pedido.casilla });
+    const bytes = await dibujar();
     const [url] = (await subirTodas(dep, t, [bytes])) ?? [];
     if (!url) return { ok: false, permalink: null };
     const r = await dep.h.publicar({ imagen: url, texto: null, etiquetas, ubicacion: null, historia: true });
@@ -504,7 +537,7 @@ async function historiaDeFicha(dep: Dependencias, t: Trabajo, f: FichaParaPublic
       await anotarErrorInstagram(dep, t, r.error, 1, "9x16");
       return { ok: false, permalink: null };
     }
-    await dep.db.from("instagram_publicaciones").insert({ ...deQue(t), formato: "9x16", imagenes: 1, estado: "publicada", media_id: r.mediaId, permalink: r.permalink, imagen: url, etiquetas: r.sinEtiquetas ? [] : etiquetas, publicado_por: t.pedido_por });
+    await dep.db.from("instagram_publicaciones").insert({ ...deQue(t), ...piezaDe(t), formato: "9x16", imagenes: 1, estado: "publicada", media_id: r.mediaId, permalink: r.permalink, imagen: url, etiquetas: r.sinEtiquetas ? [] : etiquetas, publicado_por: t.pedido_por });
     return { ok: true, permalink: r.permalink };
   } catch {
     return { ok: false, permalink: null };

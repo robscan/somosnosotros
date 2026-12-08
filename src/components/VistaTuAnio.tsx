@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useVolver } from "./ui/Atras";
 import { useConfirmacion } from "./ui/Confirmacion";
 import { IconoChevronIzquierda, IconoCerrar, IconoCompartir, IconoDescarga } from "./ui/Iconos";
@@ -24,6 +24,8 @@ type Props = {
   archivo: string;
   /** Lo que lee el lector de pantalla de la imagen. */
   alt: string;
+  /** OL-524: una acción más bajo «Compartir» y «Guardar», a lo ancho (la administración: «Publicar en Instagram»). Sin ella, la pantalla de siempre. */
+  accion?: ReactNode;
 };
 
 /** La app trae (o no) el plugin de Fotos (`lib/guardarCartel`, el mismo del cartel). */
@@ -59,8 +61,11 @@ function descargar(archivo: File) {
  *    pueden compartir archivos, guarda. La imagen de 1080 se pide al abrir la pantalla: Safari solo abre la hoja si se pide en el mismo toque.
  *  · Guardar, como el cartel (`BotonDescargarCartel`): en la app de iPhone, a Fotos; en la web, descarga el archivo. Es un enlace de verdad.
  * Se mide `tu_anio` con el medio («hoja» o «guardado»); cerrar la hoja sin compartir no cuenta.
+ * OL-524: `accion` es un tercer botón a lo ancho, bajo los dos (hoy, «Publicar en Instagram» de la administración en el año de un lugar,
+ * `PublicarTuAnio`); la imagen le cede su alto. Con dos filas de botones, los avisos («Imagen guardada en Fotos», «Publicación en camino») suben
+ * sobre el pie entero (`data-flotantes`, como sobre la pastilla de una ficha) en vez de tapar «Compartir» y «Guardar». Sin `accion` no cambia nada.
  */
-export default function VistaTuAnio({ titulo, que, volver, imagen, completa, descarga, archivo, alt }: Props) {
+export default function VistaTuAnio({ titulo, que, volver, imagen, completa, descarga, archivo, alt, accion }: Props) {
   const irse = useVolver(volver);
   const { avisar, nodo } = useConfirmacion();
   const [ocupado, setOcupado] = useState(false);
@@ -142,7 +147,7 @@ export default function VistaTuAnio({ titulo, que, volver, imagen, completa, des
   }
 
   return (
-    <main className={styles.previa}>
+    <main className={styles.previa} data-accion={accion ? "" : undefined}>
       <header className={styles.barra}>
         <a href={volver} onClick={irse} aria-label="Atrás">
           <IconoChevronIzquierda width={24} height={24} />
@@ -154,7 +159,7 @@ export default function VistaTuAnio({ titulo, que, volver, imagen, completa, des
       </header>
       {/* eslint-disable-next-line @next/next/no-img-element -- la imagen la dibuja el servidor a 720 de ancho, como la vista previa del cartel */}
       <img className={styles.imagen} src={imagen} alt={alt} width={720} height={900} />
-      <div className={styles.pie}>
+      <div className={styles.pie} data-flotantes={accion ? "" : undefined}>
         <button type="button" className={styles.principal} onClick={compartir} aria-busy={ocupado || undefined}>
           <IconoCompartir width={22} height={22} />
           Compartir
@@ -163,6 +168,7 @@ export default function VistaTuAnio({ titulo, que, volver, imagen, completa, des
           <IconoDescarga width={22} height={22} />
           Guardar
         </a>
+        {accion}
       </div>
       {nodo}
     </main>

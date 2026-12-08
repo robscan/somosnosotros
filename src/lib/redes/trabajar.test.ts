@@ -5,7 +5,8 @@ import type { ImagenCarrusel } from "../instagram/carrusel";
 import { obrasDeLaSemana } from "../instagram/semanaDeFicha";
 import { baseFalsa, type Fila } from "../rutinas/baseFalsa";
 import { reclamarTrabajo } from "./cola";
-import { correrUnTrabajo, FRASE_SIN_MATERIAL, PLAZOS_MS, type Herramientas } from "./trabajar";
+import type { TuAnioDeLugar } from "../instagram/tuAnioDeLugar";
+import { correrUnTrabajo, FRASE_SIN_ANIO, FRASE_SIN_MATERIAL, PLAZOS_MS, type Herramientas } from "./trabajar";
 
 /**
  * OL-465 (bitácora 497): el trabajador de la cola de redes con una base en memoria (`baseFalsa`) y herramientas de mentira (sin Instagram,
@@ -444,6 +445,113 @@ describe("la semana de Instagram (OL-479)", () => {
       expect(texto).toContain("Lee su ficha en somosnosotrxs.org/lugares/teatro-rino");
       expect(texto).not.toContain("@teatrorino");
       expect(sinFb.h.publicarEnPagina).not.toHaveBeenCalled();
+    });
+
+    describe("OL-524: la felicitación de «Tu año» de un lugar, desde su pantalla «Tu año»", () => {
+      const anio: TuAnioDeLugar = {
+        resumen: {
+          quien: { nombre: "Teatro El Rino", foto: null, tipo: "lugar" },
+          periodo: { titulo: "Tu 2026", desde: "del 5 feb al 28 oct" },
+          protagonista: { n: 12, frase: "eventos con 7 artistas" },
+          secundarios: [{ n: 7, palabra: "artistas" }],
+          mas: { que: "Quien más pasó", quien: "La Compañía", cuantas: "3 veces" },
+          color: "#445566",
+        },
+        texto: { nombre: "Teatro El Rino", slug: "teatro-rino", tipo: "foro", ciudad: "San Luis Potosí", cuenta: "teatrorino", anio: "2026", eventos: 12, artistas: 7, mas: { que: "Quien más pasó", quien: "La Compañía", cuantas: "3 veces" }, desde: "5 de febrero", hasta: "28 de octubre" },
+      };
+      // Un trabajo como lo guarda `redes_encolar_tu_anio`.
+      const deTuAnio = (pedido: Record<string, unknown> = {}) => aMano("lugar", { pieza: "tu-anio", ...pedido });
+      const conAnio = (filas: Fila[], a: TuAnioDeLugar | null = anio, h: Partial<Herramientas> = {}) => {
+        // El lugar tiene un evento esta semana: su tarjeta saldría como carrusel (OL-516); la felicitación, no.
+        const semana = obrasDeLaSemana([{ id: "e1", titulo: "Una obra de esta semana", inicio: "2026-10-31T02:00:00Z", fin: null, zona: "America/Mexico_City", imagen: null, usuarios: [] }], T0);
+        const p = conFicha(filas, lugar({ semana }));
+        Object.assign(p.h, { cargarTuAnio: vi.fn(async () => a), dibujarTuAnio: vi.fn(async (_a, _f, formato) => Buffer.from(`felicitacion-${formato}`)), dibujarEventos: vi.fn(async () => []), ...h });
+        return p;
+      };
+
+      it("sale la felicitación (4:5 y su historia 9:16) con su texto y su cuenta etiquetada, sin su tarjeta ni sus eventos de la semana; anotada con su pieza y espejada en Facebook", async () => {
+        const { dep, h, tablas, avisos } = conAnio([deTuAnio()]);
+        expect(await correrUnTrabajo(dep)).toMatchObject({ corrida: "tm", estado: "terminada" });
+        expect((h.dibujarTuAnio as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[2])).toEqual(["4x5", "9x16"]);
+        expect(h.dibujarFicha).not.toHaveBeenCalled();
+        expect(h.dibujarEventos).not.toHaveBeenCalled();
+        expect(h.publicarCarrusel).not.toHaveBeenCalled();
+        const llamadas = (h.publicar as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
+        expect(llamadas[0]).toMatchObject({ etiquetas: ["teatrorino"], coautores: [], historia: false, ubicacion: "108000000000458" });
+        expect(llamadas[0].texto).toContain("Felicidades, Teatro El Rino (@teatrorino).\n\nTu 2026 en Somos Nosotrxs: 12 eventos con 7 artistas.\nQuien más pasó: La Compañía, 3 veces.");
+        expect(llamadas[1]).toMatchObject({ historia: true, texto: null, etiquetas: ["teatrorino"] });
+        expect(tablas.instagram_publicaciones.map((x) => [x.lugar_id, x.formato, x.estado, x.pieza])).toEqual([[LUGAR, "4x5", "publicada", "tu-anio"], [LUGAR, "9x16", "publicada", "tu-anio"]]);
+        // La anotación de Facebook no lleva pieza (la tabla no la tiene): sigue a la de Instagram.
+        expect(tablas.facebook_publicaciones).toEqual([expect.objectContaining({ lugar_id: LUGAR, estado: "publicada", instagram_id: tablas.instagram_publicaciones[0].id })]);
+        expect(tablas.facebook_publicaciones[0]).not.toHaveProperty("pieza");
+        const fb = (h.publicarEnPagina as ReturnType<typeof vi.fn>).mock.calls[0][0].texto as string;
+        expect(fb).toContain("Felicidades, Teatro El Rino (instagram.com/teatrorino).");
+        expect(fb).toContain("Lee su ficha: https://somosnosotrxs.org/lugares/teatro-rino?utm_source=facebook&utm_medium=post&utm_campaign=trabajo-tm");
+        expect(fb).toContain("Sigue la página para conocer más lugares de tu ciudad.");
+        expect(fb).not.toMatch(/@|enlace en la bio/);
+        expect(tablas.redes_trabajos[0]).toMatchObject({ estado: "publicado", error: null });
+        expect(avisos).toEqual([{ url: `/lugares/${LUGAR}`, cuerpo: "Se publicó en Instagram y Facebook · Teatro El Rino" }]);
+      });
+
+      it("el texto escrito en la hoja manda, la cuenta quitada no se etiqueta ni se menciona, y sin Facebook no se espeja", async () => {
+        const propio = conAnio([deTuAnio({ texto: "Gracias por este año, Rino.", quitadas: ["teatrorino"], facebook: false })]);
+        expect((await correrUnTrabajo(propio.dep)).estado).toBe("terminada");
+        const llamadas = (propio.h.publicar as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
+        expect(llamadas[0]).toMatchObject({ texto: "Gracias por este año, Rino.", etiquetas: [] });
+        expect(llamadas[1]).toMatchObject({ historia: true, etiquetas: [] });
+        expect(propio.h.publicarEnPagina).not.toHaveBeenCalled();
+        const sinCuenta = conAnio([deTuAnio({ quitadas: ["teatrorino"], facebook: false })]);
+        expect((await correrUnTrabajo(sinCuenta.dep)).estado).toBe("terminada");
+        expect(((sinCuenta.h.publicar as ReturnType<typeof vi.fn>).mock.calls[0][0].texto as string).split("\n")[0]).toBe("Felicidades, Teatro El Rino.");
+      });
+
+      it("sin nada pasado este año no se publica nada (ni su tarjeta en su lugar) y se dice por qué", async () => {
+        const { dep, h, tablas, avisos } = conAnio([deTuAnio()], null);
+        expect((await correrUnTrabajo(dep)).estado).toBe("fallida");
+        expect(h.publicar).not.toHaveBeenCalled();
+        expect(h.dibujarFicha).not.toHaveBeenCalled();
+        expect(tablas.instagram_publicaciones).toEqual([]);
+        expect(tablas.redes_trabajos[0]).toMatchObject({ estado: "fallido", error: "otro", resultado: { mensaje: FRASE_SIN_ANIO } });
+        expect(avisos[0].cuerpo).toContain("No se pudo publicar Teatro El Rino");
+      });
+
+      it("sin las herramientas de «Tu año» tampoco sale la tarjeta por error", async () => {
+        const p = conFicha([deTuAnio()], lugar());
+        expect((await correrUnTrabajo(p.dep)).estado).toBe("fallida");
+        expect(p.h.publicar).not.toHaveBeenCalled();
+        expect(p.h.dibujarFicha).not.toHaveBeenCalled();
+      });
+
+      it("si la imagen no se puede dibujar se reintenta y, al rendirse, el error se anota con su pieza", async () => {
+        const { dep, tablas, h, pasar } = conAnio([deTuAnio()], anio, { dibujarTuAnio: vi.fn(async () => Promise.reject(new Error("sin fuente"))) });
+        for (let i = 0; i < 6 && tablas.redes_trabajos[0].estado !== "fallido"; i++) {
+          await correrUnTrabajo(dep);
+          pasar(10 * 60_000);
+        }
+        expect(tablas.redes_trabajos[0]).toMatchObject({ estado: "fallido", error: "imagen" });
+        expect(h.publicar).not.toHaveBeenCalled();
+        expect(tablas.instagram_publicaciones).toEqual([expect.objectContaining({ lugar_id: LUGAR, estado: "error", error: "imagen", pieza: "tu-anio" })]);
+      });
+
+      it("si la historia no se puede dibujar, la publicación queda y se dice", async () => {
+        const dibujarTuAnio = vi.fn(async (_a: TuAnioDeLugar, _f: FichaParaPublicar, formato: "4x5" | "9x16") => (formato === "9x16" ? Promise.reject(new Error("no")) : Buffer.from("felicitacion")));
+        const { dep, tablas, h } = conAnio([deTuAnio({ facebook: false })], anio, { dibujarTuAnio });
+        expect((await correrUnTrabajo(dep)).estado).toBe("terminada");
+        expect(h.publicar).toHaveBeenCalledOnce();
+        expect(tablas.instagram_publicaciones.map((x) => [x.formato, x.pieza])).toEqual([["4x5", "tu-anio"]]);
+        expect(tablas.redes_trabajos[0].resultado).toMatchObject({ historia: { ok: false, permalink: null } });
+      });
+
+      it("la tarjeta de siempre (sin pieza) se anota sin pieza: la felicitación no cambia lo de antes", async () => {
+        const { dep, tablas, h } = conAnio([aMano("lugar", { facebook: false })]);
+        expect((await correrUnTrabajo(dep)).estado).toBe("terminada");
+        expect(h.cargarTuAnio).not.toHaveBeenCalled();
+        expect(h.dibujarTuAnio).not.toHaveBeenCalled();
+        expect(h.dibujarFicha).toHaveBeenCalledTimes(2);
+        expect(h.dibujarEventos).toHaveBeenCalledOnce();
+        expect(tablas.instagram_publicaciones).toHaveLength(2);
+        for (const fila of tablas.instagram_publicaciones) expect(fila).not.toHaveProperty("pieza");
+      });
     });
   });
   describe("OL-516: la ficha con eventos esa semana sale como carrusel", () => {

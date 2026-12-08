@@ -1,11 +1,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cargarParaHoja } from "@/app/admin/instagram/datos";
+import { generarTuAnioCampana } from "../carteles/generar";
 import { publicarEnPagina } from "../facebook/api";
 import { cupo, publicar, publicarCarrusel } from "../instagram/api";
 import { PORTADA, type ImagenCarrusel } from "../instagram/carrusel";
 import { cargarFicha, cargarSemana, datosDelEvento, dibujarEventoDeFicha, dibujarFicha, fichaConMaterial, imagenesDeSemana } from "../instagram/ficha";
 import { armarImagen, bajarCartel, encajarCartel } from "../instagram/imagen";
+import { cargarTuAnioDeLugar } from "../instagram/tuAnioDeLugar";
 import { tokenPorPeticion } from "../instagram/token";
 import { enviarPush, marcarDireccionMuerta, pushActivo, type AvisoPush } from "../push";
 import type { ClienteServidor } from "../supabase/servidor";
@@ -82,6 +84,9 @@ export function herramientasReales(): Herramientas {
       const hechas = await Promise.all(items.map(async (item) => ({ item, bytes: await dibujarEventoDeFicha(item, datosDelEvento(db, item.clave, perfilId)).catch(() => null) })));
       return hechas.filter((x): x is { item: ImagenCarrusel; bytes: Buffer } => !!x.bytes);
     },
+    // OL-524: la felicitación de «Tu año» de un lugar, con las cuentas de su ficha y la imagen de la campaña (1080 de ancho, como las demás).
+    cargarTuAnio: (db, f, ahora) => cargarTuAnioDeLugar(db, f, ahora),
+    dibujarTuAnio: async (a, f, formato) => (await generarTuAnioCampana(a.resumen, f.id, formato)).imagen,
     cargarSemana: (db, eventos, ahora) => cargarSemana(db, eventos, ahora),
     imagenesSemana: (db, s, ahora) => imagenesDeSemana(s, ahora, (id) => datosDelEvento(db, id, null)()),
     avisar: avisarAlTelefono,
