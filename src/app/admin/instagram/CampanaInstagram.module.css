@@ -1,0 +1,16 @@
+/* OL-527 (bitácora 561): el bloque de la campaña «Tu año» en la pestaña «Semana». Los renglones son los de la semana (`ui/Renglon`) y el
+   resumen de toda la campaña usa la línea gris de un día pasado (`SemanaInstagram.module.css` .pasado); aquí solo la hoja: «Día» y «Hora» con
+   sus chips en una fila que se envuelve (sin cajas dentro de cajas). */
+
+.etiqueta {
+  margin-bottom: var(--espacio-2);
+  font-size: var(--letra-sm);
+  font-weight: 600;
+}
+
+.opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+  margin-bottom: var(--espacio-3);
+}

@@ -6,6 +6,7 @@ import { obrasDeLaSemana } from "../instagram/semanaDeFicha";
 import { baseFalsa, type Fila } from "../rutinas/baseFalsa";
 import { reclamarTrabajo } from "./cola";
 import type { TuAnioDeLugar } from "../instagram/tuAnioDeLugar";
+import { FRASES_CAMPANA } from "./campana";
 import { correrUnTrabajo, FRASE_SIN_ANIO, FRASE_SIN_MATERIAL, PLAZOS_MS, type Herramientas } from "./trabajar";
 
 /**
@@ -520,6 +521,58 @@ describe("la semana de Instagram (OL-479)", () => {
         expect((await correrUnTrabajo(p.dep)).estado).toBe("fallida");
         expect(p.h.publicar).not.toHaveBeenCalled();
         expect(p.h.dibujarFicha).not.toHaveBeenCalled();
+      });
+
+      describe("OL-527: la campaña «Tu año» de diciembre (el trabajo lo programó su fila y se revisa otra vez al publicar)", () => {
+        const FILA = "c0000000-0000-4000-8000-000000000527";
+        const deCampana = () => ({ ...deTuAnio({ campana: FILA }), siguiente_en: T0.toISOString() });
+        const enCampana = (fila: Record<string, unknown> = {}, a: TuAnioDeLugar | null = anio, extra: Record<string, Fila[]> = {}) => {
+          const p = conAnio([deCampana()], a);
+          p.tablas.instagram_campana = [{ id: FILA, lugar_id: LUGAR, estado: "programado", trabajo_id: "tm", ciudad: "san-luis-potosi", minimo: 3, motivo: null, ...fila }];
+          p.tablas.instagram_fuera = extra.instagram_fuera ?? [];
+          if (extra.instagram_publicaciones) p.tablas.instagram_publicaciones = extra.instagram_publicaciones;
+          return p;
+        };
+        const conTres = (n: number): TuAnioDeLugar => ({ ...anio, resumen: { ...anio.resumen, protagonista: { ...anio.resumen.protagonista, n } } });
+
+        it("con todo en regla sale la felicitación, su fila queda publicada y el aviso abre la pestaña «Semana»", async () => {
+          const { dep, h, tablas, avisos } = enCampana();
+          expect((await correrUnTrabajo(dep)).estado).toBe("terminada");
+          expect(h.publicar).toHaveBeenCalledTimes(2);
+          expect(tablas.instagram_campana[0]).toMatchObject({ estado: "publicado", motivo: null });
+          expect(avisos).toEqual([{ url: "/admin/instagram?pestana=semana", cuerpo: "Se publicó en Instagram y Facebook · Teatro El Rino" }]);
+        });
+
+        it("con menos eventos que los que pide la campaña no sale y su fila dice por qué", async () => {
+          const { dep, h, tablas, avisos } = enCampana({}, conTres(2));
+          expect((await correrUnTrabajo(dep)).estado).toBe("fallida");
+          expect(h.publicar).not.toHaveBeenCalled();
+          expect(tablas.instagram_campana[0]).toMatchObject({ estado: "fallido", motivo: FRASES_CAMPANA.pocos(2, 3) });
+          expect(avisos[0].cuerpo).toBe(`Teatro El Rino (campaña «Tu año»): ${FRASES_CAMPANA.pocos(2, 3)}`);
+        });
+
+        it("en «Fuera de Instagram», en otra ciudad o quitada de la campaña, no sale", async () => {
+          const fuera = enCampana({}, anio, { instagram_fuera: [{ id: "f1", lugar_id: LUGAR }] });
+          expect((await correrUnTrabajo(fuera.dep)).estado).toBe("fallida");
+          expect(fuera.tablas.instagram_campana[0]).toMatchObject({ estado: "fallido", motivo: FRASES_CAMPANA.fuera });
+          const otra = enCampana({ ciudad: "queretaro" });
+          expect((await correrUnTrabajo(otra.dep)).estado).toBe("fallida");
+          expect(otra.tablas.instagram_campana[0]).toMatchObject({ estado: "fallido", motivo: FRASES_CAMPANA.ciudad });
+          const quitada = enCampana({ estado: "quitado", trabajo_id: null });
+          expect((await correrUnTrabajo(quitada.dep)).estado).toBe("fallida");
+          expect(quitada.h.publicar).not.toHaveBeenCalled();
+          expect(quitada.tablas.instagram_campana[0]).toMatchObject({ estado: "quitado", motivo: null });
+          for (const p of [fuera, otra, quitada]) expect(p.h.publicar).not.toHaveBeenCalled();
+        });
+
+        it("si su «Tu año» ya salió este año (a mano), no sale otra vez: su fila queda publicada con el motivo y el aviso lo dice", async () => {
+          const ya = [{ id: "p0", lugar_id: LUGAR, pieza: "tu-anio", estado: "publicada", formato: "4x5", creado_en: "2026-10-20T18:00:00.000Z" }];
+          const { dep, h, tablas, avisos } = enCampana({}, anio, { instagram_publicaciones: ya });
+          expect((await correrUnTrabajo(dep)).estado).toBe("terminada");
+          expect(h.publicar).not.toHaveBeenCalled();
+          expect(tablas.instagram_campana[0]).toMatchObject({ estado: "publicado", motivo: FRASES_CAMPANA.ya });
+          expect(avisos[0].cuerpo).toBe(`Teatro El Rino (campaña «Tu año»): ${FRASES_CAMPANA.ya}`);
+        });
       });
 
       it("si la imagen no se puede dibujar se reintenta y, al rendirse, el error se anota con su pieza", async () => {

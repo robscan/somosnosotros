@@ -149,6 +149,11 @@ export default function HojaFicha({ tipo, id, pieza, onCerrar, onPublicado }: { 
                   La semana de Instagram ya la tiene programada para {listo.en.programada}: si la publicas ahora, saldrá también ese día (se cambia en Administración › Instagram › Semana).
                 </p>
               )}
+              {listo.en.campana && (
+                <p className={`${hoja.nota} ${propia.linea}`}>
+                  La campaña «Tu año» ya la tiene para {listo.en.campana}: si la publicas ahora, ese día no saldrá otra vez (se quita en Administración › Instagram › Semana).
+                </p>
+              )}
               <MandosPublicacion
                 historia={formato === "9x16"}
                 etiquetas={etiquetas}
