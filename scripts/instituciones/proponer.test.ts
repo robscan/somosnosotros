@@ -200,7 +200,7 @@ describe("de punta a punta: la corrida cargada se acepta con aceptar-corrida (OL
     expect(base.operaciones.filter((o) => o.op !== "select" && o.op !== "rpc")).toEqual([]);
     const informe = lineasDeInforme({ simular: true, carpeta: "x", ciudad: "San Luis Potosí", zona: ZONA, corrida: null, filas, comprobadas: hechas, errores: [], notas: [] }).join("\n");
     expect(informe).toContain("- Propuestas: 6 (lugar 0 · artista 2 · evento 4)");
-    expect(informe).toContain("- FESTIVAL (3 actos, hasta 2026-11-01 15:30) · 2026-10-30 16:00 · Cultura Mística · Aurora Co-Lab · Gratis · con cartel · con Ballroom SLP (ficha) · ok · 1 ficha de artista ya existentes");
+    expect(informe).toContain("- FESTIVAL (3 actos, hasta 2026-11-01 15:30) · festival del 2026-10-30 al 2026-11-01 · Cultura Mística · Aurora Co-Lab · Gratis · con cartel · con Ballroom SLP (ficha) · ok · 1 ficha de artista ya existentes");
     expect(informe).toContain("-   acto de «Cultura Mística» · puntual · 2026-10-31 21:30–01:00 · DJ Afalefe · Aurora Co-Lab · Gratis · con cartel · con DJ Afalefe (propuesta), Quien Sea (sin ficha) · ok");
   });
 
@@ -242,5 +242,88 @@ describe("de punta a punta: la corrida cargada se acepta con aceptar-corrida (OL
     expect(ligas("Taller de sahumerios")).toEqual([]);
     // Cada propuesta, ligada a lo que creó.
     expect(base.tablas.propuestas.every((p) => p.estado === "aceptada" && p.ficha_id)).toBe(true);
+  });
+});
+
+// ---------- OL-522: lo que se aprueba es lo que se publica ----------
+describe("fechas de varios días y precios en rango al proponer (OL-522)", () => {
+  const cargar = (eventos: ArchivoPropuestas["eventos"]) => armarPropuestas({ ciudad: "san-luis-potosi", fuente: "Agenda de diciembre (inventada)", eventos }, contexto({ imagenes: new Map() }));
+  const LUGARES = [{ id: AURORA, nombre: "Aurora Co-Lab", ciudad: "San Luis Potosí", zona: ZONA, direccion: "Xicoténcatl 410" }];
+
+  it("`fecha_fin` sin `hora_fin` ya no se ignora: dura hasta el final de su último día; con `hora_fin`, a esa hora", () => {
+    const { filas, errores } = cargar([
+      { titulo: "Pastorela", fecha: "2026-12-12", hora: "19:00", fecha_fin: "2026-12-14", lugar: "Aurora Co-Lab", precio: "$300 - $700" },
+      { titulo: "Posada", fecha: "2026-12-16", hora: "19:00", hora_fin: "21:00", fecha_fin: "2026-12-18", lugar: "Aurora Co-Lab" },
+      { titulo: "Concierto", fecha: "2026-12-20", hora: "19:00", fecha_fin: "2026-12-20", lugar: "Aurora Co-Lab" },
+    ]);
+    expect(errores).toEqual([]);
+    expect(filas.map((f) => [f.datos.titulo, f.datos.inicio, f.datos.fin ?? null])).toEqual([
+      ["Pastorela", local("2026-12-12T19:00"), local("2026-12-14T23:59")],
+      ["Posada", local("2026-12-16T19:00"), local("2026-12-18T21:00")],
+      ["Concierto", local("2026-12-20T19:00"), null],
+    ]);
+    // El rango, como se publicará.
+    expect(filas[0].datos.precio).toBe("$300 a $700");
+  });
+
+  it("`sesiones`: una temporada de jueves a domingo, tres semanas, en `datos.sesiones` como las lee la publicación", () => {
+    const dias = ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"];
+    const { filas, errores } = cargar([{ titulo: "Bodas de sangre", lugar: "Aurora Co-Lab", sesiones: dias.map((fecha) => ({ fecha, hora: fecha.endsWith("6") || fecha.endsWith("3") || fecha.endsWith("0") ? "18:00" : "20:00", hora_fin: "22:00" })) }]);
+    expect(errores).toEqual([]);
+    const d = filas[0].datos;
+    expect(d.inicio).toBe(local("2026-12-03T18:00"));
+    expect(d.fin).toBe(local("2026-12-03T22:00"));
+    expect(d.sesiones).toHaveLength(12);
+    expect((d.sesiones as { inicio: string; fin?: string }[])[11]).toEqual({ inicio: local("2026-12-20T18:00"), fin: local("2026-12-20T22:00") });
+    expect(etiquetaDeForma(d, AHORA, ZONA)?.que).toBe("Evento de 12 días");
+  });
+
+  it("lo mal dicho de las fechas nuevas se dice y no se escribe nada", () => {
+    const { errores } = cargar([
+      { titulo: "Al revés", fecha: "2026-12-12", hora: "19:00", fecha_fin: "2026-12-10", lugar: "Aurora Co-Lab" },
+      { titulo: "Con las dos", fecha: "2026-12-12", hora: "19:00", fecha_fin: "2026-12-14", lugar: "Aurora Co-Lab", sesiones: [{ fecha: "2026-12-12", hora: "19:00" }] },
+      { titulo: "Función rota", lugar: "Aurora Co-Lab", sesiones: [{ fecha: "2026-12-12", hora: "19:00" }, { fecha: "12/12", hora: "19:00" }] },
+      { titulo: "No coincide", fecha: "2026-12-11", hora: "19:00", lugar: "Aurora Co-Lab", sesiones: [{ fecha: "2026-12-12", hora: "19:00" }, { fecha: "2026-12-13", hora: "19:00" }] },
+    ]);
+    expect(errores).toEqual([
+      "«Al revés»: la fecha de fin (AAAA-MM-DD) no se entiende o es antes del inicio.",
+      "«Con las dos»: con `sesiones` no va `fecha_fin`: el fin es el de la última función.",
+      "«Función rota»: la función 2 de `sesiones` (12/12 19:00) no se entiende (fecha AAAA-MM-DD, hora HH:MM).",
+      "«No coincide»: `fecha` y `hora` no son las de la primera función de `sesiones` (quítalas o corrígelas).",
+    ]);
+  });
+
+  it("una exposición con `fecha_fin`: con hora, inauguración y exposición hasta el cierre; sin hora, abierta (`visita`)", () => {
+    const { filas, errores } = cargar([
+      { titulo: "Inauguración: Raíces", clase: "exposicion", fecha: "2026-12-04", hora: "19:00", fecha_fin: "2027-01-31", lugar: "Aurora Co-Lab" },
+      { titulo: "Paisajes", clase: "exposicion", fecha: "2026-12-04", fecha_fin: "2027-01-31", lugar: "Aurora Co-Lab" },
+    ]);
+    expect(errores).toEqual([]);
+    expect(filas[0].datos).toMatchObject({ clase: "exposicion", inicio: local("2026-12-04T19:00"), termina: local("2027-01-31T23:59") });
+    expect(filas[0].datos).not.toHaveProperty("visita");
+    expect(filas[1].datos).toMatchObject({ clase: "exposicion", inicio: local("2026-12-04T00:00"), termina: local("2027-01-31T23:59"), visita: true });
+    expect(etiquetaDeForma(filas[1].datos, AHORA, ZONA)?.que).toMatch(/^Exposición · hasta el /);
+  });
+
+  it("el informe de --simular dice lo que se publica (el cuándo real y el costo guardado) y avisa lo que difiere de lo escrito", async () => {
+    const { filas } = cargar([
+      { titulo: "Pastorela", fecha: "2026-12-12", hora: "19:00", hora_fin: "21:00", fecha_fin: "2026-12-14", lugar: "Aurora Co-Lab", precio: "$300 a $700" },
+      { titulo: "Lotería navideña", fecha: "2026-12-15", hora: "18:00", lugar: "Aurora Co-Lab" },
+      { titulo: "Cena de gala", fecha: "2026-12-16", hora: "20:00", lugar: "Aurora Co-Lab", precio: "$150 general, $100 niños" },
+      { titulo: "Concierto solidario", fecha: "2026-12-17", hora: "20:00", lugar: "Aurora Co-Lab", precio: "Donativo de $400 a $800" },
+      { titulo: "Maratón de lectura", lugar: "Aurora Co-Lab", sesiones: Array.from({ length: 33 }, (_, i) => ({ fecha: new Date(Date.UTC(2026, 11, 1 + i * 2)).toISOString().slice(0, 10), hora: "10:00" })) },
+    ]);
+    const hechas = await comprobar(mundo([]).db, filas, SLP, LUGARES, ADMIN, AHORA);
+    const informe = lineasDeInforme({ simular: true, carpeta: "x", ciudad: "San Luis Potosí", zona: ZONA, corrida: null, filas, comprobadas: hechas, errores: [], notas: [] }).join("\n");
+    expect(informe).toContain("- puntual · del 2026-12-12 al 2026-12-14, 19:00–21:00 cada día · Pastorela · Aurora Co-Lab · $300 a $700 · ok");
+    expect(informe).toContain("- puntual · 2026-12-15 18:00 · Lotería navideña · Aurora Co-Lab · Gratis · ok");
+    expect(informe).toContain("- puntual · 2026-12-16 20:00 · Cena de gala · Aurora Co-Lab · $150 · ok");
+    expect(informe).toContain("- puntual · 2026-12-17 20:00 · Concierto solidario · Aurora Co-Lab · Cooperación: $400 a $800 · ok");
+    expect(informe).toContain("- evento · Maratón de lectura: No se publicó: tiene 33 funciones y un evento guarda hasta 31. Pártela en dos propuestas (por ejemplo, una por mes).");
+    expect(informe).toContain("## Avisos: lo que se publica no es exactamente lo escrito");
+    expect(informe).toContain("- «Pastorela»: se publica como todos los días del 2026-12-12 al 2026-12-14 con el mismo horario; si no es diario, escribe sus funciones en `sesiones`.");
+    expect(informe).toContain("- «Lotería navideña»: no trae precio: se publica como «Gratis».");
+    expect(informe).toContain("- «Cena de gala»: el costo «$150 general, $100 niños» se guarda como «$150»; el texto completo va al final de la descripción.");
+    expect(informe).not.toContain("«Concierto solidario»: ");
   });
 });

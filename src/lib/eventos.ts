@@ -198,6 +198,18 @@ export const costoEnLista = (precio: string | null | undefined): string | null =
   return texto && texto !== GRATIS && texto !== POR_CONFIRMAR ? texto : null;
 };
 
+/**
+ * El costo escrito que se guarda tal cual en vez del que arma el formulario (OL-522): el rango o la cooperación con cifras de una agenda
+ * («$300 a $700», «Cooperación: $400 a $800») y, al editar sin tocar el costo, lo que ya estaba guardado. Vale si dice lo mismo que lo elegido:
+ * con cooperación, un texto de cooperación con cifras; con precio, un texto «con costo» cuya primera cifra es ese precio. Si no, null.
+ */
+export function precioEscrito(texto: string | null | undefined, eleccion: { cooperacion: boolean; precio: string }): string | null {
+  const t = (texto ?? "").replace(/\s+/g, " ").trim();
+  if (!t || t.length > LIMITES_EVENTO.precio || !/\d/.test(t)) return null;
+  if (eleccion.cooperacion) return claseDeCosto(t) === "cooperacion" ? t : null;
+  return eleccion.precio && claseDeCosto(t) === "costo" && extraerNumero(t) === eleccion.precio ? t : null;
+}
+
 export type EventoResumen = Pick<Evento, "id" | "titulo" | "inicio" | "fin" | "imagen" | "precio" | "lugar_id" | "sitio_texto" | "sitio_reservado" | "zona"> & {
   /** Opcional porque no todas las consultas lo piden todavía (bitácora 154); `hrefEvento` cae al UUID cuando falta. */
   slug?: string | null;
@@ -448,6 +460,9 @@ export type OpcionesValidarEvento = {
   /** Un festival, una exposición, un taller o un acto de festival (OL-411, `costoOpcional`): el costo se puede dejar vacío (`por_confirmar`) y
    *  «Gratis» se guarda escrito. */
   costoOpcional?: boolean;
+  /** El costo de una agenda que se guarda escrito si dice lo mismo que lo elegido (OL-522, `precioEscrito`). Desde el formulario solo vale
+   *  `precio_texto` igual a lo ya guardado (`eventoActual`): editar sin tocar el costo no lo recorta. */
+  precioTexto?: string | null;
 };
 
 /** Lee el formulario del evento. Las horas del selector se leen en `zona`, la del sitio del evento. */
@@ -478,6 +493,9 @@ export function validarEvento(
   // Se extrae el número, se valida, y se guarda con "$" para que la ficha muestre "$150".
   const precioRaw = gratis || cooperacion || porConfirmar ? "" : extraerNumero(limpiar(entrada.precio));
   const precioValido = precioRaw && /^\d{1,6}$/.test(precioRaw);
+  const precioTextoForm = limpiar(entrada.precio_texto);
+  const escrito = opciones.precioTexto ?? (precioTextoForm && precioTextoForm === (opciones.eventoActual?.precio ?? "").trim() ? precioTextoForm : null);
+  const precioQueSigue = precioEscrito(escrito, { cooperacion, precio: precioValido ? precioRaw : "" });
 
   const datos: DatosEvento = {
     lugar_id: modo === "lugar" ? lugarId || null : null,
@@ -486,7 +504,7 @@ export function validarEvento(
     fin,
     descripcion: limpiar(entrada.descripcion),
     imagen: limpiar(entrada.imagen) || null,
-    precio: cooperacion ? COOPERACION_SOLIDARIA : gratis ? (opciones.costoOpcional ? GRATIS : null) : porConfirmar ? null : precioValido ? "$" + precioRaw : precioRaw || null,
+    precio: precioQueSigue ?? (cooperacion ? COOPERACION_SOLIDARIA : gratis ? (opciones.costoOpcional ? GRATIS : null) : porConfirmar ? null : precioValido ? "$" + precioRaw : precioRaw || null),
     enlace: enlaceTexto ? (/^https?:\/\//i.test(enlaceTexto) ? enlaceTexto : `https://${enlaceTexto}`) : null,
     sitio_texto: modo === "lugar" ? null : sitioTexto || null,
     sitio_direccion: modo === "otro" ? sitioDireccion || null : null,

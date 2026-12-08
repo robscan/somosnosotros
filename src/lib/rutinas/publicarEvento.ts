@@ -5,14 +5,15 @@ import { leerParametrosCiudad, type ParametrosCiudad } from "../ciudadParametros
 import { periodoDePrograma, ultimoDiaDelPeriodo } from "../claseEvento";
 import { configPublica } from "../config";
 import { conNotaDeCosto, costoDeAgenda } from "../costoDeAgenda";
-import { COOPERACION_SOLIDARIA, costoOpcional, GRATIS, POR_CONFIRMAR, validarEvento, type Clase } from "../eventos";
-import { diaLocal, isoALocal, localAIso, zonaSegura } from "../fechas";
+import { COOPERACION_SOLIDARIA, costoOpcional, GRATIS, POR_CONFIRMAR, textoCosto, validarEvento, type Clase } from "../eventos";
+import { FIN_DEL_DIA, sumarDiasIso } from "../calendario";
+import { diaLocal, esDeVariosDias, eventoPaso, isoALocal, localAIso, zonaSegura } from "../fechas";
 import { LIMITES_EVENTO } from "../limites";
 import { normalizarNombre } from "../lugares";
 import { urlSegura } from "../propuestas";
 import { lugarExacto } from "./carteleraCdmx";
 import { dentroDelArea, radioDeCiudadKm } from "./filtros";
-import { artistasDeDatos, claseDeActo, diasSeguidos, leerFormaEvento, mismoPrograma, nombreDeExposicion, sumarDias, type ArtistaPropuesto, type SesionPropuesta } from "./formaEvento";
+import { artistasDeDatos, claseDeActo, diasSeguidos, leerFormaEvento, MAX_SESIONES, mismoPrograma, nombreDeExposicion, sumarDias, type ArtistaPropuesto, type SesionPropuesta } from "./formaEvento";
 import { ubicarSitioEnArea, type AreaCiudad, type Mapbox } from "./mapbox";
 
 /**
@@ -36,6 +37,14 @@ import { ubicarSitioEnArea, type AreaCiudad, type Mapbox } from "./mapbox";
  *     («Mismo horario todos los días», OL-310), y con horarios distintos, una fila por día (OL-311).
  *   · Una inauguración con su periodo (`clase: exposicion`, `termina`): la inauguración como evento y la exposición ligada por `inaugura_id`
  *     (del primer minuto de ese día al último del de cierre, sin su hora ni su precio), como `publicar_exposicion_de_inauguracion`.
+ * Lo que se aprueba es lo que se publica (OL-522): nada se recorta en silencio; lo que no se puede guardar tal como viene no se publica y la
+ * frase dice qué falta, y lo que se guarda distinto de lo escrito va en `avisos` (el informe de `proponer --simular` lo dice antes del «sí»).
+ *   · Un fin en otro día sin `sesiones` (no una noche, `esDeVariosDias`): días seguidos con el mismo horario, del inicio al fin, sin filas
+ *     (OL-310). Uno que ya empezó y no ha terminado se publica desde su próximo día, a su hora: hoy si la función de hoy no ha terminado,
+ *     mañana si ya (`desdeSuProximoDia`). Un taller así no se publica: le faltan sus sesiones.
+ *   · Una exposición sin `termina` con un fin en otro día: ese fin es su cierre (`leerFormaEvento`); sin hora (00:00), exposición abierta.
+ *   · Dos funciones el mismo día o más de 31 con filas en `eventos_sesiones`: no se publica (la base no lo guarda).
+ *   · Un rango de precios o una cooperación con cifras se guarda entero en `precio` (`costoDeAgenda`, `precioEscrito`).
  * El costo (OL-441, `costoDeAgenda`): una cifra, gratis o cooperación como en el formulario; cualquier otro texto («Entrada con acceso al museo»)
  * queda «Por confirmar» en cualquier clase, con el texto de la agenda al final de la descripción («Costo: …»), así que nunca deja de publicarse
  * por el precio. En un evento suelto (donde el costo es obligatorio y un precio vacío se lee «Gratis») «Por confirmar» se guarda escrito, como
@@ -69,7 +78,20 @@ export type MotivoSinPublicar = "sin_punto" | "invalido" | "parecido" | "pasado"
  * `espera`: un acto aceptado antes que su festival; `insertarEvento` no lo inserta (se publica al aceptar el festival). `nota`: lo que la línea
  * de lo hecho añade («se publicó con costo por confirmar», OL-441).
  */
-export type Preparado = { ok: true; fila: Record<string, unknown>; titulo: string; espera?: string; nota?: string } | { ok: false; motivo: MotivoSinPublicar; error: string };
+export type Preparado =
+  | {
+      ok: true;
+      fila: Record<string, unknown>;
+      titulo: string;
+      espera?: string;
+      nota?: string;
+      /** OL-522: lo que se publica, dicho antes de aceptar (el informe de `proponer --simular`): su cuándo, su costo como queda guardado y en
+       *  qué difiere de lo escrito en la propuesta. */
+      cuando?: string;
+      costo?: string;
+      avisos?: string[];
+    }
+  | { ok: false; motivo: MotivoSinPublicar; error: string };
 
 /** La línea de lo hecho cuando la agenda decía un costo que no es cifra, gratis ni cooperación (OL-441). */
 export const NOTA_COSTO_POR_CONFIRMAR = "se publicó con costo por confirmar";
@@ -193,14 +215,29 @@ export async function prepararEvento(
   if (!titulo || !inicioDatos || Number.isNaN(Date.parse(inicioDatos))) return { ok: false, motivo: "invalido", error: "No se publicó: la propuesta no trae título, fecha y hora." };
   const ahora = dep.ahora.getTime();
   const esMarco = forma.clase === "festival" && forma.actos > 0;
+  const finTexto = texto(datos.fin, 40);
+  const finDatos = finTexto && !Number.isNaN(Date.parse(finTexto)) ? new Date(finTexto).toISOString() : null;
   // Una exposición abierta de la cartelera (OL-448, `datos.visita`): se publica como exposición, del primer al último día, sin inauguración.
-  const visita = forma.clase === "exposicion" && datos.visita === true && !!forma.termina;
+  // También la que trae su periodo en `fin` sin `termina` y sin hora (empieza a las 00:00): no hay inauguración que publicar (OL-522).
+  const terminaEscrita = typeof datos.termina === "string" && !Number.isNaN(Date.parse(datos.termina));
+  const sinHora = isoALocal(inicioDatos, ciudad.zona).slice(11, 16) === "00:00";
+  const visita = forma.clase === "exposicion" && !!forma.termina && (datos.visita === true || (!terminaEscrita && sinHora));
   // Un taller aceptado a medias se publica con las sesiones que quedan.
   const sesiones: SesionPropuesta[] = forma.sesiones.filter((s) => Date.parse(s.inicio) >= ahora);
-  const inicio = sesiones[0]?.inicio ?? new Date(inicioDatos).toISOString();
-  // Ya pasó: un marco, cuando acabó su último acto; con sesiones, cuando no queda ninguna; si no, cuando empezó.
-  const paso = esMarco || visita ? Date.parse(forma.termina ?? inicio) < ahora : forma.sesiones.length ? !sesiones.length : Date.parse(inicio) < ahora;
+  // Días seguidos con el mismo horario, sin sesiones (OL-310): del inicio al fin. Antes el fin se perdía y quedaba de un día (OL-522).
+  const seguidos = !esMarco && !forma.sesiones.length && forma.clase !== "exposicion" && !!finDatos && esDeVariosDias(inicioDatos, finDatos, ciudad.zona);
+  // Uno que ya empezó y no ha terminado sigue: se publica desde su próximo día, a su hora (`desdeSuProximoDia`).
+  const enCurso = seguidos && Date.parse(inicioDatos) < ahora && Date.parse(finDatos!) >= ahora;
+  const proximo = enCurso ? desdeSuProximoDia(inicioDatos, finDatos!, dep.ahora, ciudad.zona) : null;
+  const inicio = sesiones[0]?.inicio ?? proximo ?? new Date(inicioDatos).toISOString();
+  // Ya pasó: un marco, cuando acabó su último acto; con sesiones, cuando no queda ninguna; días seguidos, cuando acabó el último (o su último
+  // día ya pasó, `desdeSuProximoDia`); si no, cuando empezó.
+  const paso = esMarco || visita ? Date.parse(forma.termina ?? inicio) < ahora : forma.sesiones.length ? !sesiones.length : seguidos ? Date.parse(finDatos!) < ahora || proximo === "" : Date.parse(inicio) < ahora;
   if (paso) return { ok: false, motivo: "pasado", error: "No se publicó: ese evento ya pasó. Recházala." };
+  if (seguidos && forma.clase === "taller") {
+    const de = (iso: string) => isoALocal(iso, ciudad.zona).slice(0, 10);
+    return { ok: false, motivo: "invalido", error: `No se publicó: el taller va del ${de(inicioDatos)} al ${de(finDatos!)} y la propuesta no dice sus sesiones (el día y la hora de cada una).` };
+  }
   const donde = texto(datos.lugar, LIMITES_EVENTO.sitio);
   if (!donde) return { ok: false, motivo: "invalido", error: "No se publicó: la propuesta no dice dónde es." };
   // Lo de la cartelera (OL-451): solo el lugar con ese nombre exacto (el cruce ya se hizo al proponer; uno «parecido» puede ser otro museo).
@@ -218,11 +255,11 @@ export async function prepararEvento(
 
   // El cuándo: el de la propuesta; con sesiones, de la primera a la última; un marco, del primer al último acto.
   const local = isoALocal(inicio, zona);
-  const finTexto = texto(datos.fin, 40);
-  const finDatos = finTexto && !Number.isNaN(Date.parse(finTexto)) ? finTexto : null;
-  // Una función que acaba pasada la medianoche la arma `finLocal` con la hora (el día siguiente); más de un día, no se adivina.
+  // Una función que acaba pasada la medianoche la arma `finLocal` con la hora (el día siguiente). Un fin en otro día: días seguidos (abajo); en
+  // la inauguración de una exposición, ese fin es el de la exposición, no el suyo.
   const dura = finDatos ? Date.parse(finDatos) - Date.parse(inicioDatos) : 0;
-  const horaFin = finDatos && dura > 0 && dura < 86_400_000 ? isoALocal(finDatos, zona).slice(11, 16) : null;
+  const varios = !!finDatos && esDeVariosDias(inicioDatos, finDatos, zona);
+  const horaFin = finDatos && dura > 0 && !varios ? isoALocal(finDatos, zona).slice(11, 16) : null;
   const enlace = urlSegura(datos.url);
   const costoTexto = texto(datos.precio, 120);
   const costo = costoDeAgenda(costoTexto, opcional);
@@ -269,6 +306,8 @@ export async function prepararEvento(
   if (porConfirmar) Object.assign(entrada, { gratis: "no", por_confirmar: "si" });
   const extras: Extras = {};
   if (esMarco && forma.termina) entrada.fin = isoALocal(forma.termina, zona).slice(0, 16);
+  // Días seguidos con el mismo horario (OL-310): el fin del último día, como lo guarda el alta («Mismo horario todos los días»).
+  if (seguidos) entrada.fin = isoALocal(finDatos, zona).slice(0, 16);
   if (sesiones.length >= 2) {
     // Varios días: de la primera sesión a la última (sin hora de fin, hasta el final de su día).
     // Cada sesión en su día: un fin de madrugada (pasada la medianoche) no cabe en él (la base lo rechaza, `validar_integridad_sesiones`), así
@@ -285,9 +324,14 @@ export async function prepararEvento(
     const mismoHorario = filas.every((f) => horas(f) === horas(filas[0]));
     // «Mismo horario todos los días» en días seguidos: sin filas (OL-310). Un taller, siempre con sus sesiones (días sueltos). Días que no van
     // seguidos (una temporada de la cartelera de jueves a domingo, OL-451), también con sus sesiones: si no, el evento diría que es todos los días.
+    // Lo que la base no guarda se dice antes de aceptar (OL-522), nunca se recorta: una función por día y hasta 31 por evento.
+    const repetido = filas.find((f, i) => i > 0 && f.fecha === filas[i - 1].fecha);
+    if (repetido) return { ok: false, motivo: "invalido", error: `No se publicó: tiene dos funciones el ${repetido.fecha} y un evento guarda una por día. Deja una o propón la otra aparte.` };
     if (clase === "taller" || !mismoHorario || !diasSeguidos(filas.map((f) => f.fecha))) extras.sesiones = filas;
+    if (extras.sesiones && filas.length > MAX_SESIONES)
+      return { ok: false, motivo: "invalido", error: `No se publicó: tiene ${filas.length} funciones y un evento guarda hasta ${MAX_SESIONES}. Pártela en dos propuestas (por ejemplo, una por mes).` };
   }
-  const { datos: evento, errores } = validarEvento(entrada, zona, { marco: esMarco, costoOpcional: opcional || porConfirmar });
+  const { datos: evento, errores } = validarEvento(entrada, zona, { marco: esMarco, costoOpcional: opcional || porConfirmar, precioTexto: costo.texto ?? null });
   const primero = Object.values(errores)[0];
   if (primero) return { ok: false, motivo: "invalido", error: `No se publicó: ${primero}` };
   const sitioNombre = lugar?.nombre ?? donde;
@@ -382,10 +426,67 @@ export async function prepararEvento(
   // Donde la ficha lee un precio vacío como «Gratis» (un evento suelto: ni festival, exposición o taller, ni acto, ni inauguración ligada),
   // «Por confirmar» se guarda escrito (`textoCosto` lo muestra tal cual; al editar, `costoDeEvento` vuelve a preguntar el costo).
   const inauguracion = !!(extras.exposicion || extras.exposicionExistente);
-  if (porConfirmar && !costoOpcional({ clase, evento_padre_id: padre?.id ?? null, inauguracion })) fila.precio = POR_CONFIRMAR;
+  const opcionalAlFinal = costoOpcional({ clase, evento_padre_id: padre?.id ?? null, inauguracion });
+  if (porConfirmar && !opcionalAlFinal) fila.precio = POR_CONFIRMAR;
   EXTRAS.set(fila, extras);
-  if (espera) return { ok: true, titulo: evento.titulo, fila, espera };
-  return porConfirmar && costoTexto ? { ok: true, titulo: evento.titulo, fila, nota: NOTA_COSTO_POR_CONFIRMAR } : { ok: true, titulo: evento.titulo, fila };
+
+  // Lo que se publica, dicho antes de aceptar (OL-522): el cuándo y el costo como quedan guardados, y en qué difiere de lo escrito.
+  const costoGuardado = textoCosto(typeof fila.precio === "string" ? fila.precio : null, opcionalAlFinal);
+  const avisos: string[] = [];
+  if (costo.nota) avisos.push(`el costo «${costoTexto}» se guarda como «${costoGuardado}»; el texto completo va al final de la descripción`);
+  if (!costoTexto && !opcionalAlFinal) avisos.push("no trae precio: se publica como «Gratis»");
+  if (seguidos) avisos.push(`se publica como todos los días del ${diaLocal(new Date(evento.inicio), zona)} al ${ultimoDiaDelPeriodo(evento.inicio, evento.fin, zona)} con el mismo horario; si no es diario, escribe sus funciones en \`sesiones\``);
+  if (proximo) {
+    const desde = diaLocal(new Date(evento.inicio), zona);
+    avisos.push(`ya empezó: se publica desde ${desde === diaLocal(dep.ahora, zona) ? "hoy" : "mañana"}, ${desde}`);
+  }
+  if (forma.sesiones.length > sesiones.length && sesiones.length) avisos.push(`${forma.sesiones.length - sesiones.length} de sus ${forma.sesiones.length} funciones ya pasaron: se publican las ${sesiones.length} que quedan`);
+  const resumen = { cuando: cuandoPublicado(fila, extras, zona), costo: costoGuardado, avisos };
+  if (espera) return { ok: true, titulo: evento.titulo, fila, espera, ...resumen };
+  return porConfirmar && costoTexto ? { ok: true, titulo: evento.titulo, fila, nota: NOTA_COSTO_POR_CONFIRMAR, ...resumen } : { ok: true, titulo: evento.titulo, fila, ...resumen };
+}
+
+/**
+ * Días seguidos que ya empezaron (OL-522): el inicio de su próximo día, con el criterio de la agenda para un evento de varios días a medias
+ * (`ocurrenciasVigentes`): el día de hoy sigue hasta que acaba su función (su hora de fin, o 3 horas después de empezar sin ella, `terminaDe`);
+ * si ya acabó, mañana, a la misma hora. "" si ya no le queda ningún día (pasó). Null si no es un horario de cada día sino un evento corrido
+ * (el fin cae antes de la hora de inicio: «viernes 18:00 a domingo 11:00»): ese sigue con su inicio, de corrido hasta su fin.
+ */
+export function desdeSuProximoDia(inicio: string, fin: string, ahora: Date, zona: string): string | null {
+  const horaInicio = isoALocal(inicio, zona).slice(11, 16);
+  const horaFin = isoALocal(fin, zona).slice(11, 16);
+  if (horaFin !== FIN_DEL_DIA && horaFin <= horaInicio) return null;
+  const ultimo = diaLocal(new Date(fin), zona);
+  let dia = diaLocal(ahora, zona);
+  for (let n = 0; n < 2 && dia <= ultimo; n++, dia = sumarDiasIso(dia, 1)) {
+    const desde = localAIso(`${dia}T${horaInicio}`, zona);
+    const hasta = horaFin === FIN_DEL_DIA ? null : localAIso(`${dia}T${horaFin}`, zona);
+    if (desde && !eventoPaso(desde, hasta, ahora, zona)) return desde;
+  }
+  return "";
+}
+
+/**
+ * El cuándo de lo que se publica, en una línea para el informe de `proponer --simular` (OL-522), con las horas de la ciudad: un día
+ * («2026-12-12 19:00–21:00»), días seguidos («del 2026-12-04 al 2026-12-06, 19:00–21:00 cada día»), funciones («12 funciones: primera
+ * 2026-12-04 20:00, última 2026-12-20 18:00»), una exposición («exposición del … al …», con su inauguración si la hay) o un festival.
+ */
+function cuandoPublicado(fila: Record<string, unknown>, extras: Extras, zona: string): string {
+  const inicio = String(fila.inicio);
+  const fin = typeof fila.fin === "string" ? fila.fin : null;
+  const dia = (iso: string) => isoALocal(iso, zona).slice(0, 10);
+  const hora = (iso: string) => isoALocal(iso, zona).slice(11, 16);
+  const conHora = (iso: string) => `${dia(iso)} ${hora(iso)}`;
+  const periodo = (desde: string, hasta: string | null) => `del ${dia(desde)} al ${ultimoDiaDelPeriodo(desde, hasta, zona)}`;
+  if (fila.clase === "exposicion") return `exposición ${periodo(inicio, fin)}`;
+  if (extras.exposicion) return `inauguración ${conHora(inicio)}; exposición «${String(extras.exposicion.titulo)}» ${periodo(String(extras.exposicion.inicio), String(extras.exposicion.fin))}`;
+  if (extras.sesiones?.length) {
+    const s = extras.sesiones;
+    return `${s.length} funciones: primera ${conHora(s[0].inicio)}, última ${conHora(s[s.length - 1].inicio)}`;
+  }
+  if (fila.clase === "festival" && fin) return `festival ${periodo(inicio, fin)}`;
+  if (fin && esDeVariosDias(inicio, fin, zona)) return `${periodo(inicio, fin)}, ${hora(inicio)}${hora(fin) === "23:59" ? "" : `–${hora(fin)}`} cada día`;
+  return `${conHora(inicio)}${fin ? `–${hora(fin)}` : ""}`;
 }
 
 /**

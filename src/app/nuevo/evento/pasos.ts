@@ -88,6 +88,9 @@ export type Respuestas = {
   costo: Costo | null;
   /** Solo dígitos; cuenta cuando `costo` es «precio». */
   precio: string;
+  /** Al editar (OL-522): el costo guardado que dice más que `costo` y `precio` («$300 a $700», «Cooperación: $400 a $800»). Se vuelve a
+   *  guardar tal cual mientras diga lo mismo que lo elegido (`precioEscrito`); si se cambia el costo, deja de valer. */
+  precioTexto?: string;
   quien: QuienItem[];
   descripcion: string;
   enlace: string;

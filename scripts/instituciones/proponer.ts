@@ -15,12 +15,27 @@
  *       evento se ligan (`publicarEvento.ts`, OL-462);
  *     - `imagen`: una imagen local del JSON («./cartel.jpg») se prepara como un cartel del teléfono (`prepararCartel`), se sube como JPEG
  *       público al bucket `fotos` (`lugares/<autor>/propuesta-<uuid>.jpg`) y queda su URL: al aceptar el evento, `ponerCartel` la pone de cartel.
+ *   Cuándo (OL-522: lo que se aprueba es lo que se publica; antes el fin de varios días se perdía y todo salía de un día):
+ *     - un día: `fecha` y `hora`; `hora_fin` (si es menor o igual que la de inicio, del día siguiente: una fiesta hasta la 1:00);
+ *     - días seguidos con el mismo horario («del 4 al 6, de 19:00 a 21:00»): además `fecha_fin` (el último día) y, si la hay, `hora_fin` (la de
+ *       cada día). Sin `hora_fin`, dura hasta el final de su último día (como el alta «sin hora de fin» en varios días). Se publica como «todos
+ *       los días»: si no es diario, van `sesiones`;
+ *     - funciones en días sueltos (una temporada de jueves a domingo, un taller): `sesiones` [{ fecha, hora, hora_fin? }], una por día y en hora
+ *       de la ciudad; quedan en `datos.sesiones` [{ inicio, fin? }] y el evento empieza con la primera. Con ellas `fecha` y `hora` pueden faltar
+ *       (si están, son las de la primera) y `fecha_fin` no va. Hasta 31 con horarios distintos o días sueltos (lo que guarda la app): más, la
+ *       comprobación lo dice y no se escribe nada;
+ *     - una exposición con su periodo: `clase: exposicion` y `fecha_fin` (el día de cierre) → `datos.termina`. Con `hora`, esa hora es su
+ *       inauguración (un evento ligado a la exposición; `hora_fin`, la de la inauguración); sin `hora`, es una exposición abierta (`datos.visita`)
+ *       del primer al último día.
+ *   `precio`: como lo dice la agenda; un rango («$300 a $700») o una cooperación con cifras se guardan enteros (`costoDeAgenda`, OL-522).
  *
  * La forma del archivo (`<carpeta>/propuestas.json`): ver `ArchivoPropuestas`. Las horas son de la ciudad; una `hora_fin` menor o igual que la
  * de inicio es del día siguiente (una fiesta hasta la 1:00).
  *
  * Con --simular: lee la base solo para leer, comprueba cada propuesta como la comprobaría la bandeja (`validarLugar`, `validarArtista`,
- * `prepararEvento`; un acto, como evento suelto, porque su festival aún no existe) y cada imagen (sin subirla), e imprime lo que crearía. Sin
+ * `prepararEvento`; un acto, como evento suelto, porque su festival aún no existe) y cada imagen (sin subirla), e imprime lo que crearía: de
+ * cada evento, su cuándo y su costo como se publicarán (no como vienen en el archivo) y, en «Avisos», en qué difiere lo publicado de lo
+ * escrito (un costo que se recorta, días seguidos que se publican como diarios, un evento sin precio que sale «Gratis»; OL-522). Sin
  * --simular hace lo mismo y, si nada falla, sube las imágenes y escribe la corrida con sus propuestas. Si algo falla, no escribe nada. Si la
  * ciudad ya tiene propuestas con esa fuente, no vuelve a cargarlas (correrlo dos veces no repite nada).
  *
@@ -33,6 +48,7 @@ import { basename, join, resolve } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DISCIPLINAS, TIPOS_ARTISTA, validarArtista } from "../../src/lib/artistas";
 import { precioDeAgenda } from "../../src/lib/cargaEventos";
+import { FIN_DEL_DIA } from "../../src/lib/calendario";
 import { finEnPrograma } from "../../src/lib/claseEvento";
 import { leerParametrosCiudad } from "../../src/lib/ciudadParametros";
 import { esClase, type Clase } from "../../src/lib/eventos";
@@ -57,14 +73,19 @@ const HORA = /^\d{1,2}:\d{2}$/;
 // ---------- la forma del archivo ----------
 export type LugarJson = { nombre: string; tipo?: string; detalle?: string; direccion?: string; lat?: number; lng?: number; redes?: string[]; url?: string };
 export type ArtistaJson = { nombre: string; disciplina?: string; detalle?: string; tipo?: string; redes?: string[]; url?: string; municipio?: string; obra?: string };
+/** Una función de una temporada o una sesión de un taller (OL-522), en la hora de la ciudad. */
+export type SesionJson = { fecha: string; hora: string; hora_fin?: string | null };
 export type EventoJson = {
   titulo: string;
-  /** El día y la hora de inicio, en la hora de la ciudad. */
-  fecha: string;
-  hora: string;
-  /** La hora de fin (si es menor o igual que la de inicio, del día siguiente) y, si acaba otro día, ese día. */
+  /** El día y la hora de inicio, en la hora de la ciudad. Con `sesiones` pueden faltar; sin `hora`, una exposición con `fecha_fin` es abierta. */
+  fecha?: string;
+  hora?: string;
+  /** La hora de fin (si es menor o igual que la de inicio, del día siguiente). */
   hora_fin?: string | null;
+  /** El último día de un evento de días seguidos o el de cierre de una exposición (OL-522). Sin `hora_fin`, hasta el final de ese día. */
   fecha_fin?: string | null;
+  /** Las funciones en días sueltos (OL-522): una por día. */
+  sesiones?: SesionJson[];
   /** El lugar registrado (su nombre exacto) o el sitio. */
   lugar: string;
   direccion?: string;
@@ -119,14 +140,80 @@ function instante(fecha: string, hora: string, zona: string): string | null {
   return localAIso(`${fecha}T${hora.trim().padStart(5, "0")}`, zona);
 }
 
-/** El fin de un evento: su `hora_fin` ese día (o el siguiente si es menor o igual que la de inicio), o en `fecha_fin`. */
-function finDe(e: EventoJson, zona: string): string | null | "mal" {
-  const hf = texto(e.hora_fin, 5);
+/** El fin de una función de un día: su `hora_fin` ese día, o el siguiente si es menor o igual que la de inicio. Sin `hora_fin`, null. */
+function finDelDia(fecha: string, hora: string, horaFin: unknown, zona: string): string | null | "mal" {
+  const hf = texto(horaFin, 5);
   if (!hf) return null;
   if (!HORA.test(hf)) return "mal";
-  const hora = texto(e.hora, 5).padStart(5, "0");
-  const dia = texto(e.fecha_fin, 10) || (hf.padStart(5, "0") > hora ? e.fecha : sumarDias(e.fecha, 1));
+  const dia = hf.padStart(5, "0") > hora.padStart(5, "0") ? fecha : sumarDias(fecha, 1);
   return instante(dia, hf, zona) ?? "mal";
+}
+
+/**
+ * El fin de un evento (OL-522): sin `fecha_fin` (o el mismo día), el de su día (`finDelDia`); con un `fecha_fin` posterior, ese día a la
+ * `hora_fin` o, sin ella, al final de ese día (`FIN_DEL_DIA`, como el alta «sin hora de fin» en varios días). Antes, `fecha_fin` sin
+ * `hora_fin` se ignoraba sin avisar.
+ */
+function finDe(e: EventoJson, zona: string): string | null | "mal" {
+  const fecha = texto(e.fecha, 10);
+  const ultimo = texto(e.fecha_fin, 10);
+  if (!ultimo) return finDelDia(fecha, texto(e.hora, 5), e.hora_fin, zona);
+  if (!FECHA.test(ultimo) || ultimo < fecha) return "mal";
+  const hf = texto(e.hora_fin, 5);
+  if (hf && !HORA.test(hf)) return "mal";
+  // El mismo día dicho con `fecha_fin`: la hora de fin es de ese día (no de la madrugada siguiente); sin ella, sin fin.
+  if (ultimo === fecha) return hf ? (instante(ultimo, hf, zona) ?? "mal") : null;
+  return instante(ultimo, hf || FIN_DEL_DIA, zona) ?? "mal";
+}
+
+/** Las funciones de `sesiones` en orden (ISO), o el error de la primera que no se entiende. */
+function sesionesDe(lista: readonly SesionJson[], de: string, zona: string): { inicio: string; fin: string | null }[] | string {
+  const salida: { inicio: string; fin: string | null }[] = [];
+  for (const [i, s] of lista.entries()) {
+    const fecha = texto(s?.fecha, 10);
+    const hora = texto(s?.hora, 5);
+    const inicio = instante(fecha, hora, zona);
+    const fin = inicio ? finDelDia(fecha, hora, s?.hora_fin, zona) : null;
+    if (!inicio || fin === "mal") return `«${de}»: la función ${i + 1} de \`sesiones\` (${fecha || "sin fecha"} ${hora || "sin hora"}) no se entiende (fecha AAAA-MM-DD, hora HH:MM).`;
+    salida.push({ inicio, fin });
+  }
+  return salida.sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio));
+}
+
+/**
+ * El cuándo de un evento del archivo como lo deja la rutina en `datos` (OL-522): `inicio`, `fin` y, según el caso, `forma` con `sesiones`
+ * (funciones en días sueltos) o con `termina` y `visita` (el periodo de una exposición). O la frase de lo que está mal.
+ */
+export function cuandoDe(e: EventoJson, de: string, zona: string): { inicio: string; fin: string | null; forma: Record<string, unknown> } | string {
+  const fecha = texto(e.fecha, 10);
+  const hora = texto(e.hora, 5);
+  const ultimo = texto(e.fecha_fin, 10);
+  const lista = Array.isArray(e.sesiones) ? e.sesiones : [];
+  if (lista.length) {
+    if (ultimo) return `«${de}»: con \`sesiones\` no va \`fecha_fin\`: el fin es el de la última función.`;
+    const funciones = sesionesDe(lista, de, zona);
+    if (typeof funciones === "string") return funciones;
+    const [primera] = funciones;
+    if ((fecha || hora) && instante(fecha, hora, zona) !== primera.inicio) return `«${de}»: \`fecha\` y \`hora\` no son las de la primera función de \`sesiones\` (quítalas o corrígelas).`;
+    const sesiones = funciones.length > 1 ? { sesiones: funciones.map((s) => (s.fin ? { inicio: s.inicio, fin: s.fin } : { inicio: s.inicio })) } : {};
+    return { inicio: primera.inicio, fin: primera.fin, forma: sesiones };
+  }
+  if (ultimo && (!FECHA.test(ultimo) || ultimo < fecha)) return `«${de}»: la fecha de fin (AAAA-MM-DD) no se entiende o es antes del inicio.`;
+  // Una exposición con su periodo: con hora, su inauguración y la exposición hasta el cierre; sin hora, abierta del primer al último día.
+  if (e.clase === "exposicion" && ultimo && ultimo > fecha) {
+    const termina = instante(ultimo, FIN_DEL_DIA, zona);
+    const abre = instante(fecha, hora || "00:00", zona);
+    if (!termina || !abre) return `«${de}»: la fecha (AAAA-MM-DD) o la hora (HH:MM) no se entienden.`;
+    if (!hora) return { inicio: abre, fin: null, forma: { termina, visita: true } };
+    const fin = finDelDia(fecha, hora, e.hora_fin, zona);
+    if (fin === "mal") return `«${de}»: la hora de fin no se entiende o es antes del inicio.`;
+    return { inicio: abre, fin, forma: { termina } };
+  }
+  const inicio = instante(fecha, hora, zona);
+  if (!inicio) return `«${de}»: la fecha (AAAA-MM-DD) o la hora (HH:MM) no se entienden.`;
+  const fin = finDe(e, zona);
+  if (fin === "mal" || (fin && Date.parse(fin) <= Date.parse(inicio))) return `«${de}»: la hora de fin no se entiende o es antes del inicio.`;
+  return { inicio, fin, forma: {} };
 }
 
 /**
@@ -229,21 +316,20 @@ export function armarPropuestas(archivo: ArchivoPropuestas, ctx: Contexto): Arma
   const comun = (e: EventoJson, i: number): Record<string, unknown> | null => {
     const titulo = texto(e.titulo, LIMITES_EVENTO.titulo);
     const de = titulo || `eventos[${i}]`;
-    const inicio = instante(texto(e.fecha, 10), texto(e.hora, 5), zona);
-    const fin = inicio ? finDe(e, zona) : null;
     const lugar = texto(e.lugar, LIMITES_EVENTO.sitio);
     if (!titulo) errores.push(`eventos[${i}]: falta el título.`);
-    if (!inicio) errores.push(`«${de}»: la fecha (AAAA-MM-DD) o la hora (HH:MM) no se entienden.`);
-    if (fin === "mal" || (fin && inicio && Date.parse(fin) <= Date.parse(inicio))) errores.push(`«${de}»: la hora de fin no se entiende o es antes del inicio.`);
     if (!lugar) errores.push(`«${de}»: falta el lugar.`);
     if (e.clase && !esClase(e.clase)) errores.push(`«${de}»: la clase «${e.clase}» no existe (puntual, taller, exposicion, festival).`);
     if (texto(e.descripcion, 5000).length > LIMITES_EVENTO.descripcion) errores.push(`«${de}»: la descripción pasa de ${LIMITES_EVENTO.descripcion} letras.`);
-    if (!titulo || !inicio || !lugar || fin === "mal") return null;
-    const clave = `${normalizarNombre(titulo)}|${e.fecha}`;
+    const cuando = cuandoDe(e, de, zona);
+    if (typeof cuando === "string") errores.push(cuando);
+    if (!titulo || !lugar || typeof cuando === "string") return null;
+    const clave = `${normalizarNombre(titulo)}|${isoALocal(cuando.inicio, zona).slice(0, 10)}`;
     if (vistos.has(clave)) errores.push(`«${de}» está dos veces el mismo día.`);
     vistos.add(clave);
-    const datos: Record<string, unknown> = { titulo, inicio, lugar, ciudad, leida: ctx.leida };
-    if (fin) datos.fin = fin;
+    const datos: Record<string, unknown> = { titulo, inicio: cuando.inicio, lugar, ciudad, leida: ctx.leida };
+    if (cuando.fin) datos.fin = cuando.fin;
+    Object.assign(datos, cuando.forma);
     if (texto(e.direccion, LIMITES_EVENTO.direccion)) datos.direccion = texto(e.direccion, LIMITES_EVENTO.direccion);
     const precio = precioDeAgenda(texto(e.precio, 120));
     if (precio) datos.precio = precio;
@@ -283,7 +369,9 @@ export function armarPropuestas(archivo: ArchivoPropuestas, ctx: Contexto): Arma
       const titulo = String(propio.datos.titulo);
       Object.assign(datos, { marco_propuesto: propio.id, programa: titulo, espera: `Se publica cuando aceptes el festival «${titulo}».` });
       propio.datos.actos = Number(propio.datos.actos) + 1;
-      const hasta = finEnPrograma(String(datos.inicio), typeof datos.fin === "string" ? datos.fin : null, zona);
+      // Hasta su última función (OL-522: un acto con `sesiones` o de días seguidos llega hasta ahí).
+      const ultima = (Array.isArray(datos.sesiones) ? (datos.sesiones as { inicio: string; fin?: string }[]) : []).at(-1);
+      const hasta = ultima ? finEnPrograma(ultima.inicio, ultima.fin ?? null, zona) : finEnPrograma(String(datos.inicio), typeof datos.fin === "string" ? datos.fin : null, zona);
       if (Date.parse(String(datos.inicio)) < Date.parse(String(propio.datos.inicio))) errores.push(`«${datos.titulo}» empieza antes que su festival «${titulo}».`);
       if (!propio.datos.termina || Date.parse(hasta) > Date.parse(String(propio.datos.termina))) propio.datos.termina = hasta;
     } else {
@@ -325,7 +413,8 @@ export function resumenDeCarga(filas: readonly FilaPropuesta[], archivo: string,
 }
 
 // ---------- comprobar como la bandeja ----------
-export type Comprobacion = { id: string; tipo: FilaPropuesta["tipo"]; nombre: string; ok: boolean; motivo: string | null; artistas?: number };
+/** `cuando`, `costo` y `avisos` (OL-522): de un evento, lo que se publicará y en qué difiere de lo escrito (`prepararEvento`). */
+export type Comprobacion = { id: string; tipo: FilaPropuesta["tipo"]; nombre: string; ok: boolean; motivo: string | null; artistas?: number; cuando?: string; costo?: string; avisos?: string[] };
 
 /**
  * Cada propuesta, comprobada como la comprobaría la bandeja al aceptarla, sin escribir nada: un lugar y un artista con su validación del alta;
@@ -347,7 +436,8 @@ export async function comprobar(db: SupabaseClient, filas: readonly FilaPropuest
       void _m;
       void _e;
       const p = await prepararEvento({ db, mapbox: null, ahora }, f.datos.marco_propuesto ? suelto : f.datos, ciudad, lugares, autor);
-      salida.push({ id: f.id, tipo: f.tipo, nombre, ok: p.ok, motivo: p.ok ? (p.nota ?? null) : p.error, artistas: p.ok ? artistasPreparados(p.fila) : 0 });
+      if (!p.ok) salida.push({ id: f.id, tipo: f.tipo, nombre, ok: false, motivo: p.error, artistas: 0 });
+      else salida.push({ id: f.id, tipo: f.tipo, nombre, ok: true, motivo: p.nota ?? null, artistas: artistasPreparados(p.fila), cuando: p.cuando, costo: p.costo, avisos: p.avisos ?? [] });
     }
   }
   return salida;
@@ -374,14 +464,21 @@ export function lineasDeInforme(o: { simular: boolean; carpeta: string; ciudad: 
   for (const tipo of ["lugar", "artista"] as const)
     if (cuenta(tipo)) lineas.push("", `## ${tipo === "lugar" ? "Lugares" : "Artistas"}`, "", ...o.filas.filter((f) => f.tipo === tipo).map((f) => `- ${f.datos.nombre}${f.datos.disciplina ? ` · ${f.datos.disciplina}` : ""}${f.datos.detalle ? ` · ${f.datos.detalle}` : ""}${estado(f.id)}`));
   if (cuenta("evento")) {
-    lineas.push("", "## Eventos", "");
+    lineas.push("", "## Eventos", "", "Cada evento con su cuándo y su costo como se publicarán (no como vienen en el archivo).", "");
     for (const f of o.filas.filter((x) => x.tipo === "evento")) {
       const d = f.datos;
+      const c = comp.get(f.id);
       const que = d.clase === "festival" ? `FESTIVAL (${d.actos ?? 0} actos, hasta ${hora(d.termina)})` : d.marco_propuesto || d.marco ? `  acto de «${d.programa ?? (d.marco as { titulo?: string })?.titulo}» · ${d.clase}` : String(d.clase);
       const quienes = Array.isArray(d.artistas) ? (d.artistas as { nombre: string; id?: string; propuesta?: string }[]).map((a) => `${a.nombre}${a.id ? " (ficha)" : a.propuesta ? " (propuesta)" : " (sin ficha)"}`).join(", ") : "";
-      lineas.push(`- ${que} · ${hora(d.inicio)}${d.fin ? `–${hora(d.fin).slice(11)}` : ""} · ${d.titulo} · ${d.lugar} · ${d.precio ?? "sin precio"}${d.imagen ? " · con cartel" : ""}${quienes ? ` · con ${quienes}` : ""}${estado(f.id)}`);
+      // Sin comprobar (el archivo tiene errores), lo que trae el archivo.
+      const cuando = c?.cuando ?? `${hora(d.inicio)}${d.fin ? `–${hora(d.fin).slice(11)}` : ""}`;
+      const costo = c?.costo ?? String(d.precio ?? "sin precio");
+      lineas.push(`- ${que} · ${cuando} · ${d.titulo} · ${d.lugar} · ${costo}${d.imagen ? " · con cartel" : ""}${quienes ? ` · con ${quienes}` : ""}${estado(f.id)}`);
     }
   }
+  // Lo que se publica distinto de lo escrito (OL-522): se lee antes del «sí», nunca después.
+  const avisos = o.filas.flatMap((f) => (comp.get(f.id)?.avisos ?? []).map((a) => `- «${f.datos.titulo ?? f.datos.nombre}»: ${a}.`));
+  if (avisos.length) lineas.push("", "## Avisos: lo que se publica no es exactamente lo escrito", "", ...avisos);
   if (o.notas.length) lineas.push("", "## Notas", "", ...o.notas.map((n) => `- ${n}`));
   return lineas;
 }
