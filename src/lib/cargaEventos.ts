@@ -142,7 +142,8 @@ export function finLocal(fecha: string, hora: string, horaFin: string | null | u
 }
 
 /**
- * El costo de la agenda tal como se guarda en la propuesta (`datos.precio`): «Gratis» y «Cooperación solidaria» cuando es solo eso; lo demás, el
+ * El costo de la agenda tal como se guarda en la propuesta (`datos.precio`): «Gratis» y «Cooperación solidaria» cuando es solo eso; un rango o
+ * una cooperación con cifras, como se publicará («$300 a $700», «Cooperación: $400 a $800», OL-522); lo demás, el
  * texto de la agenda tal cual (al publicar, `costoDeAgenda` lo lee otra vez y su nota no se pierde). Vacío, null. La regla, en
  * `costoDeAgenda.ts` (OL-441).
  */
@@ -150,6 +151,8 @@ export function precioDeAgenda(texto: string | null | undefined): string | null 
   const t = (texto ?? "").replace(/\s+/g, " ").trim();
   if (!t) return null;
   const c = costoDeAgenda(t, false);
+  // Un rango o una cooperación con cifras (OL-522): ya como se publicará («$300 a $700», «Cooperación: $400 a $800»), si no dice más.
+  if (c.texto && !c.nota) return c.texto;
   if (c.costo === "gratis" && !c.nota) return "Gratis";
   if (c.costo === "cooperacion" && !c.nota) return COOPERACION_SOLIDARIA;
   return t;
