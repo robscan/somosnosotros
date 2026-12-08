@@ -1,8 +1,8 @@
 /**
  * Prueba de componente de Inicio por tiempo (OL-521, prototipo firmado «Inicio que responde»): `Inicio` real, con su `Cabecera`, la portada y sus
  * estilos, el reloj fijo el lunes 7 de diciembre de 2026 a las 12:00 en la ciudad. Cubre el orden de la portada (Hoy, el banner, Exposiciones, Recién
- * anunciado, el día siguiente abierto y el resto plegado), que no queda ningún carril viejo, el «Voy» elevado arriba a la izquierda de cada tarjeta de
- * Hoy, las notas de las exposiciones y «Siguen abiertas», el festival que se abre en su sitio, «Ver N más», un día plegado con su resumen, «Ver más
+ * anunciado, el día siguiente abierto y el resto plegado), que no queda ningún carril viejo, las tarjetas de Hoy sin ningún botón encima del cartel (OL-525),
+ * también con sesión y un evento de hoy ya marcado «Voy», las notas de las exposiciones y «Siguen abiertas», el festival que se abre en su sitio, «Ver N más», un día plegado con su resumen, «Ver más
  * días», Cuándo filtrando la misma pantalla y la ciudad sin eventos (OL-454). Todos los toques, de verdad: clic por coordenadas en el centro del control.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
@@ -23,7 +23,7 @@ const ayer = "2026-12-06T18:00:00Z";
 const evento = (id, titulo, inicio, cambios = {}) => ({ id, slug: id, titulo, inicio, fin: null, imagen: null, precio: null, lugar_id: null, sitio_texto: "Foro", sitio_reservado: false, zona: ZONA, lugar: null, creado_en: "2026-11-01T10:00:00Z", van: 0, ...cambios });
 const expo = (id, titulo, desde, hasta, cambios = {}) => evento(id, titulo, hora(desde, "00:00"), { clase: "exposicion", fin: hora(hasta, "23:59"), ...cambios });
 const EVENTOS = [
-  // Hoy: tres eventos (un carril de tarjetas con «Voy»).
+  // Hoy: tres eventos (un carril de tarjetas, sin botón encima del cartel: OL-525).
   evento("h1", "Concierto de hoy", hora("2026-12-07", "19:00")),
   evento("h2", "Cine de hoy", hora("2026-12-07", "20:00")),
   evento("h3", "Lectura de hoy", hora("2026-12-07", "21:00")),
@@ -79,7 +79,7 @@ before(async () => {
       const q = new URLSearchParams(location.search);
       const vacia = q.get('modo') === 'vacia';
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 4, zona: '${ZONA}' };
-      const agenda = Promise.resolve({ eventos: vacia ? [] : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: null, destacados: [] });
+      const agenda = Promise.resolve({ eventos: vacia ? [] : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: q.get('modo') === 'voy' ? { h1: 'voy' } : null, destacados: [] });
       const filtros = filtrosDeUrl({ desde: q.get('desde') ?? undefined, hasta: q.get('hasta') ?? undefined });
       createRoot(document.getElementById('root')).render(<Inicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-12-07" zona={ciudad.zona} conSesion={false} avisos={null} filtrosIniciales={filtros} />);
     `,
@@ -150,21 +150,28 @@ test("el orden de la portada y ningún carril viejo", async (t) => {
   assert.equal(await p.getByText("El del domingo 20", { exact: true }).count(), 0);
 });
 
-test("Hoy: un carril de tarjetas con «Voy» elevado arriba a la izquierda de cada una", async (t) => {
-  const p = await abrir(t);
-  const hoy = p.locator("section", { has: p.getByRole("heading", { name: "Hoy", exact: true }) });
-  await hoy.waitFor();
-  const medidas = await hoy.locator("li").evaluateAll((ls) =>
-    ls.map((l) => {
-      const tarjeta = l.querySelector("a").getBoundingClientRect();
-      const voy = l.querySelector("button").getBoundingClientRect();
-      return { dentro: voy.left >= tarjeta.left && voy.top >= tarjeta.top && voy.right <= tarjeta.left + tarjeta.width / 2 && voy.bottom <= tarjeta.top + tarjeta.height / 2, ancho: voy.width };
-    }),
-  );
-  assert.equal(medidas.length, 3);
-  assert.ok(medidas.every((m) => m.dentro && m.ancho >= 44), JSON.stringify(medidas));
-  assert.equal(await hoy.getByRole("button", { name: /^Voy/ }).count(), 3);
-});
+// OL-525 (founder, 2026-12-07: «Quita el botón de vas […] de la ficha de los elementos listados en hoy. No se entiende y tapa el espacio del
+// cartel»): cada tarjeta de Hoy es un solo enlace a su ficha, con el cartel limpio; ningún botón dentro de la tarjeta ni encima de ella. Falla si
+// vuelve a aparecer uno, con o sin sesión y con un evento de hoy ya marcado «Voy» (ahí la tarjeta lo dice en su enlace, «Vas»).
+for (const [nombre, consulta] of [["sin sesión", ""], ["con un evento de hoy ya marcado «Voy»", "?modo=voy"]]) {
+  test(`Hoy: un carril de tarjetas, cada una un solo enlace y ningún botón sobre el cartel (${nombre})`, async (t) => {
+    const p = await abrir(t, consulta);
+    const hoy = p.locator("section", { has: p.getByRole("heading", { name: "Hoy", exact: true }) });
+    await hoy.waitFor();
+    const tarjetas = await hoy.locator("li").evaluateAll((ls) =>
+      ls.map((l) => {
+        const a = l.querySelector("a").getBoundingClientRect();
+        // Lo que se toca en la esquina de arriba a la izquierda del cartel (donde estaba «Voy») es la tarjeta misma (solo en las que se ven).
+        const arriba = a.left + 30 < innerWidth ? document.elementFromPoint(a.left + 30, a.top + 30) : undefined;
+        return { hijos: l.children.length, enlaces: l.querySelectorAll("a").length, botones: l.querySelectorAll("button, [role=button]").length, esquinaEsTarjeta: arriba === undefined ? null : !!arriba?.closest("a") && l.contains(arriba) };
+      }),
+    );
+    assert.equal(tarjetas.length, 3);
+    assert.ok(tarjetas.every((x) => x.hijos === 1 && x.enlaces === 1 && x.botones === 0 && x.esquinaEsTarjeta !== false) && tarjetas.filter((x) => x.esquinaEsTarjeta).length >= 2, JSON.stringify(tarjetas));
+    assert.equal(await hoy.getByRole("button").count(), 0, "ningún botón en el bloque Hoy");
+    if (consulta) assert.ok(await hoy.getByRole("link", { name: /Concierto de hoy/ }).filter({ hasText: "" }).evaluate((a) => /Vas/.test(a.getAttribute("aria-label"))), "la tarjeta marcada lo dice en su enlace");
+  });
+}
 
 test("Exposiciones: las notas a la vista y «Siguen abiertas» se abre con un toque", async (t) => {
   const p = await abrir(t);
