@@ -12,8 +12,8 @@ escrita en Kotlin ni en Java: la sesión, los avisos push y las capacidades del 
   Nosotrxs» (OL-435, 2026-10-21; la marca vive en `src/lib/marca.ts`), nombre bajo el icono `SMSNSTRS` (Bubblewrap limita a
   12 caracteres; confirmado por el founder el 2026-10-06; la ficha de la tienda lleva el nombre que el founder ponga en Play
   Console), colores blancos (la web es de tema
-  claro), iconos de producción (`icono-512.png` e `icono-maskable-512.png`), avisos activados, `appVersionCode` 1,
-  `appVersion` «1.0», respaldo en pestaña personalizada (`customtabs`) y la ruta de la llave de subida.
+  claro), iconos de producción (`icono-512.png` e `icono-maskable-512.png`), avisos activados, `appVersionCode` 2,
+  `appVersion` «1.0.2» (OL-526; la 1 «1.0» es la de la prueba cerrada del 2026-10-06), respaldo en pestaña personalizada (`customtabs`) y la ruta de la llave de subida.
 - El resto (`app/`, `build.gradle`, `gradle/`, `gradlew`, `store_icon.png`, `manifest-checksum.txt`) lo genera
   Bubblewrap desde el manifiesto: no se edita a mano. `targetSdkVersion` 36 (Android 16), el que Google Play exige
   desde el 2026-08-31 a apps y actualizaciones nuevas. `minSdkVersion` **24** (Android 7.0): la protección automática de Play
