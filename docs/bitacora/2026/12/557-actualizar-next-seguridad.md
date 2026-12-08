@@ -103,6 +103,27 @@ Todo sobre el árbol final (con el comentario de `next.config.ts` ya cambiado), 
 - `01-inicio.png`: el logotipo, los tres botones (San Luis Potosí, Cuándo, Filtros), la fila «Ahora» con dos círculos (6:00 pm y 7:00 pm) y «Destacados» con el cartel de «LXS COLOCAOS», su sello «oct 11» y «2 van»; la barra de abajo con Inicio marcado. Los carteles son los reales, pasados por el optimizador de la app local.
 - `02-ficha-evento.png`: la cabecera con el cartel y el título, las tres cajas (6:00 pm · mié 7 oct, Gratis, Van 0), Compartir, A mi calendario y Cómo llegar, la tarjeta «Dónde» con el Templo de San Francisco y los botones «Me interesa» y «Voy». El mapa es un rectángulo liso y el retrato del artista un círculo liso: lo que el navegador pediría fuera de la app local (Mapbox, con un token inventado, y una foto directa del Storage) se contesta con un relleno, igual que hace `medir`.
 
+## Con main al día
+
+Mientras se revisaba la pieza, `main` avanzó dos veces: OL-522 (fechas de varios días y precios en rango, `040b1058`) y OL-521, el Inicio nuevo por tiempo con la barra de tres (`ceb359dc`), que cambió mucho la portada (`src/components/inicio/PortadaPorTiempo.tsx`, `src/lib/portadaInicio.ts`, `src/lib/armazon.ts`). A pedido del gestor se trajo `main` a la rama y se repitió lo que importa: que el Inicio nuevo compile y pase con Next 16.4.5. Todo lo de arriba (incluida `01-inicio.png`, que es el Inicio de antes de OL-521) corrió sobre la base `e4cedf3f`; lo de esta sección, sobre la unión.
+
+- **La unión** (`git merge origin/main`, commit `0b97ae7f`): un solo choque, `docs/ops/OPEN_LOOPS.md`, resuelto con `python3 scripts/ops/resolver_ol.py` («trozos rama: 1 | a Ahora: 1 a Decidido: 0 | faltan main: 0 rama: 0 | marcas: 0»). Quedan una vez cada una las entradas OL-520, OL-521, OL-522 y OL-523, y contra `main` el archivo solo suma la línea de OL-523 y su trozo de «Last updated». Ningún choque de código. Fuera de los siete archivos de esta pieza, la rama es idéntica a `main`.
+- **`npm ci`**: instala 16.4.5 y no cambia nada; `package.json`, `package-lock.json` y `next.config.ts` siguen idénticos a los del commit `0d70de9e` (`main` no los tocó).
+
+| Comprobación (sobre la unión) | Resultado |
+|---|---|
+| `npm run lint` | 0 errores; los mismos 2 avisos de `main` |
+| `npm run typecheck` | «Types generated successfully» y `tsc --noEmit` sin errores |
+| `npm test` | 332 archivos, 5246 pruebas en verde (el número es el de `main` con OL-521 y OL-522: la rama no toca `src`) |
+| `npm run build` (desde cero, sin `.next`) | «▲ Next.js 16.4.5 (Turbopack)», salida 0, sin el aviso; 88 rutas y «ƒ Proxy (Middleware)» |
+| La app compilada contra el respaldo local (el mismo guion, con el Inicio nuevo) | 22 comprobaciones, todas bien; el servidor sin errores en su registro |
+
+Del Inicio nuevo, con la app compilada: responde 200 sin errores de página y con las cabeceras de seguridad; pinta los títulos «Hoy», «Exposiciones · 2», «Siguen abiertas», «Recién anunciado», «Mañana · 1» y los días siguientes; la barra de abajo es de tres (Inicio · Lugares · Perfil); sus 13 imágenes salen del optimizador con 200 y `image/webp`. Lo demás del guion (la ficha, los 308 del proxy, `redirects()`, las cabeceras, Googlebot, el calendario, `/api/estado`, el optimizador) dio lo mismo que antes de la unión.
+
+**Captura** `docs/rediseno/capturas-557/03-inicio-nuevo.png` (390×844 a 2×, comprimida, abierta y mirada, sin franjas): «Hoy» con dos tarjetas (el concierto de la Orquesta Sinfónica con su cartel y «Macario, Xantolo camino al Mictlán» con la portada amarilla del sistema, las dos con su sello «oct 7» y su palomita), el banner «¿Te gusta Somos Nosotrxs?» con «Compartir», el arranque de «Exposiciones · 2» y la barra de tres con Inicio marcado. Coincide con la de la pieza del Inicio (`capturas-555/01-inicio-arriba.png`).
+
+No se repitieron sobre la unión `npm run inventario`, `npm run medir` ni `npm run test:componentes`: el gestor pidió lint, typecheck, pruebas y build, y esas tres ya pasaron en `main` con OL-521 y aquí con Next 16.4.5 por separado. La CI del PR las corre juntas.
+
 ## Lo que no se pudo probar
 
 - **El iPhone del founder (Safari)** y la app instalada: no hay forma desde aquí.
