@@ -1,4 +1,4 @@
-// Evidencia de OL-521 (bitácora 555, Inicio por tiempo y barra de tres) en la app real compilada contra el respaldo local, con el Chrome de la Mac a
+// Evidencia de OL-521 (bitácora 555, Inicio por tiempo y barra de tres) y OL-525 (bitácora 559, «Hoy» sin el botón «Voy» sobre el cartel) en la app real compilada contra el respaldo local, con el Chrome de la Mac a
 // 390×844 (2×) y el reloj fijo (el servidor con `reloj-fijo.cjs`, el navegador con `clock.setFixedTime`): miércoles 7 de octubre de 2026, 10:00 en la
 // ciudad. Datos: el respaldo de siempre más `RESPALDO_VACIO=1` (Querétaro sin eventos) y `RESPALDO_FESTIVAL_IG=1` (un festival con tres actos el
 // mismo día). Todos los toques, de verdad: clic por coordenadas en el centro del control, nunca `element.click()`. Nunca toca producción ni un `.env`.
@@ -86,6 +86,10 @@ try {
   comprobar(orden.includes("Exposiciones") && orden.includes("Siguen abiertas"), "Exposiciones y Siguen abiertas");
   const destinos = await p.locator("nav[aria-label=Secciones] a").evaluateAll((as) => as.map((a) => [a.textContent.trim(), a.getAttribute("aria-current")]));
   comprobar(JSON.stringify(destinos.map((d) => d[0])) === JSON.stringify(["Inicio", "Lugares", "Perfil"]) && destinos[0][1] === "page", `la barra de tres con Inicio encendido: ${JSON.stringify(destinos)}`);
+  // OL-525: las tarjetas de «Hoy» son un solo enlace cada una, sin ningún botón encima del cartel.
+  const hoyLi = p.locator("main section", { has: p.getByRole("heading", { name: "Hoy", exact: true }) }).locator("li");
+  const botonesEnHoy = await hoyLi.evaluateAll((ls) => ls.map((l) => l.querySelectorAll("button").length));
+  comprobar(botonesEnHoy.length >= 2 && botonesEnHoy.every((n) => n === 0), `«Hoy» sin botones en sus tarjetas: ${JSON.stringify(botonesEnHoy)}`);
   await foto(p, "01-inicio-arriba.png");
   await foto(p, "02-inicio-entero.png", true);
 
@@ -149,15 +153,32 @@ try {
   } else comprobar(false, "no hay «Ver más días»");
   await cerrar(p, "inicio");
 
-  // 08: «Voy» en una tarjeta de Hoy con sesión, y su aviso.
+  // 08 (OL-525): con sesión, «Voy» marcado en un evento de hoy desde su renglón de la Agenda (la misma acción que tenía la tarjeta); de vuelta en
+  // Inicio, su tarjeta de «Hoy» sigue sin botón (lo dice el nombre del enlace, «Vas») y no hay ningún botón en el bloque.
   p = await abrir("/", { sesion: true });
-  const voy = p.locator("main section", { has: p.getByRole("heading", { name: "Hoy", exact: true }) }).locator("li").first().getByRole("button");
-  if (await voy.count()) {
-    await tocar(p, voy);
-    await p.waitForTimeout(800);
-    comprobar((await voy.getAttribute("aria-pressed")) === "true", "«Voy» queda marcado (verde)");
-    await foto(p, "08-voy-con-aviso.png");
-  } else comprobar(false, "Hoy sin «Voy»");
+  const hoySesion = p.locator("main section", { has: p.getByRole("heading", { name: "Hoy", exact: true }) });
+  comprobar((await hoySesion.getByRole("button").count()) === 0, "con sesión, «Hoy» sin botones antes de marcar");
+  await p.goto(base + "/agenda", { waitUntil: "networkidle" });
+  await p.waitForTimeout(1200);
+  const voyAgenda = p.locator("main").getByRole("button", { name: /^Voy/ }).first();
+  const fichaHoy = await voyAgenda.evaluate((b) => b.closest("li").querySelector("a").getAttribute("href"));
+  await tocar(p, voyAgenda);
+  await p.waitForTimeout(1200);
+  const marcado = p.locator(`main li:has(a[href="${fichaHoy}"]) button`).first();
+  comprobar((await marcado.getAttribute("aria-pressed")) === "true", `«Voy» marcado en la Agenda: ${await marcado.getAttribute("aria-label")}`);
+  await foto(p, "08a-agenda-voy-marcado.png");
+  // A Inicio con la barra, como la persona (un toque en «Inicio»).
+  await p.waitForTimeout(1500);
+  await tocar(p, p.locator("nav[aria-label=Secciones] a", { hasText: "Inicio" }));
+  await p.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
+  await p.locator("main section", { has: p.getByRole("heading", { name: "Hoy", exact: true }) }).waitFor({ timeout: 10000 });
+  await p.waitForTimeout(1200);
+  console.log("  marcado:", fichaHoy);
+  const hoyVuelta = p.locator("main section", { has: p.getByRole("heading", { name: "Hoy", exact: true }) });
+  const nombreTarjeta = await hoyVuelta.locator(`li a[href="${fichaHoy}"]`).first().getAttribute("aria-label");
+  comprobar(/Vas/.test(nombreTarjeta ?? ""), `la tarjeta marcada lo dice en su enlace: «${nombreTarjeta}»`);
+  comprobar((await hoyVuelta.getByRole("button").count()) === 0, "con un evento de hoy marcado «Voy», «Hoy» sigue sin botones");
+  await foto(p, "08-hoy-con-voy-marcado.png");
   await cerrar(p, "voy");
 
   // 09: con Cuándo puesto, la misma pantalla filtrada. La hoja Cuándo apunta su propia entrada (Atrás la cierra); filtrar no suma otra: el mismo

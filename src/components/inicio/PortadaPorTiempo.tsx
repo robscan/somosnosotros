@@ -7,7 +7,7 @@ import { enlaceAltaEvento } from "@/lib/armazon";
 import type { Agenda } from "@/lib/cargarAgenda";
 import type { Ciudad } from "@/lib/ciudad";
 import { festivalComoEvento, soloInteres } from "@/lib/claseEvento";
-import { nombreDeFestival, type Tarjeta } from "@/lib/destacados";
+import { nombreDeFestival } from "@/lib/destacados";
 import { claveDe } from "@/lib/ocurrencias";
 import {
   cuandoDeExposicion,
@@ -30,7 +30,6 @@ import BloqueFestival from "../BloqueFestival";
 import Destacados from "../Destacados";
 import RenglonEvento from "../RenglonEvento";
 import Boton from "../ui/Boton";
-import BotonRenglon from "../ui/BotonRenglon";
 import CargarMas from "../ui/CargarMas";
 import Grupo from "../ui/Grupo";
 import { IconoMas } from "../ui/Iconos";
@@ -61,8 +60,9 @@ type Props = { agenda: Promise<Agenda>; ciudad: Ciudad; hoy: string; zona: strin
 /**
  * La portada de Inicio por tiempo (OL-521; prototipo firmado «Inicio que responde», persona «1 · Primera visita» sin la misión de arriba), en este
  * orden y con piezas que ya existen:
- * 1. **Hoy**: lo de hoy que no ha terminado, agrupado como en Agenda. Con 2 piezas o más, un carril de tarjetas grandes con su sello y, arriba a la
- *    izquierda, el botón «Voy» elevado (lo que no lleva «Voy» en las listas, tampoco aquí: `soloInteres`); con 1, el grupo «Hoy · 1» con su renglón.
+ * 1. **Hoy**: lo de hoy que no ha terminado, agrupado como en Agenda. Con 2 piezas o más, un carril de tarjetas grandes con su sello, cada una un
+ *    solo enlace a su ficha, sin botón encima del cartel (founder, 2026-12-07, OL-525: «no se entiende y tapa el espacio del cartel»; «Voy» queda en
+ *    la ficha); con 1, el grupo «Hoy · 1» con su renglón y su «Voy», como en Agenda.
  * 2. El banner para compartir la app o, en una ciudad sin eventos, el llamado a publicar (OL-454).
  * 3. **Exposiciones · N** (founder, 2026-12-07: el bloque se titula por lo que contiene): a la vista, las de sus últimos días, las nuevas, las marcadas
  *    y las destacadas; el resto en «Siguen abiertas» (`ui/Plegado` vigente).
@@ -104,20 +104,13 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
         </Grupo>
       );
     }
-    // Una tarjeta por pieza: el evento (en su ocurrencia de hoy) o el festival con varios actos hoy. El «Voy» habla con el evento de su tarjeta.
-    const deTarjeta = new Map<string, EventoAgenda>();
+    // Una tarjeta por pieza: el evento (en su ocurrencia de hoy) o el festival con varios actos hoy. Sin botón encima del cartel (OL-525): la
+    // tarjeta es un solo enlace a la ficha, donde está «Voy».
     const tarjetas = piezas.map((p) => {
       const e = p.tipo === "renglon" ? p.evento : p.marco;
-      const t = { ...tarjetaDeInicio(e, ahora, festival(e)), clave: p.tipo === "renglon" ? claveDe(e) : `festival-${e.id}` };
-      deTarjeta.set(t.clave, e);
-      return t;
+      return { ...tarjetaDeInicio(e, ahora, festival(e)), clave: p.tipo === "renglon" ? claveDe(e) : `festival-${e.id}` };
     });
-    const accion = (t: Tarjeta) => {
-      const e = deTarjeta.get(t.clave ?? t.id);
-      const boton = e && botonDe(e);
-      return boton ? <BotonRenglon {...boton} relieve="elevado" /> : null;
-    };
-    return <Destacados tarjetas={tarjetas} forma="grande" encabezado="Hoy" memoria="inicio-hoy" estadoDe={asistencia.estado} accionDe={accion} enSuOrden />;
+    return <Destacados tarjetas={tarjetas} forma="grande" encabezado="Hoy" memoria="inicio-hoy" estadoDe={asistencia.estado} enSuOrden />;
   }
 
   function bloqueExposiciones(): ReactNode {

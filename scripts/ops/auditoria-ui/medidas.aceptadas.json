@@ -153,7 +153,7 @@
     }
   ],
   "presupuestos": {
-    "01-inicio": { "nodos": [179, 179, 181, 181], "profundidad": [10, 10, 10, 10] },
+    "01-inicio": { "nodos": [175, 175, 177, 177], "profundidad": [10, 10, 10, 10] },
     "02-agenda": { "nodos": [339, 339, 341, 341], "profundidad": [10, 10, 10, 10] },
     "03-lugares-mapa": { "nodos": [186, 186, 184, 184], "profundidad": [13, 13, 13, 13] },
     "04-lugares-lista": { "nodos": [186, 186, 184, 184], "profundidad": [13, 13, 13, 13] },
@@ -164,7 +164,7 @@
     "09-ficha-artista": { "nodos": [69, 69, 92, 92], "profundidad": [12, 12, 12, 12] },
     "10-entrar": { "nodos": [21, 21, 43, 43], "profundidad": [7, 7, 7, 7] },
     "11-ficha-sitio": { "nodos": [42, 42, 65, 65], "profundidad": [12, 12, 12, 12] },
-    "s01-inicio-sesion": { "nodos": [183, 183, 185, 185], "profundidad": [10, 10, 10, 10] },
+    "s01-inicio-sesion": { "nodos": [179, 179, 181, 181], "profundidad": [10, 10, 10, 10] },
     "s02-agenda-sesion": { "nodos": [346, 346, 348, 348], "profundidad": [10, 10, 10, 10] },
     "s04-ajustes": { "nodos": [92, 92, 116, 105], "profundidad": [9, 9, 9, 9] },
     "s05-perfil": { "nodos": [96, 96, 98, 98], "profundidad": [11, 11, 11, 11] },
@@ -190,7 +190,7 @@
     "s25-ficha-festival": { "nodos": [122, 122, 147, 147], "profundidad": [11, 11, 11, 11] },
     "s26-editar-exposicion": { "nodos": [63, 63, 89, 89], "profundidad": [11, 11, 11, 11] },
     "s27-alta-evento-nombre-clase": { "nodos": [21, 21, 47, 47], "profundidad": [6, 6, 6, 6] },
-    "s28-inicio-banner-compartir": { "nodos": [183, 183, 185, 185], "profundidad": [10, 10, 10, 10] },
+    "s28-inicio-banner-compartir": { "nodos": [179, 179, 181, 181], "profundidad": [10, 10, 10, 10] },
     "s29-admin-grafo": { "nodos": [463, 463, 494, 493], "profundidad": [11, 11, 11, 11] },
     "s30-admin-grafo-manual": { "nodos": [223, 223, 251, 251], "profundidad": [7, 7, 7, 7] },
     "s31-admin-persona": { "nodos": [180, 180, 208, 208], "profundidad": [9, 9, 9, 9] },
