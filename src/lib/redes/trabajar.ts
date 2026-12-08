@@ -12,7 +12,8 @@ import { armarTexto, etiquetasDeLaFoto, revisarTexto } from "../instagram/texto"
 import { textoTuAnio } from "../instagram/tuAnio";
 import type { TuAnioDeLugar } from "../instagram/tuAnioDeLugar";
 import type { AvisoPush } from "../push";
-import { cerrarCasilla, devolverACola, guardarAvance, marcarAvisado, reclamarTrabajo, terminar, type AvanceTrabajo, type Trabajo } from "./cola";
+import { datosDeCampana, revisarCampana } from "./campana";
+import { cerrarCampana, cerrarCasilla, devolverACola, guardarAvance, marcarAvisado, reclamarTrabajo, terminar, type AvanceTrabajo, type Trabajo } from "./cola";
 import { avisoDeTrabajo, MAX_REINTENTOS, trasFallo, type ClaveFallo, type EspejoFacebook, type ResultadoTrabajo } from "./reglas";
 
 /**
@@ -43,6 +44,10 @@ import { avisoDeTrabajo, MAX_REINTENTOS, trasFallo, type ClaveFallo, type Espejo
  * (`pedido.pieza = "tu-anio"`): en vez de su tarjeta sale la felicitación con las cifras de su año (la publicación 4:5 y la historia 9:16), con
  * su texto de felicitación, su cuenta etiquetada y el espejo en Facebook; sin carrusel de eventos. Las cifras son las del momento en que sale.
  * Lo publicado se anota con `pieza` para que no cuente como la tarjeta del lugar.
+ *
+ * OL-527: la campaña «Tu año» de diciembre programa esa misma pieza a su hora (`pedido.campana`, su fila en `instagram_campana`). Antes de
+ * publicar se revisa otra vez (`revisarCampana`): que siga en la campaña, fuera de «Fuera de Instagram», en su ciudad, sin su «Tu año» ya
+ * publicado este año y con los eventos que pide la campaña. Si no, no sale y su fila guarda el motivo (`cerrarCampana`), como un día de la semana.
  */
 
 /** Lo que tarda como mucho cada paso (para no empezar uno que no cabe en lo que le queda a la función). */
@@ -149,9 +154,10 @@ async function cerrar(dep: Dependencias, t: Trabajo, h: ParaHoja | null, estado:
   const ahora = dep.ahora();
   const escrito = await terminar(dep.db, t, { ahora, estado, resultado, error });
   if (escrito) await cerrarCasilla(dep.db, t, estado, ahora);
+  if (escrito) await cerrarCampana(dep.db, t, estado, resultado.instagram ? null : (resultado.mensaje ?? null), ahora);
   if (escrito && (await marcarAvisado(dep.db, t.id, ahora))) {
     const nombre = h?.titulo ?? titulo ?? (await tituloDe(dep.db, t));
-    await dep.h.avisar(dep.db, t.pedido_por, avisoDeTrabajo({ id: t.id, evento_id: t.evento_id, titulo: nombre, red: t.red, estado, error, resultado, casilla: t.pedido.casilla ?? null, ficha: t.artista_id ? `/artistas/${t.artista_id}` : t.lugar_id ? `/lugares/${t.lugar_id}` : null }));
+    await dep.h.avisar(dep.db, t.pedido_por, avisoDeTrabajo({ id: t.id, evento_id: t.evento_id, titulo: nombre, red: t.red, estado, error, resultado, casilla: t.pedido.casilla ?? null, campana: !!t.pedido.campana, ficha: t.artista_id ? `/artistas/${t.artista_id}` : t.lugar_id ? `/lugares/${t.lugar_id}` : null }));
   }
   return estado === "publicado" ? "terminada" : "fallida";
 }
@@ -423,6 +429,12 @@ async function enFicha(dep: Dependencias, t: Trabajo): Promise<"corriendo" | "te
   // OL-524: la felicitación de «Tu año»: sus cifras de ahora. Sin nada pasado este año no hay qué publicar (si ya salió y solo falta la historia
   // o Facebook, se sigue con lo que haya).
   const anio = esTuAnio(t) ? ((await dep.h.cargarTuAnio?.(dep.db, f, ahora)) ?? null) : null;
+  // OL-527: lo que programó la campaña se revisa otra vez justo antes de publicar.
+  if (esTuAnio(t) && t.pedido.campana && !t.avance?.instagram) {
+    const c = await datosDeCampana(dep.db, t.pedido.campana, f.id, ahora);
+    const r = revisarCampana({ ...c, trabajoId: t.id, ciudadSlug: f.ciudadSlug, eventos: anio ? anio.resumen.protagonista.n : null });
+    if (!r.sigue) return cerrar(dep, t, null, r.estado, { mensaje: r.mensaje }, r.estado === "fallido" ? "otro" : null, f.nombre);
+  }
   if (esTuAnio(t) && !anio && !t.avance?.instagram) return cerrar(dep, t, null, "fallido", { mensaje: FRASE_SIN_ANIO }, "otro", f.nombre);
   const textoDelSistema = (cuando: Date) => (anio ? textoTuAnio(anio.texto, quitadas) : textoDeFicha(f, cuando, quitadas));
   const dibujar = (alto: "4x5" | "9x16", cuando: Date): Promise<Buffer> => {

@@ -187,18 +187,36 @@ export const conElCartelDeLaApp = (linea: string, estado: EstadoDia, sinCartel: 
  * «error» si la base no respondió: en ese caso no se guarda nada (una semana armada sin candidatos serían siete descansos).
  */
 async function llenar(supabase: ClienteServidor, ciudad: string, lunes: string, zona: string, existentes: FilaDia[], ahora: Date): Promise<"guardada" | "nada" | "error"> {
-  const [artistas, lugares, sugeridos] = await Promise.all([
+  const [artistas, lugares, sugeridos, campana] = await Promise.all([
     leerCandidatos(supabase, ciudad, "artista", lunes),
     leerCandidatos(supabase, ciudad, "lugar", lunes),
     supabase.rpc("instagram_sugerencias", { p_ciudad: ciudad, p_dias: 14 }),
+    deLaCampana(supabase, lunes),
   ]);
   if (!artistas || !lugares || sugeridos.error || !Array.isArray(sugeridos.data)) return "error";
   const eventos = sugeridos.data as EventoCandidato[];
-  const usados = new Set(existentes.flatMap((d) => [d.artista_id, d.lugar_id, d.evento_id, ...(d.eventos ?? [])].filter((x): x is string => !!x)));
+  const usados = new Set([...existentes.flatMap((d) => [d.artista_id, d.lugar_id, d.evento_id, ...(d.eventos ?? [])].filter((x): x is string => !!x)), ...campana]);
   const nuevas = armarSemana({ lunes, zona, ahora, artistas, lugares, eventos, existentes: new Set(existentes.map((d) => d.fecha)), usados, conCartel: cartelPublicable });
   if (!nuevas.length) return "nada";
   const { error } = await supabase.rpc("instagram_semana_guardar", { p_ciudad: ciudad, p_casillas: nuevas });
   return error ? "error" : "guardada";
+}
+
+/**
+ * OL-527: los lugares que la campaña «Tu año» publica esa semana (del domingo anterior al lunes siguiente, para no fallar por la zona): ni el
+ * armado ni las sugerencias los eligen también como «Lugar de la semana». Si la base no responde, ninguno (la semana se arma como siempre).
+ */
+async function deLaCampana(supabase: ClienteServidor, lunes: string): Promise<string[]> {
+  const base = Date.parse(`${lunes}T00:00:00Z`);
+  if (!Number.isFinite(base)) return [];
+  const desde = new Date(base - 86_400_000).toISOString();
+  const hasta = new Date(base + 8 * 86_400_000).toISOString();
+  try {
+    const { data, error } = await supabase.from("instagram_campana").select("lugar_id").neq("estado", "quitado").gte("programado_para", desde).lt("programado_para", hasta);
+    return error || !Array.isArray(data) ? [] : data.map((r: { lugar_id: string }) => r.lugar_id).filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 /** Lo que dejó `armarLoQueFalta`: la semana (su lunes, su zona y sus días ya guardados) y si se armó algo. */
@@ -277,14 +295,15 @@ async function sugerencias(supabase: ClienteServidor, ciudad: string, lunes: str
   const porFecha = new Map(filas.map((f) => [f.fecha, f]));
   const faltan = diasDe(lunes).filter((fecha) => fecha >= hoy && diaIso(fecha) !== 7 && sinPublicacion(porFecha.get(fecha)));
   if (!faltan.length) return null;
-  const [artistas, lugares, sugeridos] = await Promise.all([
+  const [artistas, lugares, sugeridos, campana] = await Promise.all([
     leerCandidatos(supabase, ciudad, "artista", lunes),
     leerCandidatos(supabase, ciudad, "lugar", lunes),
     supabase.rpc("instagram_sugerencias", { p_ciudad: ciudad, p_dias: 14 }),
+    deLaCampana(supabase, lunes),
   ]);
   if (!artistas || !lugares || sugeridos.error || !Array.isArray(sugeridos.data)) return null;
   const eventos = sugeridos.data as EventoCandidato[];
-  const usados = new Set(filas.flatMap((d) => [d.artista_id, d.lugar_id, d.evento_id, ...(d.eventos ?? [])].filter((x): x is string => !!x)));
+  const usados = new Set([...filas.flatMap((d) => [d.artista_id, d.lugar_id, d.evento_id, ...(d.eventos ?? [])].filter((x): x is string => !!x)), ...campana]);
   const casillas = new Map<string, CasillaNueva>();
   for (const fecha of faltan) {
     const c = sugerirDia({ fecha, lunes, zona, ahora, artistas, lugares, eventos, usados, conCartel: cartelPublicable });
@@ -540,6 +559,8 @@ export type EnInstagramDeFicha = {
   publicando: boolean;
   /** «el mié 18 de nov»: el día de la semana de Instagram en que ya está programada; null si no lo está. */
   programada: string | null;
+  /** OL-527: «el vie 11 de dic»: el día en que la campaña «Tu año» publicará su felicitación (solo en la hoja de «Tu año»). */
+  campana?: string | null;
 };
 
 /**
@@ -555,17 +576,21 @@ export async function enInstagramDeFicha(supabase: ClienteServidor | null, tipo:
   // la de este año, como `redes_encolar_tu_anio`). «En camino» sí es de la ficha entera: una cosa a la vez.
   const publicadas = supabase.from("instagram_publicaciones").select("creado_en").eq(col, id).eq("estado", "publicada");
   const deSuPieza = pieza ? publicadas.eq("pieza", pieza).gte("creado_en", new Date(Date.UTC(ahora.getUTCFullYear(), 0, 1, 12)).toISOString()) : publicadas.is("pieza", null);
-  const [ultima, cola, dia] = await Promise.all([
+  const [ultima, cola, dia, campana] = await Promise.all([
     deSuPieza.order("creado_en", { ascending: false }).limit(1).maybeSingle<{ creado_en: string }>(),
-    // Lo que la semana programó para más tarde no está «Publicando…» (como en la lista de eventos, OL-479).
-    supabase.from("redes_trabajos").select("id").eq(col, id).in("estado", ["en_cola", "publicando"]).or(`pedido->>casilla.is.null,siguiente_en.lte.${pronto},estado.eq.publicando`).limit(1),
+    // Lo que la semana (OL-479) o la campaña «Tu año» (OL-527) programaron para más tarde no está «Publicando…» (como en la lista de eventos).
+    supabase.from("redes_trabajos").select("id").eq(col, id).in("estado", ["en_cola", "publicando"]).or(`and(pedido->>casilla.is.null,pedido->>campana.is.null),siguiente_en.lte.${pronto},estado.eq.publicando`).limit(1),
     supabase.from("instagram_semana").select("programado_para").eq(col, id).eq("estado", "programado").is("dijo_no_en", null).gt("programado_para", pronto).order("programado_para").limit(1).maybeSingle<{ programado_para: string }>(),
+    pieza && tipo === "lugar"
+      ? supabase.from("instagram_campana").select("programado_para").eq("lugar_id", id).eq("estado", "programado").gt("programado_para", pronto).order("programado_para").limit(1).maybeSingle<{ programado_para: string }>()
+      : Promise.resolve({ data: null }),
   ]);
   return {
     salio: ultima.data ? lineaYaSalio(ultima.data.creado_en, ahora) : null,
     publicando: !!cola.data?.length,
     // El día de la semana que tiene programado es el de su tarjeta: a la felicitación no le toca.
     programada: dia.data && !pieza ? `el ${diaConMes(dia.data.programado_para, ahora, ZONA_INICIAL)}` : null,
+    campana: campana.data ? `el ${diaConMes(campana.data.programado_para, ahora, ZONA_INICIAL)}` : null,
   };
 }
 

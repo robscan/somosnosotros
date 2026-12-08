@@ -17,6 +17,8 @@ import lista from "@/components/Lista.module.css";
 import admin from "../admin.module.css";
 import { HojaCiudades, recordarCiudad } from "../CabeceraLista";
 import type { CiudadPanel } from "../consultas";
+import CampanaInstagram from "./CampanaInstagram";
+import type { CampanaSemana } from "./campanaSemana";
 import RenglonFalta from "./RenglonFalta";
 import type { DiaSemana, Semana } from "./semana";
 import styles from "./SemanaInstagram.module.css";
@@ -34,8 +36,9 @@ const unir = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).
  * un día sin publicación trae lo que sugiere la regla (su hoja: «Publicar ahora» hoy, «Programar» a su hora) o, si nadie tiene material,
  * «Nadie con material para hoy», que abre «Falta material»; y al final de la semana, el renglón «Falta material» (quién se quedó fuera por falta
  * de foto (OL-505), con «Pedírselo» y «Subir yo»).
+ * OL-527 (bitácora 561): debajo, el bloque de la campaña «Tu año» de diciembre (`CampanaInstagram`), si la ciudad tiene una.
  */
-export default function SemanaInstagram({ ciudad, ciudades, semana, cual, pestanas, abrir, conexion, usuarioId = "" }: { ciudad: { slug: string | null; nombre: string }; ciudades: CiudadPanel[]; semana: Semana | null; cual: "esta" | "viene"; pestanas: ReactNode; abrir: string | null; conexion?: ReactNode; usuarioId?: string }) {
+export default function SemanaInstagram({ ciudad, ciudades, semana, cual, pestanas, abrir, conexion, usuarioId = "", campana = null }: { ciudad: { slug: string | null; nombre: string }; ciudades: CiudadPanel[]; semana: Semana | null; cual: "esta" | "viene"; pestanas: ReactNode; abrir: string | null; conexion?: ReactNode; usuarioId?: string; campana?: CampanaSemana | null }) {
   const router = useRouter();
   const ruta = usePathname();
   const params = useSearchParams();
@@ -147,6 +150,7 @@ export default function SemanaInstagram({ ciudad, ciudades, semana, cual, pestan
             {semana.dias.map(renglon)}
           </Grupo>
           {falta && <RenglonFalta falta={falta} usuarioId={usuarioId} abierta={verFalta} onAbrir={() => setVerFalta(true)} onCerrar={() => setVerFalta(false)} />}
+          {campana && <CampanaInstagram campana={campana} onCambio={() => router.refresh()} />}
         </>
       )}
       {dia && <HojaDia id={dia} onCerrar={() => setDia(null)} onCambio={() => router.refresh()} />}

@@ -407,7 +407,8 @@ const servidor = http.createServer(async (req, res) => {
     const fn = rpcs[rpc[1]];
     let datos;
     try {
-      datos = fn ? fn(args, tablas, { sub }) : [];
+      // OL-527: `servicio` dice si llamó la llave de servicio (lo que la base deja solo a `service_role`).
+      datos = fn ? fn(args, tablas, { sub, servicio: req.headers.apikey === LLAVE_SERVICIO }) : [];
     } catch (e) {
       registro.push(`  rpc ${rpc[1]} lanzó: ${String(e?.message ?? e).slice(0, 300)}`);
       return responder(res, 500, { code: "XX000", message: String(e?.message ?? e) });
@@ -488,9 +489,10 @@ const servidor = http.createServer(async (req, res) => {
     if (quiereObjeto(req)) return salida.length === 1 ? responder(res, 200, salida[0]) : responder(res, 406, { code: "PGRST116", message: `${salida.length} filas` });
     return responder(res, 200, salida);
   }
-  if (tabla === "instagram_semana" && req.method === "PATCH") {
+  // OL-527: el trabajador cierra igual la fila de la campaña «Tu año» que publicó (o que no salió, con su motivo).
+  if ((tabla === "instagram_semana" || tabla === "instagram_campana") && req.method === "PATCH") {
     const { propios } = parseFiltros(url.searchParams);
-    const cambiadas = tablas.instagram_semana.filter((fila) => propios.every((c) => cumple(fila, c)));
+    const cambiadas = tablas[tabla].filter((fila) => propios.every((c) => cumple(fila, c)));
     for (const fila of cambiadas) Object.assign(fila, cuerpo);
     return responder(res, 200, cambiadas.map((fila) => proyectar(tabla, fila, parseSelect(url.searchParams.get("select")), [])));
   }

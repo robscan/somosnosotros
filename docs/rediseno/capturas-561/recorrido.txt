@@ -1,0 +1,12 @@
+renglón del museo → Museo Leonora Carrington (demo)Vie 9 · 12:00 pm · Tu añoProg
+Sáb 10 → Sáb 10
+4:00 pm → 4:00 pm
+Mover → Mover
+renglón del museo → Museo Leonora Carrington (demo)Sáb 10 · 4:00 pm · Tu añoProg
+Quitar → Quitar
+renglón del museo → Museo Leonora Carrington (demo)Sáb 10 · 4:00 pm · Tu añoQuit
+Volver a programar → Volver a programar
+renglón del museo → Museo Leonora Carrington (demo)Sáb 10 · 4:00 pm · Tu añoPubl
+
+todo bien
+sin errores de página ni de consola

@@ -1578,7 +1578,7 @@ Object.assign(rpcs, {
   redes_encolar_ficha: ({ p_tipo, p_ficha, p_pedido = {}, p_repetir = false }, t, { sub } = {}) => {
     if (sub !== ADMIN) return errorSql("42501", "Solo la administración publica en redes.");
     if (!["artista", "lugar"].includes(p_tipo) || (p_pedido && (typeof p_pedido !== "object" || Array.isArray(p_pedido)))) return errorSql("22023", "Pedido inválido.");
-    if (p_pedido && ("casilla" in p_pedido || "eventos" in p_pedido)) return errorSql("22023", "Pedido inválido: una publicación desde la ficha no es de un día de la semana.");
+    if (p_pedido && ("casilla" in p_pedido || "eventos" in p_pedido || "campana" in p_pedido)) return errorSql("22023", "Pedido inválido: una publicación desde la ficha no es de un día de la semana.");
     const col = p_tipo === "artista" ? "artista_id" : "lugar_id";
     const f = (p_tipo === "artista" ? t.artistas : t.lugares).find((x) => x.id === p_ficha);
     if (!f) return errorSql("23503", "No existe esa ficha.");
@@ -1586,7 +1586,7 @@ Object.assign(rpcs, {
     if (t.instagram_fuera.some((x) => x[col] === p_ficha)) return errorSql("22023", "Esa ficha está fuera de Instagram.");
     if (p_tipo === "artista" && !propioIg(f.foto)) return errorSql("22023", "A esa ficha le falta material: su foto.");
     const pronto = Date.now() + 60_000;
-    const vivo = t.redes_trabajos.find((x) => x[col] === p_ficha && (x.estado === "publicando" || (x.estado === "en_cola" && (!x.pedido?.casilla || Date.parse(x.siguiente_en) <= pronto))));
+    const vivo = t.redes_trabajos.find((x) => x[col] === p_ficha && (x.estado === "publicando" || (x.estado === "en_cola" && ((!x.pedido?.casilla && !x.pedido?.campana) || Date.parse(x.siguiente_en) <= pronto))));
     if (vivo) return { duplicado: vivo.id };
     if (!p_repetir) {
       // OL-524: la felicitación de «Tu año» (`pieza`) no es la tarjeta de la ficha: no cuenta como «ya salió».
@@ -1606,7 +1606,7 @@ Object.assign(rpcs, {
   redes_encolar_tu_anio: ({ p_tipo, p_ficha, p_pedido = {}, p_repetir = false }, t, { sub } = {}) => {
     if (sub !== ADMIN) return errorSql("42501", "Solo la administración publica en redes.");
     if (p_tipo !== "lugar" || (p_pedido && (typeof p_pedido !== "object" || Array.isArray(p_pedido)))) return errorSql("22023", "Pedido inválido.");
-    if (p_pedido && ("casilla" in p_pedido || "eventos" in p_pedido)) return errorSql("22023", "Pedido inválido: una publicación desde «Tu año» no es de un día de la semana.");
+    if (p_pedido && ("casilla" in p_pedido || "eventos" in p_pedido || "campana" in p_pedido)) return errorSql("22023", "Pedido inválido: una publicación desde «Tu año» no es de un día de la semana.");
     const f = t.lugares.find((x) => x.id === p_ficha);
     if (!f) return errorSql("23503", "No existe esa ficha.");
     if (f.visible === false || f.privado) return errorSql("22023", "Esa ficha está oculta: no se publica.");
@@ -1615,7 +1615,7 @@ Object.assign(rpcs, {
     const pasado = t.eventos.some((e) => e.lugar_id === p_ficha && e.visible !== false && !e.borrador && !e.cancelado && Date.parse(e.termina ?? e.fin ?? e.inicio) < Date.now() && String(e.inicio).startsWith(anio));
     if (!pasado) return errorSql("22023", "Esa ficha no tiene eventos pasados este año: no hay «Tu año» que publicar.");
     const pronto = Date.now() + 60_000;
-    const vivo = t.redes_trabajos.find((x) => x.lugar_id === p_ficha && (x.estado === "publicando" || (x.estado === "en_cola" && (!x.pedido?.casilla || Date.parse(x.siguiente_en) <= pronto))));
+    const vivo = t.redes_trabajos.find((x) => x.lugar_id === p_ficha && (x.estado === "publicando" || (x.estado === "en_cola" && ((!x.pedido?.casilla && !x.pedido?.campana) || Date.parse(x.siguiente_en) <= pronto))));
     if (vivo) return { duplicado: vivo.id };
     if (!p_repetir) {
       const salio = t.instagram_publicaciones.filter((x) => x.lugar_id === p_ficha && x.estado === "publicada" && x.pieza === "tu-anio" && String(x.creado_en).startsWith(anio)).map((x) => x.creado_en).sort().at(-1);
@@ -1690,6 +1690,65 @@ function encolarDia(t, c, ahora, extra, sub) {
 }
 const cerradaDia = (t, c) => c.estado === "publicado" || t.redes_trabajos.some((x) => x.id === c.trabajo_id && ["publicando", "publicado"].includes(x.estado));
 const casillaDe = (t, id) => t.instagram_semana.find((c) => c.id === id) ?? null;
+
+// OL-527 (migración 20261208100000): la campaña «Tu año» de diciembre en memoria y sus funciones en corto: sembrar (solo la llave de servicio:
+// cada lugar una vez, cada hora una vez, nada en el pasado; su trabajo a su hora con `pieza` y `campana`), «Quitar» y «Mover» (solo la
+// administración; lo que ya salió o se publica no se cambia). Las reglas reales, en PostgreSQL (`supabase/tests/pg/campana-tu-anio.test.mjs`).
+tablas.instagram_campana = [];
+const pedidoCampana = (c) => ({ tipo: "lugar", pieza: "tu-anio", campana: c.id, facebook: true, texto: null, quitadas: [] });
+function encolarCampana(t, c) {
+  let tr = t.redes_trabajos.find((x) => x.id === c.trabajo_id && x.estado === "en_cola");
+  const n = new Date().toISOString();
+  if (tr) Object.assign(tr, { pedido: pedidoCampana(c), siguiente_en: c.programado_para, actualizado_en: n });
+  else {
+    tr = { id: crypto.randomUUID(), evento_id: null, artista_id: null, lugar_id: c.lugar_id, red: "instagram", formato: "4x5", pedido: pedidoCampana(c), estado: "en_cola", avance: {}, resultado: null, intentos: 0, fallos: 0, error: null, turno: 0, ocupada_hasta: null, siguiente_en: c.programado_para, avisado_en: null, pedido_por: ADMIN, creado_en: n, actualizado_en: n, terminado_en: null };
+    t.redes_trabajos.push(tr);
+  }
+  Object.assign(c, { trabajo_id: tr.id, estado: "programado", motivo: null, actualizado_en: n });
+  return tr.id;
+}
+const cerradaCampana = (t, c) => c.estado === "publicado" || t.redes_trabajos.some((x) => x.id === c.trabajo_id && ["publicando", "publicado"].includes(x.estado));
+Object.assign(rpcs, {
+  instagram_campana_programar: ({ p_campana, p_ciudad, p_minimo = 3, p_filas = [] }, t, { servicio } = {}) => {
+    if (!servicio) return errorSql("42501", "Solo la llave de servicio siembra la campaña.");
+    if (!/^[a-z0-9-]{1,60}$/.test(p_campana ?? "") || !Array.isArray(p_filas)) return errorSql("22023", "Campaña inválida.");
+    const nuevas = [];
+    const ya = [];
+    for (const f of p_filas) {
+      const cuando = Date.parse(f?.programado_para);
+      if (!f?.lugar_id || !Number.isFinite(cuando) || cuando <= Date.now()) return errorSql("22023", "Fila inválida o en el pasado.");
+      if (!t.lugares.some((l) => l.id === f.lugar_id)) return errorSql("23503", "No existe ese lugar.");
+      if (t.instagram_campana.some((c) => c.campana === p_campana && c.lugar_id === f.lugar_id)) { ya.push(f.lugar_id); continue; }
+      const iso = new Date(cuando).toISOString();
+      if ([...t.instagram_campana, ...nuevas].some((c) => c.campana === p_campana && c.estado !== "quitado" && c.programado_para === iso)) return errorSql("23505", "Esa hora ya la tiene otro lugar de la campaña.");
+      nuevas.push({ id: crypto.randomUUID(), campana: p_campana, ciudad: p_ciudad, minimo: p_minimo, lugar_id: f.lugar_id, programado_para: iso, estado: "programado", motivo: null, trabajo_id: null, creado_en: new Date().toISOString(), actualizado_en: new Date().toISOString() });
+    }
+    for (const c of nuevas) { t.instagram_campana.push(c); encolarCampana(t, c); }
+    return { programados: nuevas.map((c) => c.id), ya_estaban: ya };
+  },
+  instagram_campana_quitar: ({ p_id }, t, { sub } = {}) => {
+    if (sub !== ADMIN) return errorSql("42501", "Solo la administración.");
+    const c = t.instagram_campana.find((x) => x.id === p_id);
+    if (!c) return errorSql("23503", "No existe.");
+    if (c.estado === "quitado") return false;
+    if (cerradaCampana(t, c)) return errorSql("55000", "Ya salió en Instagram.");
+    t.redes_trabajos = t.redes_trabajos.filter((x) => !(x.id === c.trabajo_id && x.estado === "en_cola"));
+    Object.assign(c, { estado: "quitado", trabajo_id: null, actualizado_en: new Date().toISOString() });
+    return true;
+  },
+  instagram_campana_mover: ({ p_id, p_cuando }, t, { sub } = {}) => {
+    if (sub !== ADMIN) return errorSql("42501", "Solo la administración.");
+    const cuando = Date.parse(p_cuando);
+    if (!Number.isFinite(cuando) || cuando <= Date.now() + 60_000) return errorSql("22023", "Esa hora ya pasó.");
+    const c = t.instagram_campana.find((x) => x.id === p_id);
+    if (!c) return errorSql("23503", "No existe.");
+    if (cerradaCampana(t, c)) return errorSql("55000", "Ya salió en Instagram.");
+    const iso = new Date(cuando).toISOString();
+    if (t.instagram_campana.some((x) => x.id !== c.id && x.campana === c.campana && x.estado !== "quitado" && x.programado_para === iso)) return errorSql("23505", "Esa hora ya la tiene otro lugar de la campaña.");
+    c.programado_para = iso;
+    return encolarCampana(t, c);
+  },
+});
 const errorSql = (code, message) => ({ __error: { code, message } });
 function candidatosEnMemoria({ p_ciudad, p_tipo, p_desde }, t) {
   const desde = Date.parse(`${p_desde}T00:00:00${ZONA_OFFSET}`);

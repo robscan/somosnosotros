@@ -13,7 +13,9 @@ export async function run({ query, as, check, expectError, connection }) {
   // confirma.
   // OL-488 (bitácora 520) revisó `instagram_material_pedidos`: «Pedírselo» de la semana de Instagram (a quién se le pidió completar la portada del
   // lugar); solo lo lee quien lo recibe y la administración, on delete cascade. Tampoco cambia el impacto que se confirma.
-  check(JSON.stringify(hijos)===JSON.stringify(['agendas_invitaciones_enviadas','contactos_importados','destacados','eventos','facebook_publicaciones','instagram_fuera','instagram_material_pedidos','instagram_publicaciones','instagram_semana','lugares_cuentas','lugares_horarios','obras_colectivas','redes_trabajos','seguimientos','vistas_ficha']), 'impacto cubre todas las FK del lugar; una dependencia nueva requiere revisar esta operación');
+  // OL-527 (bitácora 561) revisó `instagram_campana`: el día y la hora del lugar en la campaña «Tu año» de diciembre; solo administración, on
+  // delete cascade como `instagram_semana`. Tampoco cambia el impacto que se confirma.
+  check(JSON.stringify(hijos)===JSON.stringify(['agendas_invitaciones_enviadas','contactos_importados','destacados','eventos','facebook_publicaciones','instagram_campana','instagram_fuera','instagram_material_pedidos','instagram_publicaciones','instagram_semana','lugares_cuentas','lugares_horarios','obras_colectivas','redes_trabajos','seguimientos','vistas_ficha']), 'impacto cubre todas las FK del lugar; una dependencia nueva requiere revisar esta operación');
   const admin = randomUUID(), otra = randomUUID(), tercero = randomUUID();
   const lugares = [], eventos = [];
   await query("insert into public.admin_correos(correo) values ('ol259-admin@example.com')");

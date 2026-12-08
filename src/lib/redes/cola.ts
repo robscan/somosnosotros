@@ -24,6 +24,8 @@ export type PedidoTrabajo = {
   eventos?: string[];
   /** OL-524: qué pieza de la ficha sale en vez de su tarjeta; hoy solo la felicitación de «Tu año» de un lugar (`redes_encolar_tu_anio`). */
   pieza?: "tu-anio";
+  /** OL-527: la fila de la campaña «Tu año» de diciembre que lo programó (`instagram_campana.id`); sale sola a su hora. */
+  campana?: string;
 };
 
 export type AvanceTrabajo = {
@@ -165,6 +167,16 @@ export async function terminar(db: SupabaseClient, t: Trabajo, o: { ahora: Date;
 export async function cerrarCasilla(db: SupabaseClient, t: Trabajo, estado: "publicado" | "fallido", ahora: Date): Promise<void> {
   if (!t.pedido.casilla) return;
   await db.from("instagram_semana").update({ estado, actualizado_en: ahora.toISOString() }).eq("id", t.pedido.casilla).eq("trabajo_id", t.id).eq("estado", "programado");
+}
+
+/**
+ * OL-527: la fila de la campaña que programó este trabajo queda publicada o «no se pudo», con el motivo en palabras llanas (solo si sigue
+ * siendo su trabajo y no se quitó ni se movió mientras tanto).
+ */
+export async function cerrarCampana(db: SupabaseClient, t: Trabajo, estado: "publicado" | "fallido", motivo: string | null, ahora: Date): Promise<void> {
+  if (!t.pedido.campana) return;
+  const fila = { estado, motivo: motivo ? motivo.slice(0, 300) : null, actualizado_en: ahora.toISOString() };
+  await db.from("instagram_campana").update(fila).eq("id", t.pedido.campana).eq("trabajo_id", t.id).eq("estado", "programado");
 }
 
 /** Marca que ya se avisó (una vez: si el aviso se repite en otra llamada, no sale dos veces). */

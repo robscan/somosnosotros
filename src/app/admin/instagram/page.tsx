@@ -11,6 +11,7 @@ import { GALLETA_CIUDAD, leerCiudad } from "@/lib/panel";
 import { clienteAdmin } from "@/lib/supabase/admin";
 import { clienteServidor, usuarioActual } from "@/lib/supabase/servidor";
 import Reintentar from "../Reintentar";
+import { cargarCampana } from "./campanaSemana";
 import { cargarCiudadesInstagram, cargarSugerencias } from "./datos";
 import PantallaInstagram from "./PantallaInstagram";
 import { pestanaInicial, semanaConAlgo } from "./pestana";
@@ -68,6 +69,8 @@ export default async function Instagram({ searchParams }: { searchParams: Promis
   const hoy = semana ? diaLocal(new Date(), semana.zona) : "";
   const conAlgo = !!semana && semanaConAlgo(semana.dias, hoy);
   const inicial = pestanaInicial(semana?.dias ?? null, hoy);
+  // OL-527: la campaña «Tu año» de la ciudad, con los lugares de la semana elegida (null si no tiene campaña).
+  const campana = supabase && semana && ciudad ? await cargarCampana(supabase, ciudad, semana.lunes, semana.zona).catch(() => null) : null;
   const sinMaterial = semana && cual === "esta" && !conAlgo && semana.falta?.fichas.length ? { falta: semana.falta, usuarioId: actual.perfil.id } : null;
 
   return (
@@ -78,7 +81,7 @@ export default async function Instagram({ searchParams }: { searchParams: Promis
         conexion={estado}
         vuelta={conectado ? "conectado" : claveDeVuelta(p.error)}
         sinSalir={sinSalir}
-        semana={{ ciudad: { slug: ciudad, nombre }, ciudades: elegidas, semana, cual, abrir: esUuid(p.dia) ? p.dia! : null, usuarioId: actual.perfil.id }}
+        semana={{ ciudad: { slug: ciudad, nombre }, ciudades: elegidas, semana, cual, abrir: esUuid(p.dia) ? p.dia! : null, usuarioId: actual.perfil.id, campana }}
         eventos={{
           ciudad: { slug: ciudad, nombre },
           ciudades: elegidas,
