@@ -1,0 +1,50 @@
+{
+  "teatro-de-la-paz": {
+    "lee": "Tu 2026 de Teatro de la Paz, del 5 feb al 7 dic: 59 eventos con 34 artistas. 34 artistas. 3 fueron. Quien más pasó: Orquesta Sinfónica de San Luis Potosí, 20 veces.",
+    "foto": true,
+    "feed-4x5": {
+      "textos": 11,
+      "fueraDeLoSeguro": [],
+      "arriba": 87,
+      "abajo": 1251
+    },
+    "historia-9x16": {
+      "textos": 11,
+      "fueraDeLoSeguro": [],
+      "arriba": 262,
+      "abajo": 1558
+    }
+  },
+  "bajo-ceiba": {
+    "lee": "Tu 2026 de Bajo Ceiba, del 8 ago al 7 dic: 3 eventos. El mes más movido: Octubre, 2 eventos.",
+    "foto": true,
+    "feed-4x5": {
+      "textos": 9,
+      "fueraDeLoSeguro": [],
+      "arriba": 87,
+      "abajo": 1251
+    },
+    "historia-9x16": {
+      "textos": 9,
+      "fueraDeLoSeguro": [],
+      "arriba": 262,
+      "abajo": 1558
+    }
+  },
+  "aurora-co-lab": {
+    "lee": "Tu 2026 de Aurora Co-Lab, del 10 oct al 7 dic: 13 eventos con 13 artistas. 13 artistas. Quien más pasó: Ballroom SLP, 2 veces.",
+    "foto": false,
+    "feed-4x5": {
+      "textos": 11,
+      "fueraDeLoSeguro": [],
+      "arriba": 80,
+      "abajo": 1251
+    },
+    "historia-9x16": {
+      "textos": 11,
+      "fueraDeLoSeguro": [],
+      "arriba": 250,
+      "abajo": 1558
+    }
+  }
+}
