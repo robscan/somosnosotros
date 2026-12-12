@@ -1,9 +1,9 @@
 # 562 · OL-528 · Prototipo «Artistas vuelve a la barra», con los criterios del Inicio nuevo (para firmar)
 
 **Fecha:** 2026-12-12. **Rama:** `claude/friendly-ritchie-16csfp` (sesión en la nube, desde `origin/main` `01f4ea8`). **Quién:** un chat en la
-nube abierto por el founder desde el iPhone, sin agentes. **Números:** 562 y OL-528 tomados con `scripts/ops/siguiente-bitacora.sh` tras
-`git fetch`; **por confirmar con el gestor**: no había ningún chat gestor abierto para avisarle (regla 0 de `GESTION_DE_CAMBIOS.md`), y el founder
-pidió el prototipo directamente («Prepáralo»). **Sin código de la app ni migración.** **Producción:** solo se leyeron páginas públicas.
+nube abierto por el founder desde el iPhone, sin agentes. **Números:** 562 y OL-528, tomados con `scripts/ops/siguiente-bitacora.sh` tras `git fetch` y **confirmados por el gestor**:
+no había chat gestor abierto (regla 0 de `GESTION_DE_CAMBIOS.md`); el founder pidió el prototipo directamente («Prepáralo») y después le pidió a
+este mismo chat que llevara la gestión («Aborda la operación como gestor de cambios por favor», 12 de diciembre). **Sin código de la app ni migración.** **Producción:** solo se leyeron páginas públicas.
 **Estado:** espera la firma del founder.
 
 Entrega: `docs/rediseno/prototipos/artistas-seccion.html` (845 KB; se abre con doble clic), capturas en `docs/rediseno/capturas-562/` y tres guiones
