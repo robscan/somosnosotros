@@ -21,6 +21,7 @@ const PALABRAS: Record<SeccionPanel, { una: string; varias: string; nota: string
   lugares: { una: "lugar", varias: "lugares", nota: "Cuenta todos los lugares de cada ciudad, también los ocultos." },
   eventos: { una: "evento", varias: "eventos", nota: "Cuenta los eventos próximos de cada ciudad." },
   artistas: { una: "artista", varias: "artistas", nota: "Cuenta todas las fichas de artista de cada ciudad." },
+  "sin-artista": { una: "evento", varias: "eventos", nota: "Cuenta los eventos próximos de cada ciudad, con artista o sin él." },
 };
 
 /** «Ver 14 lugares», «Ver 1 lugar», «Sin lugares». */

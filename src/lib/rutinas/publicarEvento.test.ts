@@ -3,7 +3,7 @@ import { SIN_PARAMETROS } from "../ciudadParametros";
 import { eventoPaso, localAIso } from "../fechas";
 import { ocurrenciasVigentes } from "../ocurrencias";
 import { baseFalsa, type Fila } from "./baseFalsa";
-import { fichasDeArtistas, insertarEvento, ligarFicha, prepararEvento, type CiudadDeEvento, type LugarDeCiudad } from "./publicarEvento";
+import { artistasPreparados, fichasDeArtistas, fichasDelTitulo, insertarEvento, ligarFicha, prepararEvento, type CiudadDeEvento, type LugarDeCiudad } from "./publicarEvento";
 
 const AHORA = new Date("2026-10-21T16:00:00Z");
 const ZONA = "America/Mexico_City";
@@ -280,6 +280,69 @@ describe("los artistas del evento al publicarlo (OL-462)", () => {
       { evento_id: creado!.id, artista_id: A, orden: 0 },
       { evento_id: creado!.id, artista_id: B, orden: 1 },
     ]);
+  });
+});
+
+/** OL-530: además de `datos.artistas`, las fichas visibles que nombra el título se ligan al publicar. */
+describe("las fichas que nombra el título se ligan al publicar (OL-530)", () => {
+  const GALAN = "a0000000-0000-4000-8000-000000000011";
+  const ABBACO = "a0000000-0000-4000-8000-000000000012";
+  const OCULTA = "a0000000-0000-4000-8000-000000000013";
+  const LUZ = "a0000000-0000-4000-8000-000000000014";
+  const MORELIA = "a0000000-0000-4000-8000-000000000015";
+  const base = () =>
+    baseFalsa({
+      eventos: [],
+      eventos_artistas: [],
+      artistas: [
+        { id: GALAN, nombre: "Jaime Galán", ciudad: "San Luis Potosí", visible: true },
+        { id: ABBACO, nombre: "Grupo ABBACO", ciudad: "San Luis Potosí", visible: true },
+        { id: OCULTA, nombre: "Franco Méndez Calvillo", ciudad: "San Luis Potosí", visible: false },
+        { id: LUZ, nombre: "Luz", ciudad: "San Luis Potosí", visible: true },
+        { id: MORELIA, nombre: "Lena Romay", ciudad: "Morelia", visible: true },
+      ],
+    }, { eventos_parecidos: () => [] });
+  const ligadas = (b: ReturnType<typeof base>) => b.tablas.eventos_artistas.map(({ artista_id, orden }) => ({ artista_id, orden }));
+
+  it("las que nombra el título, visibles, de la ciudad y de otra; ni ocultas ni «Luz»", async () => {
+    const b = base();
+    const p = await prepararEvento({ db: b.db, mapbox: null, ahora: AHORA }, datos({ titulo: "Lena Romay, Grupo Abbaco y Franco Méndez Calvillo: luz de invierno" }), SLP, LUGARES, ADMIN);
+    if (!p.ok) throw new Error(p.error);
+    expect(artistasPreparados(p.fila)).toBe(2);
+    await insertarEvento(b.db, p.fila);
+    expect(ligadas(b)).toEqual([
+      { artista_id: ABBACO, orden: 0 },
+      { artista_id: MORELIA, orden: 1 },
+    ]);
+  });
+  it("detrás de las de `datos.artistas` y sin repetir la que ya venía", async () => {
+    const b = base();
+    const p = await prepararEvento({ db: b.db, mapbox: null, ahora: AHORA }, datos({ titulo: "Jaime Galán con Grupo ABBACO", artistas: [{ nombre: "Grupo ABBACO", id: ABBACO }] }), SLP, LUGARES, ADMIN);
+    if (!p.ok) throw new Error(p.error);
+    await insertarEvento(b.db, p.fila);
+    expect(ligadas(b)).toEqual([
+      { artista_id: ABBACO, orden: 0 },
+      { artista_id: GALAN, orden: 1 },
+    ]);
+  });
+  it("la descripción no liga nada: solo el título", async () => {
+    const b = base();
+    const p = await prepararEvento({ db: b.db, mapbox: null, ahora: AHORA }, datos({ descripcion: "Con Jaime Galán como invitado." }), SLP, LUGARES, ADMIN);
+    if (!p.ok) throw new Error(p.error);
+    expect(artistasPreparados(p.fila)).toBe(0);
+  });
+  it("si no se pueden leer las fichas, se publica igual y sin ligar", async () => {
+    const b = base();
+    b.fallar("artistas", "select");
+    const p = await prepararEvento({ db: b.db, mapbox: null, ahora: AHORA }, datos({ titulo: "Jaime Galán en concierto" }), SLP, LUGARES, ADMIN);
+    expect(p.ok).toBe(true);
+    if (p.ok) expect(artistasPreparados(p.fila)).toBe(0);
+  });
+  it("una corrida lee las fichas una sola vez", async () => {
+    const b = base();
+    expect(await fichasDelTitulo(b.db, "Jaime Galán", ["San Luis Potosí"])).toEqual([GALAN]);
+    expect(await fichasDelTitulo(b.db, "Grupo ABBACO", ["San Luis Potosí"])).toEqual([ABBACO]);
+    expect(b.operaciones.filter((o) => o.tabla === "artistas" && o.op === "select")).toHaveLength(1);
   });
 });
 

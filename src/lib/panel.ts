@@ -765,6 +765,12 @@ export const FILTROS = {
     { valor: "sin_foto", etiqueta: "Sin foto", vacio: "Todas las fichas de artista tienen foto." },
     { valor: "ocultos", etiqueta: "Ocultos", vacio: "Ninguna ficha de artista oculta." },
   ],
+  // OL-530: los eventos próximos sin ninguna ficha de artista ligada (`/admin/sin-artista`, `lib/sinArtista`).
+  "sin-artista": [
+    { valor: "todos", etiqueta: "Todos", vacio: "Todos los eventos próximos tienen artista." },
+    { valor: "con_sugerencia", etiqueta: "Nombran una ficha", vacio: "Ningún evento sin artista nombra una ficha." },
+    { valor: "sin_sugerencia", etiqueta: "Sin sugerencia", vacio: "Todos los eventos sin artista nombran una ficha." },
+  ],
 } as const;
 export type SeccionPanel = keyof typeof FILTROS;
 /** `ciudad`: el slug de la ciudad elegida (`?ciudad=`, o la de la sesión); 'sin' es «Sin ciudad» (solo Personas); null, todas. */

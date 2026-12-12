@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode, SVGProps } from "react";
 import Barra from "@/components/ui/Barra";
 import EnCamino from "@/components/ui/EnCamino";
 import { EsqueletoAjuste, EsqueletoLinea } from "@/components/ui/Esqueleto";
-import { IconoCalendario, IconoChevronDerecha, IconoDestello, IconoEstrella, IconoInstagram, IconoPersonas, IconoPin, IconoPincel, IconoReloj, IconoUbicacion } from "@/components/ui/Iconos";
+import { IconoCalendario, IconoChevronDerecha, IconoDestello, IconoEnlace, IconoEstrella, IconoInstagram, IconoPersonas, IconoPin, IconoPincel, IconoReloj, IconoUbicacion } from "@/components/ui/Iconos";
 import plantilla from "@/components/ui/Plantilla.module.css";
 import renglon from "@/components/ui/Renglon.module.css";
 import { CUENTA_INSTAGRAM } from "@/lib/instagram/texto";
@@ -107,6 +107,8 @@ export default function PortadaAdmin({ pendiente, numeros, gestionar, lineas, es
       <ul className={renglon.tarjeta}>
         <RenglonPortada href="/admin/ciudades" Icono={IconoUbicacion} titulo="Ciudades" detalle={lineas.ciudades} />
         <RenglonPortada href="/admin/corridas?desde=admin" Icono={IconoReloj} titulo="Rutinas" detalle={lineas.rutinas} />
+        {/* OL-530: los eventos próximos sin ficha de artista, con la que nombra su título para ligarla con un toque. */}
+        <RenglonPortada href="/admin/sin-artista" Icono={IconoEnlace} titulo="Eventos sin artista" detalle="Ligar cada evento a sus artistas" />
         <RenglonPortada href="/admin/grafo" Icono={IconoGrafo} titulo="Grafo cultural" detalle="Mapa en 3D de lugares, artistas y público" />
         <RenglonPortada href="/admin/obras-colectivas" Icono={IconoPincel} titulo="Obras colectivas" detalle="Pintar juntos sobre una pared proyectada" />
       </ul>
