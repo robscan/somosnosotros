@@ -9,6 +9,9 @@
  *   · Sin dobles: si un nombre contiene a otro («Franco Méndez» y «Franco Méndez Calvillo»), gana el más largo.
  *   · Dos fichas con el mismo nombre (de dos ciudades): la de la ciudad del evento; si no hay una sola ahí, ninguna (no se adivina).
  *   · La cercanía ordena, no limita: primero las de la ciudad del evento y luego las de otra, cada grupo en el orden en que el texto las nombra.
+ *   · Salvo los nombres de una sola palabra: esos solo valen si la ficha es de la ciudad del evento, y sin ciudad del evento no se proponen. Una
+ *     palabra sola es fácil de encontrar por casualidad en un título de otra ciudad (el ensayo en producción del 12 de diciembre ligaba
+ *     «Yeguas del Apocalipsis. Desbocadas. Retrospectiva», de la Ciudad de México, a la ficha «Retrospectiva» de San Luis Potosí).
  *
  * Sin importaciones (ni de tipos de otros archivos): el guion `scripts/ops/ligar-artistas-eventos.mjs` lo importa con Node quitando los tipos.
  */
@@ -20,16 +23,21 @@ export type FichaNombrable = { id: string; nombre: string; ciudad?: string | nul
 const ENLACES = new Set(["a", "al", "con", "da", "de", "del", "des", "di", "do", "e", "el", "en", "la", "las", "le", "les", "lo", "los", "o", "of", "por", "para", "sin", "su", "sus", "the", "and", "u", "un", "una", "y"]);
 
 /**
- * Palabras de cartel: un nombre hecho solo de ellas (y de relleno) no se busca, ni una de ellas sola. Sin acentos, como quedan al normalizar.
+ * Palabras de cartel: un nombre hecho solo de ellas (y de relleno) no se busca, ni una de ellas sola. Sin acentos, como quedan al normalizar. Un
+ * nombre que además tiene una palabra propia sí se busca («Colectivo Cal y Canto», «Grupo ABBACO»).
  */
 const DE_CARTEL = new Set([
-  "academia", "arte", "artes", "baile", "ballet", "banda", "bandas", "blues", "camara", "casa", "centro", "charla", "cine", "ciclo", "clase", "colectiva",
-  "colectivo", "compania", "concierto", "conciertos", "conferencia", "coro", "coros", "cuarteto", "cuento", "cuentos", "cultura", "cultural", "cumbia",
-  "curso", "danza", "dia", "duo", "ensamble", "escuela", "estatal", "exposicion", "exposiciones", "expo", "feria", "festival", "filarmonica", "foro",
-  "funcion", "galeria", "gran", "grupo", "grupos", "homenaje", "infantil", "jazz", "juvenil", "lectura", "literatura", "mariachi", "mercado", "mesa",
-  "muestra", "municipal", "museo", "musica", "musical", "nacional", "navidad", "navidena", "navideno", "noche", "obra", "obras", "orquesta", "pastorela",
-  "poesia", "popular", "posada", "presentacion", "quinteto", "recital", "recitales", "rock", "rondalla", "salsa", "show", "sinfonica", "sinfonico",
-  "son", "tarde", "taller", "talleres", "teatro", "temporada", "tradicional", "tributo", "trio", "trova", "universitaria", "universitario", "vivo",
+  "academia", "antologia", "arte", "artes", "baile", "ballet", "banda", "bandas", "blues", "camara", "casa", "centro", "certamen", "charla", "cine",
+  "ciclo", "clase", "colectiva", "colectivas", "colectivo", "colectivos", "coloquio", "compania", "companias", "concierto", "conciertos", "concurso",
+  "conferencia", "conversatorio", "coro", "coros", "cuarteto", "cuento", "cuentos", "cultura", "cultural", "cumbia", "curso", "danza", "dia", "duo",
+  "encuentro", "encuentros", "ensamble", "ensambles", "escuela", "estatal", "estreno", "estrenos", "exhibicion", "exhibiciones", "exposicion",
+  "exposiciones", "expo", "feria", "festival", "festivales", "filarmonica", "foro", "funcion", "funciones", "gala", "galeria", "gran", "grupo", "grupos",
+  "homenaje", "homenajes", "inauguracion", "infantil", "instalacion", "jazz", "jornada", "jornadas", "juvenil", "lanzamiento", "lectura", "literatura",
+  "mariachi", "mercado", "mesa", "muestra", "muestras", "municipal", "museo", "musica", "musical", "nacional", "navidad", "navidena", "navideno",
+  "noche", "obra", "obras", "orquesta", "pastorela", "performance", "poesia", "popular", "posada", "posadas", "presentacion", "presentaciones",
+  "proyeccion", "quinteto", "recital", "recitales", "retrospectiva", "retrospectivas", "rock", "rondalla", "salsa", "seminario", "sesion", "sesiones",
+  "show", "sinfonica", "sinfonico", "son", "tarde", "taller", "talleres", "teatro", "temporada", "temporadas", "tertulia", "tertulias", "tradicional",
+  "tributo", "tributos", "trio", "trova", "universitaria", "universitario", "velada", "veladas", "vivo",
 ]);
 
 /** Igual que `normalizarNombre` (lib/lugares) y que `normalizar_nombre` de la base: sin acentos, en minúsculas, solo letras y números. */
@@ -47,14 +55,18 @@ const palabrasDe = (t: string): string[] => {
   return n ? n.split(" ") : [];
 };
 
+/** Las palabras de un nombre que no son de relleno. */
+const propiasDe = (nombre: string): string[] => palabrasDe(nombre).filter((p) => !ENLACES.has(p));
+
 /** ¿Se puede buscar este nombre en un texto sin ligar por casualidad? (ver arriba) */
 export function nombreBuscable(nombre: string): boolean {
-  const propias = palabrasDe(nombre).filter((p) => !ENLACES.has(p));
+  const propias = propiasDe(nombre);
   if (!propias.length || propias.every((p) => DE_CARTEL.has(p))) return false;
   return propias.length >= 2 || propias[0].length >= 6;
 }
 
-type Entrada<T> = { palabras: string[]; clave: string; fichas: T[] };
+/** `unaPalabra`: el nombre tiene una sola palabra propia («Pimpolina», «La Retrospectiva»): solo vale una ficha de la ciudad del evento. */
+type Entrada<T> = { palabras: string[]; clave: string; unaPalabra: boolean; fichas: T[] };
 
 /** Las fichas listas para buscarlas en muchos textos (la lista de Administración, el guion): por la primera palabra de cada nombre. */
 export type IndiceArtistas<T extends FichaNombrable> = { porPrimera: Map<string, Entrada<T>[]> };
@@ -67,7 +79,7 @@ export function indiceDeArtistas<T extends FichaNombrable>(fichas: readonly T[])
     const clave = palabras.join(" ");
     const hay = porClave.get(clave);
     if (hay) hay.fichas.push(f);
-    else porClave.set(clave, { palabras, clave, fichas: [f] });
+    else porClave.set(clave, { palabras, clave, unaPalabra: propiasDe(f.nombre).length === 1, fichas: [f] });
   }
   const porPrimera = new Map<string, Entrada<T>[]>();
   for (const e of porClave.values()) {
@@ -118,8 +130,9 @@ export function artistasEnTexto<T extends FichaNombrable>(texto: string, fichas:
   const elegidas: { ficha: T; desde: number; aqui: boolean }[] = [];
   for (const t of tomadas) {
     const aqui = t.entrada.fichas.filter(deAqui);
-    // Homónimos: la única de la ciudad del evento; si no hay ninguna ahí, la única que hay. Si quedan dos, ninguna.
-    const ficha = aqui.length === 1 ? aqui[0] : !aqui.length && t.entrada.fichas.length === 1 ? t.entrada.fichas[0] : null;
+    // Homónimos: la única de la ciudad del evento; si no hay ninguna ahí, la única que hay. Si quedan dos, ninguna. Un nombre de una sola
+    // palabra, solo la de la ciudad del evento (sin ciudad del evento, `aqui` queda vacía y no se propone).
+    const ficha = aqui.length === 1 ? aqui[0] : !aqui.length && !t.entrada.unaPalabra && t.entrada.fichas.length === 1 ? t.entrada.fichas[0] : null;
     if (ficha) elegidas.push({ ficha, desde: t.desde, aqui: deAqui(ficha) });
   }
   elegidas.sort((a, b) => Number(b.aqui) - Number(a.aqui) || a.desde - b.desde);

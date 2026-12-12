@@ -319,13 +319,21 @@ if (CON_FICHAS) eventos_artistas.push({ evento_id: EF.arrebato, artista_id: A_CU
 // Para ver la propuesta de «Quién» en el alta, «Eventos sin artista» de Administración y el ensayo de `scripts/ops/ligar-artistas-eventos.mjs`.
 // Solo con `RESPALDO_SIN_ARTISTA=1`: `npm run medir` no lo pone, así ninguna pantalla medida cambia.
 export const CON_SIN_ARTISTA = process.env.RESPALDO_SIN_ARTISTA === "1";
-const ASA = { galan: "cccc0530-0000-4000-8000-000000000001", franco: "cccc0530-0000-4000-8000-000000000002", abbaco: "cccc0530-0000-4000-8000-000000000003", luz: "cccc0530-0000-4000-8000-000000000004" };
+// Y el falso positivo del ensayo en producción (gestor, 12 de diciembre): «Yeguas del Apocalipsis. Desbocadas. Retrospectiva», de la Ciudad de
+// México, se ligaba a la ficha «Retrospectiva» de San Luis. Aquí con dos fichas de San Luis de una sola palabra: «Retrospectiva» (de cartel) y
+// «Desbocadas» (no lo es, pero una palabra sola solo vale en la ciudad del evento). Ninguna debe ligarse.
+const ASA = {
+  galan: "cccc0530-0000-4000-8000-000000000001", franco: "cccc0530-0000-4000-8000-000000000002", abbaco: "cccc0530-0000-4000-8000-000000000003", luz: "cccc0530-0000-4000-8000-000000000004",
+  retro: "cccc0530-0000-4000-8000-000000000005", desbocadas: "cccc0530-0000-4000-8000-000000000006",
+};
 if (CON_SIN_ARTISTA) {
   artistas.push(
     artista(ASA.galan, "jaime-galan", "Jaime Galán", "musica", "Canción", "solista"),
     artista(ASA.franco, "franco-mendez-calvillo", "Franco Méndez Calvillo", "musica", "Piano", "solista"),
     artista(ASA.abbaco, "grupo-abbaco", "Grupo ABBACO", "musica", "Tributo a ABBA", "grupo"),
     artista(ASA.luz, "luz", "Luz", "musica", "Canción", "solista"),
+    artista(ASA.retro, "retrospectiva", "Retrospectiva", "musica", "Rock", "grupo"),
+    artista(ASA.desbocadas, "desbocadas", "Desbocadas", "musica", "Punk", "grupo"),
   );
   eventos.push(
     evento({ id: "bbbb0530-0000-4000-8000-000000000001", slug: "concierto-navideno-con-jaime-galan", titulo: "Concierto navideño con Jaime Galán", dias: 1, hora: "19:00", lugar_id: L.paz, imagen: null, creadoHace: 2 }),
@@ -333,6 +341,10 @@ if (CON_SIN_ARTISTA) {
     evento({ id: "bbbb0530-0000-4000-8000-000000000003", slug: "posada-musical-con-grupo-abbaco", titulo: "Posada musical con Grupo ABBACO", dias: 3, hora: "18:00", lugar_id: L.miguelito, imagen: null, creadoHace: 2 }),
     evento({ id: "bbbb0530-0000-4000-8000-000000000004", slug: "noche-de-blues-con-ed-barb", titulo: "Noche de blues con Ed Barb", dias: 4, hora: "21:00", lugar_id: L.aether, imagen: null, creadoHace: 2 }),
     evento({ id: "bbbb0530-0000-4000-8000-000000000005", slug: "encendido-de-la-luz-navidena", titulo: "Encendido de la luz navideña", dias: 5, hora: "19:00", lugar_id: L.miguelito, imagen: null, creadoHace: 2 }),
+    {
+      ...evento({ id: "bbbb0530-0000-4000-8000-000000000006", slug: "yeguas-del-apocalipsis-desbocadas-retrospectiva", titulo: "Yeguas del Apocalipsis. Desbocadas. Retrospectiva", dias: 6, hora: "11:00", sitio: { texto: "Museo de la Ciudad de México", direccion: "Pino Suárez 30, Centro, Ciudad de México", lat: 19.4302, lng: -99.1335 }, imagen: null, creadoHace: 2 }),
+      ciudad: "Ciudad de México",
+    },
   );
 }
 

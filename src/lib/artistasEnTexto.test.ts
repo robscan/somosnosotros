@@ -55,8 +55,8 @@ describe("artistasEnTexto: falsos positivos", () => {
     expect(artistasEnTexto("Galán, Jaime", FICHAS)).toEqual([]);
     expect(artistasEnTexto("Jaime y su Galán", FICHAS)).toEqual([]);
   });
-  it("una palabra de 6 letras o más que no es de cartel sí se liga", () => {
-    expect(nombres(artistasEnTexto("Función de Pimpolina para niñas y niños", FICHAS))).toEqual(["Pimpolina"]);
+  it("una palabra de 6 letras o más que no es de cartel sí se liga (si la ficha es de la ciudad del evento)", () => {
+    expect(nombres(artistasEnTexto("Función de Pimpolina para niñas y niños", FICHAS, { ciudades: SLP }))).toEqual(["Pimpolina"]);
   });
   it("texto vacío o sin letras", () => {
     expect(artistasEnTexto("", FICHAS)).toEqual([]);
@@ -100,6 +100,41 @@ describe("artistasEnTexto: la cercanía ordena, no limita", () => {
   });
 });
 
+describe("artistasEnTexto: un nombre de una sola palabra, solo en la ciudad del evento (ensayo en producción, 12 de diciembre)", () => {
+  const CDMX = "Ciudad de México";
+  const YEGUAS = "Yeguas del Apocalipsis. Desbocadas. Retrospectiva";
+  it("el caso real: «Retrospectiva» (ficha de San Luis) no se liga a una retrospectiva de la Ciudad de México", () => {
+    const fichas = [ficha("retro", "Retrospectiva"), ficha("desbocadas", "Desbocadas")];
+    expect(artistasEnTexto(YEGUAS, fichas, { ciudades: CDMX })).toEqual([]);
+    // «Retrospectiva» es palabra de cartel: tampoco en San Luis. «Desbocadas» no lo es: en San Luis sí.
+    expect(nombres(artistasEnTexto(YEGUAS, fichas, { ciudades: SLP }))).toEqual(["Desbocadas"]);
+  });
+  it("una palabra sola de otra ciudad no se liga; sin ciudad del evento, tampoco", () => {
+    expect(artistasEnTexto("Función de Pimpolina para niñas y niños", FICHAS, { ciudades: "Morelia" })).toEqual([]);
+    expect(artistasEnTexto("Función de Pimpolina para niñas y niños", FICHAS)).toEqual([]);
+    expect(artistasEnTexto("Función de Pimpolina", [ficha("p", "Pimpolina", null)], { ciudades: SLP })).toEqual([]);
+  });
+  it("«La Retrospectiva» o «Los Pimpolinos» cuentan como una sola palabra (las de relleno no suman)", () => {
+    expect(artistasEnTexto("Llegan Los Pimpolinos", [ficha("lp", "Los Pimpolinos")], { ciudades: CDMX })).toEqual([]);
+    expect(nombres(artistasEnTexto("Llegan Los Pimpolinos", [ficha("lp", "Los Pimpolinos")], { ciudades: SLP }))).toEqual(["Los Pimpolinos"]);
+  });
+  it("dos fichas de una palabra con el mismo nombre: la de la ciudad del evento", () => {
+    const dos = [ficha("a", "Pimpolina"), ficha("b", "Pimpolina", "Morelia")];
+    expect(artistasEnTexto("Pimpolina en vivo", dos, { ciudades: "Morelia" }).map((f) => f.id)).toEqual(["b"]);
+    expect(artistasEnTexto("Pimpolina en vivo", dos, { ciudades: "Oaxaca" })).toEqual([]);
+  });
+  it("los de dos palabras o más siguen contando de cualquier ciudad, también sin ciudad del evento", () => {
+    const lista = [ficha("ana", "Ana Tijoux", CDMX), ficha("cal", "Colectivo Cal y Canto", CDMX)];
+    expect(nombres(artistasEnTexto("Ana Tijoux y el Colectivo Cal y Canto", lista, { ciudades: SLP }))).toEqual(["Ana Tijoux", "Colectivo Cal y Canto"]);
+    expect(nombres(artistasEnTexto("Concierto del Colectivo Cal y Canto", lista))).toEqual(["Colectivo Cal y Canto"]);
+  });
+  it("nombradasEnEvento sin ciudad (al editar) no propone los de una palabra", () => {
+    const indice = indiceDeArtistas(FICHAS);
+    expect(nombres(nombradasEnEvento(indice, "Pimpolina y Jaime Galán", "", null))).toEqual(["Jaime Galán"]);
+    expect(nombres(nombradasEnEvento(indice, "Pimpolina y Jaime Galán", "", SLP))).toEqual(["Pimpolina", "Jaime Galán"]);
+  });
+});
+
 describe("artistasEnTexto: el índice y lo que vuelve", () => {
   it("con el índice da lo mismo que con la lista", () => {
     const t = "Posada con Grupo ABBACO y Jaime Galán";
@@ -123,6 +158,14 @@ describe("nombreBuscable y normalizarTexto", () => {
     expect(nombreBuscable("Coro Infantil")).toBe(false);
     expect(nombreBuscable("Mariachi")).toBe(false);
     expect(nombreBuscable("   ")).toBe(false);
+  });
+  it("las palabras comunes del mundo cultural son de cartel: solas no se buscan; con una palabra propia, sí", () => {
+    const comunes = ["Retrospectiva", "Exposición", "Colectiva", "Muestra", "Concierto", "Recital", "Taller", "Festival", "Homenaje", "Tributo", "Encuentro", "Temporada", "Función", "Estreno", "Posada", "Velada", "Tertulia", "Ensamble", "Compañía", "Colectivo"];
+    for (const p of comunes) expect(nombreBuscable(p), p).toBe(false);
+    expect(nombreBuscable("La Retrospectiva")).toBe(false);
+    expect(nombreBuscable("Muestra Colectiva")).toBe(false);
+    expect(nombreBuscable("Colectivo Cal y Canto")).toBe(true);
+    expect(nombreBuscable("Ensamble Tlalli")).toBe(true);
   });
   it("normaliza igual que normalizarNombre de lib/lugares", () => {
     for (const t of ["Jaime Galán", "  ÑANDÚ — Peña! ", "Franco Méndez-Calvillo", "café"]) expect(normalizarTexto(t)).toBe(normalizarNombre(t));
