@@ -8,6 +8,7 @@ import { conNotaDeCosto, costoDeAgenda } from "../costoDeAgenda";
 import { COOPERACION_SOLIDARIA, costoOpcional, GRATIS, POR_CONFIRMAR, textoCosto, validarEvento, type Clase } from "../eventos";
 import { FIN_DEL_DIA, sumarDiasIso } from "../calendario";
 import { diaLocal, esDeVariosDias, eventoPaso, isoALocal, localAIso, zonaSegura } from "../fechas";
+import { artistasEnTexto, indiceDeArtistas, type FichaNombrable, type IndiceArtistas } from "../artistasEnTexto";
 import { LIMITES_EVENTO } from "../limites";
 import { normalizarNombre } from "../lugares";
 import { urlSegura } from "../propuestas";
@@ -171,6 +172,35 @@ export async function fichasDeArtistas(db: SupabaseClient, lista: readonly Artis
   if (r.error) return "error";
   const visibles = new Set(((r.data ?? []) as { id: string; visible: boolean | null }[]).filter((a) => a.visible !== false).map((a) => a.id));
   return ids.filter((id) => visibles.has(id));
+}
+
+/** Las fichas visibles que un título puede nombrar, leídas una vez por cliente: una corrida publica muchos eventos con la misma lista. */
+const NOMBRABLES = new WeakMap<SupabaseClient, Promise<IndiceArtistas<FichaNombrable> | null>>();
+const PAGINA_ARTISTAS = 1000;
+
+async function leerNombrables(db: SupabaseClient): Promise<IndiceArtistas<FichaNombrable> | null> {
+  const todas: FichaNombrable[] = [];
+  for (let desde = 0; ; desde += PAGINA_ARTISTAS) {
+    const r = await db.from("artistas").select("id, nombre, ciudad").eq("visible", true).order("id").range(desde, desde + PAGINA_ARTISTAS - 1);
+    if (r.error) {
+      console.error("artistas del título:", r.error.message);
+      return null;
+    }
+    const filas = (r.data ?? []) as FichaNombrable[];
+    todas.push(...filas);
+    if (filas.length < PAGINA_ARTISTAS) return indiceDeArtistas(todas);
+  }
+}
+
+/**
+ * Las fichas que nombra el título (OL-530, `artistasEnTexto`): visibles, sin homónimos dudosos y primero las de la ciudad. Se ligan además de las
+ * de `datos.artistas`. Si la lista no se puede leer no se liga ninguna y el evento se publica igual (nada más cambia de cómo se publica).
+ */
+export async function fichasDelTitulo(db: SupabaseClient, titulo: string, ciudades: readonly string[]): Promise<string[]> {
+  let indice = NOMBRABLES.get(db);
+  if (!indice) NOMBRABLES.set(db, (indice = leerNombrables(db)));
+  const listo = await indice;
+  return listo ? artistasEnTexto(titulo, listo, { ciudades }).map((f) => f.id) : [];
 }
 
 /** Cuántas fichas de artista se ligarán al publicar lo preparado (OL-462: el informe del guion lo dice). */
@@ -379,8 +409,10 @@ export async function prepararEvento(
     extras.padre = padre.id;
   }
   if (espera) extras.espera = espera;
-  const artistas = await fichasDeArtistas(dep.db, artistasDeDatos(datos), nombresDe(ciudad));
-  if (artistas === "error") return errorBase;
+  const pedidas = await fichasDeArtistas(dep.db, artistasDeDatos(datos), nombresDe(ciudad));
+  if (pedidas === "error") return errorBase;
+  // Las de `datos.artistas` primero, en su orden; detrás, las que nombra el título y no venían (OL-530).
+  const artistas = [...new Set([...pedidas, ...(await fichasDelTitulo(dep.db, titulo, nombresDe(ciudad)))])];
   if (artistas.length) extras.artistas = artistas;
   if (conExposicion) {
     // La exposición que abre esta inauguración: del primer minuto de su día al último del de cierre, en el mismo sitio, sin su hora ni su precio.

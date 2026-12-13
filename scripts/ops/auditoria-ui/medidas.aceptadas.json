@@ -210,12 +210,13 @@
     "s42-admin-eventos-ciudad": { "nodos": [254, 254, 282, 282], "profundidad": [10, 10, 10, 10] },
     "s43-admin-artistas": { "nodos": [100, 100, 128, 128], "profundidad": [10, 10, 10, 10] },
     "s44-admin-personas": { "nodos": [48, 48, 76, 76], "profundidad": [10, 10, 10, 10] },
-    "s45-admin-portada": { "nodos": [143, 143, 171, 171], "profundidad": [8, 8, 8, 8] },
-    "s45a-admin-numeros": { "nodos": [242, 242, 270, 270], "profundidad": [8, 8, 8, 8] },
+    "s45-admin-portada": { "nodos": [150, 150, 178, 178], "profundidad": [8, 8, 8, 8] },
+    "s45a-admin-numeros": { "nodos": [249, 249, 277, 277], "profundidad": [8, 8, 8, 8] },
     "s46-admin-instagram": { "nodos": [135, 135, 163, 163], "profundidad": [9, 9, 9, 9] },
     "s47-admin-instagram-hoja": { "nodos": [168, 168, 196, 196], "profundidad": [9, 9, 9, 9] },
     "s48-admin-instagram-semana": { "nodos": [81, 81, 109, 109], "profundidad": [9, 9, 9, 9] },
     "s49-admin-instagram-dia": { "nodos": [145, 145, 173, 173], "profundidad": [9, 9, 9, 9] },
-    "s50-ficha-publicar-instagram": { "nodos": [132, 132, 159, 159], "profundidad": [12, 12, 12, 12] }
+    "s50-ficha-publicar-instagram": { "nodos": [132, 132, 159, 159], "profundidad": [12, 12, 12, 12] },
+    "s51-admin-sin-artista": { "nodos": [93, 93, 121, 121], "profundidad": [10, 10, 10, 10] }
   }
 }

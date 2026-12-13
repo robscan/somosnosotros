@@ -1,0 +1,5 @@
+ligaría · dom 13 de dic, 07:00 p.m. · San Luis Potosí · «Concierto navideño con Jaime Galán» → Jaime Galán
+ligaría · lun 14 de dic, 08:00 p.m. · San Luis Potosí · «Franco Méndez Calvillo: recital de piano» → Franco Méndez Calvillo
+ligaría · mar 15 de dic, 06:00 p.m. · San Luis Potosí · «Posada musical con Grupo ABBACO» → Grupo ABBACO
+22 eventos futuros · 16 sin artista · 3 nombran una ficha en su título · 3 ligas
+ensayo: no se escribió nada (con --aplicar se ligan)

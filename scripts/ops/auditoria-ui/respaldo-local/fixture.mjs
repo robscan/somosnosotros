@@ -313,6 +313,41 @@ const eventos_horarios = !CON_FICHAS ? [] : [{ id: "bbbb0006-0000-4000-8000-0000
 if (CON_FICHAS) artistas.push({ ...artista(A_CUADRO, "cineclub-cuadro-negro-demo", "Cineclub Cuadro Negro (demo)", "cine", "Cineclub", "grupo", "Cineclub inventado para la prueba de las fichas (OL-410)."), ciudad: AGS });
 if (CON_FICHAS) eventos_artistas.push({ evento_id: EF.arrebato, artista_id: A_CUADRO, orden: 1 }, { evento_id: EF.montana, artista_id: A_CUADRO, orden: 1 }, { evento_id: EF.guion, artista_id: A_CUADRO, orden: 1 });
 
+// OL-530 (bitácora 564): los tres nombres que la Agenda de San Luis del 12 de diciembre traía en el título sin ligar (Jaime Galán, Franco Méndez
+// Calvillo y Grupo ABBACO) con su ficha, una ficha «Luz» (el falso positivo de siempre) y cinco eventos próximos sin artista: los tres que nombran
+// una ficha, uno con un nombre sin ficha («Ed Barb») y uno que dice «luz». Los eventos y las fichas son inventados; los nombres, los de la Agenda.
+// Para ver la propuesta de «Quién» en el alta, «Eventos sin artista» de Administración y el ensayo de `scripts/ops/ligar-artistas-eventos.mjs`.
+// Solo con `RESPALDO_SIN_ARTISTA=1`: `npm run medir` no lo pone, así ninguna pantalla medida cambia.
+export const CON_SIN_ARTISTA = process.env.RESPALDO_SIN_ARTISTA === "1";
+// Y el falso positivo del ensayo en producción (gestor, 12 de diciembre): «Yeguas del Apocalipsis. Desbocadas. Retrospectiva», de la Ciudad de
+// México, se ligaba a la ficha «Retrospectiva» de San Luis. Aquí con dos fichas de San Luis de una sola palabra: «Retrospectiva» (de cartel) y
+// «Desbocadas» (no lo es, pero una palabra sola solo vale en la ciudad del evento). Ninguna debe ligarse.
+const ASA = {
+  galan: "cccc0530-0000-4000-8000-000000000001", franco: "cccc0530-0000-4000-8000-000000000002", abbaco: "cccc0530-0000-4000-8000-000000000003", luz: "cccc0530-0000-4000-8000-000000000004",
+  retro: "cccc0530-0000-4000-8000-000000000005", desbocadas: "cccc0530-0000-4000-8000-000000000006",
+};
+if (CON_SIN_ARTISTA) {
+  artistas.push(
+    artista(ASA.galan, "jaime-galan", "Jaime Galán", "musica", "Canción", "solista"),
+    artista(ASA.franco, "franco-mendez-calvillo", "Franco Méndez Calvillo", "musica", "Piano", "solista"),
+    artista(ASA.abbaco, "grupo-abbaco", "Grupo ABBACO", "musica", "Tributo a ABBA", "grupo"),
+    artista(ASA.luz, "luz", "Luz", "musica", "Canción", "solista"),
+    artista(ASA.retro, "retrospectiva", "Retrospectiva", "musica", "Rock", "grupo"),
+    artista(ASA.desbocadas, "desbocadas", "Desbocadas", "musica", "Punk", "grupo"),
+  );
+  eventos.push(
+    evento({ id: "bbbb0530-0000-4000-8000-000000000001", slug: "concierto-navideno-con-jaime-galan", titulo: "Concierto navideño con Jaime Galán", dias: 1, hora: "19:00", lugar_id: L.paz, imagen: null, creadoHace: 2 }),
+    evento({ id: "bbbb0530-0000-4000-8000-000000000002", slug: "franco-mendez-calvillo-recital-de-piano", titulo: "Franco Méndez Calvillo: recital de piano", dias: 2, hora: "20:00", lugar_id: L.ccub, imagen: null, creadoHace: 2, descripcion: "Obras de Ponce y Chopin." }),
+    evento({ id: "bbbb0530-0000-4000-8000-000000000003", slug: "posada-musical-con-grupo-abbaco", titulo: "Posada musical con Grupo ABBACO", dias: 3, hora: "18:00", lugar_id: L.miguelito, imagen: null, creadoHace: 2 }),
+    evento({ id: "bbbb0530-0000-4000-8000-000000000004", slug: "noche-de-blues-con-ed-barb", titulo: "Noche de blues con Ed Barb", dias: 4, hora: "21:00", lugar_id: L.aether, imagen: null, creadoHace: 2 }),
+    evento({ id: "bbbb0530-0000-4000-8000-000000000005", slug: "encendido-de-la-luz-navidena", titulo: "Encendido de la luz navideña", dias: 5, hora: "19:00", lugar_id: L.miguelito, imagen: null, creadoHace: 2 }),
+    {
+      ...evento({ id: "bbbb0530-0000-4000-8000-000000000006", slug: "yeguas-del-apocalipsis-desbocadas-retrospectiva", titulo: "Yeguas del Apocalipsis. Desbocadas. Retrospectiva", dias: 6, hora: "11:00", sitio: { texto: "Museo de la Ciudad de México", direccion: "Pino Suárez 30, Centro, Ciudad de México", lat: 19.4302, lng: -99.1335 }, imagen: null, creadoHace: 2 }),
+      ciudad: "Ciudad de México",
+    },
+  );
+}
+
 // OL-413 (bitácora 444): los dos lugares de los carteles del founder y un festival de una noche sin programa, para ver el alta con lectura del cartel
 // (Cumbiachella en Lunaria; Trayectos Interactivos por la dirección del Laboratorio Centro Histórico) y el festival sin programa en su ficha, en la
 // ficha de su lugar, en Agenda y en Inicio. Todo inventado salvo los nombres y las direcciones de los dos lugares. Solo con `RESPALDO_CARTELES=1`:

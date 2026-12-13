@@ -1,0 +1,6 @@
+/* «Ligar» (OL-530) es la píldora del panel (admin.module.css .pildora) en el renglón de lista, que no tiene áreas con nombre: su sitio es la
+   columna de la acción, la segunda. Con el `li` delante, como «Quitar» en las fichas de una persona (asignar.module.css): sin esto, el
+   `grid-area: accion` de la píldora la manda a una fila nueva, bajo el renglón (visto en la primera captura de la bitácora 564). */
+li > .ligar {
+  grid-area: auto;
+}
