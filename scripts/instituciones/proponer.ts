@@ -28,6 +28,14 @@
  *       inauguración (un evento ligado a la exposición; `hora_fin`, la de la inauguración); sin `hora`, es una exposición abierta (`datos.visita`)
  *       del primer al último día.
  *   `precio`: como lo dice la agenda; un rango («$300 a $700») o una cooperación con cifras se guardan enteros (`costoDeAgenda`, OL-522).
+ *   Artistas (OL-533; founder, 12 de diciembre de 2026: «Siempre se revisan artistas y se crean sus fichas»): ninguna carga se da por terminada
+ *   sin el paso de artistas. Cada evento trae `artistas` (fichas que ya existen, por su nombre o `{ "id": … }`, o artistas propuestos en este
+ *   archivo) o `sin_artista` con su motivo corto («película», «taller sin tallerista nombrado», «colectiva sin nombres»); un festival con sus
+ *   actos en el archivo no lo necesita (van en cada acto). Antes de exigirlo, el cargador liga solo (sin API, `src/lib/artistasDeEvento.ts`)
+ *   las fichas que nombran el título o la descripción (detector de OL-530) y las que el cruce de nombres de OL-440 reconoce en lo escrito
+ *   («Orquesta Sinfónica de San Luis» = «… de San Luis Potosí»). Un nombre escrito sin ficha ni propuesta es un error (antes se perdía sin
+ *   avisar). Un artista propuesto puede traer `eventos` [ids de eventos ya publicados]: al aceptarlo, la ficha nace ligada a ellos (OL-440).
+ *   El informe cuenta eventos con artista, fichas ligadas, propuestas nuevas y eventos sin artista con su motivo.
  *
  * La forma del archivo (`<carpeta>/propuestas.json`): ver `ArchivoPropuestas`. Las horas son de la ciudad; una `hora_fin` menor o igual que la
  * de inicio es del día siguiente (una fiesta hasta la 1:00).
@@ -39,7 +47,10 @@
  * --simular hace lo mismo y, si nada falla, sube las imágenes y escribe la corrida con sus propuestas. Si algo falla, no escribe nada. Si la
  * ciudad ya tiene propuestas con esa fuente, no vuelve a cargarlas (correrlo dos veces no repite nada).
  *
- * Uso: node scripts/instituciones/correr.mjs proponer <carpeta> --autor <id del admin> [--simular] [--salida <carpeta>]
+ * Con --simular --llave-publica (o simulando sin la llave de servicio en el entorno) lee como un visitante, con la llave pública: lo publicado;
+ * no comprueba que --autor sea admin ni si la fuente ya se cargó (OL-533: así se ensaya un archivo sin la llave de servicio).
+ *
+ * Uso: node scripts/instituciones/correr.mjs proponer <carpeta> --autor <id del admin> [--simular [--llave-publica]] [--salida <carpeta>]
  * Después: node scripts/instituciones/correr.mjs aceptar-corrida <corrida_id> --autor <id del admin> [--simular]
  */
 import { randomUUID } from "node:crypto";
@@ -47,6 +58,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DISCIPLINAS, TIPOS_ARTISTA, validarArtista } from "../../src/lib/artistas";
+import { cruzarEscrito, fichasParaLigar, ligadasPorTexto, type FichaParaLigar } from "../../src/lib/artistasDeEvento";
+import { COMO_CRUCE } from "../../src/lib/cruceArtistas";
 import { precioDeAgenda } from "../../src/lib/cargaEventos";
 import { FIN_DEL_DIA } from "../../src/lib/calendario";
 import { finEnPrograma } from "../../src/lib/claseEvento";
@@ -64,15 +77,32 @@ import { artistasPreparados, lugaresDeCiudad, prepararEvento, type CiudadDeEvent
 import { soloLectura } from "./cartelera-cdmx";
 import { guardarInforme, requerida } from "./entorno";
 
-const USO = "node scripts/instituciones/correr.mjs proponer <carpeta> --autor <id del admin> [--simular] [--salida <carpeta>]";
+const USO = "node scripts/instituciones/correr.mjs proponer <carpeta> --autor <id del admin> [--simular [--llave-publica]] [--salida <carpeta>]";
 export const ARCHIVO = "propuestas.json";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const HORA = /^\d{1,2}:\d{2}$/;
+/** OL-533: el motivo de un festival con actos sin artistas propios (van en cada acto). */
+export const MOTIVO_FESTIVAL = "festival: sus artistas van en cada acto";
 
 // ---------- la forma del archivo ----------
 export type LugarJson = { nombre: string; tipo?: string; detalle?: string; direccion?: string; lat?: number; lng?: number; redes?: string[]; url?: string };
-export type ArtistaJson = { nombre: string; disciplina?: string; detalle?: string; tipo?: string; redes?: string[]; url?: string; municipio?: string; obra?: string };
+export type ArtistaJson = {
+  nombre: string;
+  disciplina?: string;
+  detalle?: string;
+  tipo?: string;
+  redes?: string[];
+  url?: string;
+  municipio?: string;
+  obra?: string;
+  /** OL-533: los eventos YA PUBLICADOS donde se presenta (sus ids): al aceptar la propuesta, la ficha nace ligada a ellos, sin avisos (OL-440). */
+  eventos?: string[];
+  /** OL-533: es otra persona aunque su nombre se parezca al de dos fichas (sin esto, no se propone: no se adivina). */
+  nueva?: boolean;
+};
+/** Quién se presenta (OL-533): su nombre (una ficha que ya existe o un artista de este archivo) o, si hay dos parecidas, la ficha por su `id`. */
+export type QuienJson = string | { nombre?: string; id: string };
 /** Una función de una temporada o una sesión de un taller (OL-522), en la hora de la ciudad. */
 export type SesionJson = { fecha: string; hora: string; hora_fin?: string | null };
 export type EventoJson = {
@@ -98,8 +128,10 @@ export type EventoJson = {
   imagen?: string;
   /** Es un acto de este festival: el título de un festival del mismo archivo o uno ya registrado en la ciudad. */
   festival?: string;
-  /** Quién se presenta, por nombre: los artistas de este archivo o fichas que ya existen. */
-  artistas?: string[];
+  /** Quién se presenta (OL-533, obligatorio salvo `sin_artista`): los artistas de este archivo o fichas que ya existen. */
+  artistas?: QuienJson[];
+  /** OL-533: por qué no hay a quién ligar, en corto («película», «taller sin tallerista nombrado», «colectiva sin nombres»). */
+  sin_artista?: string;
 };
 export type ArchivoPropuestas = {
   /** El slug de la ciudad («san-luis-potosi»). */
@@ -118,16 +150,30 @@ export type FichaExistente = { id: string; nombre: string };
 export type FestivalRegistrado = { id: string; titulo: string };
 export type Contexto = {
   corrida: string;
-  ciudad: { nombre: string; zona: string };
+  ciudad: { nombre: string; zona: string; alias?: readonly string[] };
   leida: string;
-  artistas: readonly FichaExistente[];
+  /** Las fichas visibles de artista (OL-533: de todas las ciudades, con la suya; una sin ciudad cuenta como de esta). */
+  artistas: readonly FichaParaLigar[];
   lugares: readonly FichaExistente[];
   festivales: readonly FestivalRegistrado[];
   /** De cada imagen local del archivo («./x.jpg»), su URL ya subida (o la que tendría, simulando). */
   imagenes: ReadonlyMap<string, string>;
 };
 export type FilaPropuesta = { id: string; corrida_id: string; tipo: "lugar" | "artista" | "evento"; fuente: string; datos: Record<string, unknown>; estado: "propuesta" };
-export type Armado = { filas: FilaPropuesta[]; errores: string[]; notas: string[] };
+/**
+ * OL-533 · El paso de artistas, contado: de cada evento, con quién se liga y cómo, o por qué va sin artista. Lo dice el informe (y la bitácora de
+ * cada carga): «eventos con artista, fichas existentes ligadas, propuestas de artista nuevas, eventos sin artista con su motivo».
+ */
+export type ArtistasDeCarga = {
+  eventos: number;
+  conArtista: number;
+  /** Fichas que ya existen, ligadas: escritas en el archivo (por su nombre o su id), por el cruce de OL-440 o por el detector de OL-530. */
+  existentes: { escritas: number; cruce: number; detector: number };
+  /** Propuestas de artista nuevas de este archivo, y a cuántos eventos (de este archivo o ya publicados) van ligadas. */
+  nuevas: number;
+  sinArtista: { titulo: string; motivo: string }[];
+};
+export type Armado = { filas: FilaPropuesta[]; errores: string[]; notas: string[]; artistas: ArtistasDeCarga };
 
 const texto = (v: unknown, tope: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, tope) : "");
 const redesDe = (v: unknown): string[] => (Array.isArray(v) ? v.map((r) => urlSegura(r)).filter((u): u is string => !!u).slice(0, 8) : []);
@@ -252,7 +298,10 @@ export function armarPropuestas(archivo: ArchivoPropuestas, ctx: Contexto): Arma
     filas.push({ id: randomUUID(), tipo: "lugar", ...base, datos });
   }
 
-  // Artistas: uno que ya tiene ficha en la ciudad no se propone; los eventos se ligan a su ficha.
+  // Artistas: uno que ya tiene ficha en la ciudad (el mismo nombre o, por el cruce de OL-440, con apellidos de más, parte de un alias, el mismo
+  // grupo) no se propone; los eventos se ligan a su ficha. Uno que se parece a dos fichas no se adivina: o se liga por `id` o va `nueva: true`.
+  const fichas = fichasParaLigar(ctx.artistas, ciudad, ctx.ciudad.alias ?? []);
+  const cuenta: ArtistasDeCarga = { eventos: 0, conArtista: 0, existentes: { escritas: 0, cruce: 0, detector: 0 }, nuevas: 0, sinArtista: [] };
   const porNombre = new Map<string, { nombre: string; id?: string; propuesta?: string }>();
   for (const [i, a] of (archivo.artistas ?? []).entries()) {
     const nombre = texto(a.nombre, LIMITES_ARTISTA.nombre);
@@ -264,10 +313,17 @@ export function armarPropuestas(archivo: ArchivoPropuestas, ctx: Contexto): Arma
       errores.push(`artistas[${i}]: «${nombre}» está dos veces.`);
       continue;
     }
-    const ficha = ctx.artistas.find((x) => mismo(x.nombre, nombre));
-    if (ficha) {
-      notas.push(`«${nombre}» ya tiene ficha: no se propone; sus eventos se ligan a ella.`);
-      porNombre.set(normalizarNombre(nombre), { nombre: ficha.nombre, id: ficha.id });
+    const cruce = a.nueva === true ? [] : cruzarEscrito(nombre, fichas);
+    const unica = cruce.length === 1 ? cruce[0] : null;
+    if (unica?.ficha) {
+      const igual = normalizarNombre(unica.ficha.nombre) === normalizarNombre(nombre);
+      notas.push(igual ? `«${nombre}» ya tiene ficha: no se propone; sus eventos se ligan a ella.` : `«${nombre}» es la ficha «${unica.ficha.nombre}» (${COMO_CRUCE[unica.como]}): no se propone; sus eventos se ligan a ella.`);
+      if (Array.isArray(a.eventos) && a.eventos.length) notas.push(`«${nombre}» ya tiene ficha: sus eventos publicados (\`eventos\`) se ligan desde la ficha de cada evento («Quién») o en Administración › Eventos sin artista.`);
+      porNombre.set(normalizarNombre(nombre), { nombre: unica.ficha.nombre, id: unica.ficha.id });
+      continue;
+    }
+    if (unica?.ambiguas) {
+      errores.push(`artistas[${i}]: «${nombre}» se parece a ${unica.ambiguas.map((f) => `«${f.nombre}»`).join(" y ")}: si es una de ellas, liga sus eventos con su \`id\`; si es otra, ponle \`nueva: true\`.`);
       continue;
     }
     const disciplina = texto(a.disciplina, 40) || "por_completar";
@@ -282,21 +338,69 @@ export function armarPropuestas(archivo: ArchivoPropuestas, ctx: Contexto): Arma
     if (texto(a.obra, 300)) datos.obra = texto(a.obra, 300);
     const url = urlSegura(a.url) ?? urlFuente;
     if (url) datos.url = url;
+    // OL-533: los eventos ya publicados donde se presenta; al aceptarla, `aceptar_propuesta` la liga a ellos (OL-440, migración 20261021190000).
+    if (a.eventos !== undefined) {
+      const ids = Array.isArray(a.eventos) ? [...new Set(a.eventos.filter((x): x is string => typeof x === "string").map((x) => x.trim()))] : [];
+      if (!Array.isArray(a.eventos) || ids.length !== a.eventos.length || ids.some((x) => !UUID.test(x))) errores.push(`artistas[${i}]: \`eventos\` de «${nombre}» tiene que ser una lista de ids de eventos (uuid), sin repetir.`);
+      else if (ids.length) datos.eventos = ids;
+    }
     const id = randomUUID();
     filas.push({ id, tipo: "artista", ...base, datos });
+    cuenta.nuevas++;
     porNombre.set(normalizarNombre(nombre), { nombre, propuesta: id });
   }
-  const artistasDe = (nombres: unknown, de: string) =>
-    (Array.isArray(nombres) ? nombres : []).flatMap((n) => {
-      const nombre = texto(n, LIMITES_ARTISTA.nombre);
-      if (!nombre) return [];
+  /**
+   * Quién se presenta en un evento (OL-533): lo escrito en `artistas` (un artista de este archivo, la ficha del mismo nombre o la del cruce de
+   * OL-440; o la ficha por su `id`) y, además, lo que el detector de OL-530 encuentra en el título y la descripción. Lo escrito que no tiene ficha
+   * ni propuesta es un error: el nombre se perdía al publicar (así dejaron de crearse las fichas desde el 28 de noviembre, bitácora 565).
+   */
+  const artistasDe = (e: EventoJson, titulo: string, descripcion: string, de: string): { nombre: string; id?: string; propuesta?: string }[] => {
+    const salida: { nombre: string; id?: string; propuesta?: string }[] = [];
+    const ya = new Set<string>();
+    const sumar = (x: { nombre: string; id?: string; propuesta?: string }) => {
+      const clave = x.id ?? x.propuesta ?? normalizarNombre(x.nombre);
+      if (ya.has(clave)) return false;
+      ya.add(clave);
+      salida.push(x);
+      return true;
+    };
+    for (const q of Array.isArray(e.artistas) ? e.artistas : []) {
+      if (q && typeof q === "object") {
+        const id = typeof q.id === "string" ? q.id.trim() : "";
+        const ficha = fichas.porId.get(id);
+        if (!ficha) errores.push(`«${de}»: no hay una ficha visible de artista con el id ${id || "(vacío)"}.`);
+        else if (sumar({ nombre: ficha.nombre, id: ficha.id })) cuenta.existentes.escritas++;
+        continue;
+      }
+      const nombre = texto(q, LIMITES_ARTISTA.nombre);
+      if (!nombre) continue;
       const conocido = porNombre.get(normalizarNombre(nombre));
-      if (conocido) return [conocido];
-      const ficha = ctx.artistas.find((x) => mismo(x.nombre, nombre));
-      if (ficha) return [{ nombre: ficha.nombre, id: ficha.id }];
-      notas.push(`«${nombre}» (en «${de}») no tiene ficha ni está en \`artistas\`: no se ligará.`);
-      return [{ nombre }];
-    });
+      if (conocido) {
+        if (sumar(conocido) && conocido.id) cuenta.existentes.escritas++;
+        continue;
+      }
+      const cruce = cruzarEscrito(nombre, fichas);
+      for (const u of cruce) {
+        if (u.ficha) {
+          if (sumar({ nombre: u.ficha.nombre, id: u.ficha.id })) {
+            if (u.como === "igual") cuenta.existentes.escritas++;
+            else {
+              cuenta.existentes.cruce++;
+              notas.push(`«${u.nombre}» (en «${de}») se liga a la ficha «${u.ficha.nombre}» (${COMO_CRUCE[u.como]}).`);
+            }
+          }
+        } else if (u.ambiguas) errores.push(`«${de}»: «${u.nombre}» se parece a ${u.ambiguas.map((f) => `«${f.nombre}»`).join(" y ")}: pon la que es por su \`id\` ({ "id": "…" }).`);
+        else errores.push(`«${de}»: «${u.nombre}» no tiene ficha ni está en \`artistas\`: proponla en \`artistas\` (o quítala si no se presenta).`);
+      }
+    }
+    // El detector de OL-530 (y el tramo del título y la pista «con …» de OL-440): fichas que ya existen y el texto nombra.
+    for (const l of ligadasPorTexto({ titulo, descripcion }, fichas, [...ya])) {
+      if (!sumar({ nombre: l.nombre, id: l.id })) continue;
+      cuenta.existentes.detector++;
+      notas.push(`«${de}»: se liga a la ficha «${l.nombre}» (la nombra ${l.donde === "descripcion" ? "la descripción" : "el título"}).`);
+    }
+    return salida;
+  };
 
   // Eventos: primero los festivales (los actos apuntan a ellos), luego lo demás en el orden del archivo.
   const eventos = archivo.eventos ?? [];
@@ -338,8 +442,11 @@ export function armarPropuestas(archivo: ArchivoPropuestas, ctx: Contexto): Arma
     if (url) datos.url = url;
     const imagen = imagenDe(e, de);
     if (imagen) datos.imagen = imagen;
-    const artistas = artistasDe(e.artistas, titulo);
+    const artistas = artistasDe(e, titulo, texto(e.descripcion, LIMITES_EVENTO.descripcion), de);
     if (artistas.length) datos.artistas = artistas;
+    const motivo = texto(e.sin_artista, 120);
+    if (motivo && !artistas.length) datos.sin_artista = motivo;
+    else if (motivo) notas.push(`«${de}» trae \`sin_artista\` («${motivo}») pero se liga a ${artistas.map((a) => a.nombre).join(", ")}: se queda con sus artistas.`);
     return datos;
   };
   for (const [i, e] of eventos.entries()) {
@@ -393,13 +500,32 @@ export function armarPropuestas(archivo: ArchivoPropuestas, ctx: Contexto): Arma
     if (typeof f.datos.fin === "string" && Date.parse(f.datos.fin) > Date.parse(String(f.datos.termina))) f.datos.termina = f.datos.fin;
     delete f.datos.fin;
   }
-  return { filas, errores, notas };
+  // OL-533: cada evento dice quién se presenta o por qué no; sin una cosa ni otra, no se carga nada.
+  for (const f of filas) {
+    if (f.tipo !== "evento") continue;
+    const d = f.datos;
+    cuenta.eventos++;
+    if (Array.isArray(d.artistas) && d.artistas.length) {
+      cuenta.conArtista++;
+      continue;
+    }
+    // Un festival con sus actos en este archivo: los artistas van en cada acto.
+    if (!d.sin_artista && d.clase === "festival" && Number(d.actos) > 0) d.sin_artista = MOTIVO_FESTIVAL;
+    if (typeof d.sin_artista === "string") cuenta.sinArtista.push({ titulo: String(d.titulo), motivo: d.sin_artista });
+    else errores.push(`«${d.titulo}»: falta quién se presenta. Pon en \`artistas\` sus fichas (o propónlas en \`artistas\` del archivo) o, si no hay a quién nombrar, \`sin_artista\` con el motivo («película», «taller sin tallerista nombrado»…).`);
+  }
+  return { filas, errores, notas, artistas: cuenta };
 }
 
 /** El resumen que queda en la corrida (lo lee la bandeja y Corridas). */
-export function resumenDeCarga(filas: readonly FilaPropuesta[], archivo: string, imagenes: number): Record<string, unknown> {
+export function resumenDeCarga(filas: readonly FilaPropuesta[], archivo: string, imagenes: number, artistas?: ArtistasDeCarga): Record<string, unknown> {
   const eventos = filas.filter((f) => f.tipo === "evento");
+  // OL-533: el paso de artistas, contado (sin nombres): lo lee Corridas como el resto del resumen.
+  const paso = artistas
+    ? { paso_artistas: { eventos: artistas.eventos, con_artista: artistas.conArtista, fichas_ligadas: artistas.existentes.escritas + artistas.existentes.cruce + artistas.existentes.detector, propuestas_nuevas: artistas.nuevas, sin_artista: artistas.sinArtista.length } }
+    : {};
   return {
+    ...paso,
     fuente: "carga manual",
     archivo,
     lugares: filas.filter((f) => f.tipo === "lugar").length,
@@ -444,7 +570,27 @@ export async function comprobar(db: SupabaseClient, filas: readonly FilaPropuest
 }
 
 /** El informe: qué se crearía (o se creó), por tipo; cada evento con su cuándo; lo que falló y las notas. */
-export function lineasDeInforme(o: { simular: boolean; carpeta: string; ciudad: string; zona: string; corrida: string | null; filas: readonly FilaPropuesta[]; comprobadas: readonly Comprobacion[]; errores: readonly string[]; notas: readonly string[] }): string[] {
+/** OL-533: las líneas del paso de artistas (lo cuenta toda carga): eventos con artista, fichas ligadas, propuestas nuevas y lo que va sin artista. */
+export function lineasDeArtistas(a: ArtistasDeCarga): string[] {
+  const ligadas = a.existentes.escritas + a.existentes.cruce + a.existentes.detector;
+  const lineas = [
+    "## Artistas (OL-533: toda carga revisa sus artistas)",
+    "",
+    `- Eventos con artista: ${a.conArtista} de ${a.eventos}`,
+    `- Fichas existentes ligadas: ${ligadas} (escritas en el archivo ${a.existentes.escritas} · por el cruce de nombres ${a.existentes.cruce} · por el detector en título o descripción ${a.existentes.detector})`,
+    `- Propuestas de artista nuevas: ${a.nuevas}`,
+    `- Eventos sin artista: ${a.sinArtista.length}`,
+  ];
+  if (a.sinArtista.length) {
+    // Por motivo, de más a menos: así se ve de un vistazo si «sin artista» se está usando de más.
+    const porMotivo = new Map<string, string[]>();
+    for (const s of a.sinArtista) porMotivo.set(s.motivo, [...(porMotivo.get(s.motivo) ?? []), s.titulo]);
+    for (const [motivo, titulos] of [...porMotivo].sort((x, y) => y[1].length - x[1].length)) lineas.push(`  - ${motivo} (${titulos.length}): ${titulos.join(" · ")}`);
+  }
+  return lineas;
+}
+
+export function lineasDeInforme(o: { simular: boolean; carpeta: string; ciudad: string; zona: string; corrida: string | null; filas: readonly FilaPropuesta[]; comprobadas: readonly Comprobacion[]; errores: readonly string[]; notas: readonly string[]; artistas?: ArtistasDeCarga }): string[] {
   const cuenta = (t: string) => o.filas.filter((f) => f.tipo === t).length;
   const hora = (iso: unknown) => (typeof iso === "string" ? isoALocal(iso, o.zona).replace("T", " ").slice(0, 16) : "—");
   const comp = new Map(o.comprobadas.map((c) => [c.id, c]));
@@ -459,6 +605,7 @@ export function lineasDeInforme(o: { simular: boolean; carpeta: string; ciudad: 
     `- Propuestas: ${o.filas.length} (lugar ${cuenta("lugar")} · artista ${cuenta("artista")} · evento ${cuenta("evento")})`,
   ];
   if (o.errores.length) lineas.push("", "## Errores (no se escribe nada hasta corregirlos)", "", ...o.errores.map((e) => `- ${e}`));
+  if (o.artistas) lineas.push("", ...lineasDeArtistas(o.artistas));
   const malas = o.comprobadas.filter((c) => !c.ok);
   if (malas.length) lineas.push("", "## No pasan la comprobación de la bandeja", "", ...malas.map((c) => `- ${c.tipo} · ${c.nombre}: ${c.motivo}`));
   for (const tipo of ["lugar", "artista"] as const)
@@ -469,11 +616,14 @@ export function lineasDeInforme(o: { simular: boolean; carpeta: string; ciudad: 
       const d = f.datos;
       const c = comp.get(f.id);
       const que = d.clase === "festival" ? `FESTIVAL (${d.actos ?? 0} actos, hasta ${hora(d.termina)})` : d.marco_propuesto || d.marco ? `  acto de «${d.programa ?? (d.marco as { titulo?: string })?.titulo}» · ${d.clase}` : String(d.clase);
-      const quienes = Array.isArray(d.artistas) ? (d.artistas as { nombre: string; id?: string; propuesta?: string }[]).map((a) => `${a.nombre}${a.id ? " (ficha)" : a.propuesta ? " (propuesta)" : " (sin ficha)"}`).join(", ") : "";
+      const quienes = Array.isArray(d.artistas)
+        ? (d.artistas as { nombre: string; id?: string; propuesta?: string }[]).map((a) => `${a.nombre}${a.id ? " (ficha)" : a.propuesta ? " (propuesta)" : " (sin ficha)"}`).join(", ")
+        : "";
+      const sin = typeof d.sin_artista === "string" ? ` · sin artista: ${d.sin_artista}` : "";
       // Sin comprobar (el archivo tiene errores), lo que trae el archivo.
       const cuando = c?.cuando ?? `${hora(d.inicio)}${d.fin ? `–${hora(d.fin).slice(11)}` : ""}`;
       const costo = c?.costo ?? String(d.precio ?? "sin precio");
-      lineas.push(`- ${que} · ${cuando} · ${d.titulo} · ${d.lugar} · ${costo}${d.imagen ? " · con cartel" : ""}${quienes ? ` · con ${quienes}` : ""}${estado(f.id)}`);
+      lineas.push(`- ${que} · ${cuando} · ${d.titulo} · ${d.lugar} · ${costo}${d.imagen ? " · con cartel" : ""}${quienes ? ` · con ${quienes}` : ""}${sin}${estado(f.id)}`);
     }
   }
   // Lo que se publica distinto de lo escrito (OL-522): se lee antes del «sí», nunca después.
@@ -511,14 +661,24 @@ async function main() {
   if (!existsSync(ruta)) requerida(undefined, `${ruta}`, USO);
   const archivo = JSON.parse(readFileSync(ruta, "utf8")) as ArchivoPropuestas;
   const url = requerida(process.env.NEXT_PUBLIC_SUPABASE_URL, "NEXT_PUBLIC_SUPABASE_URL en .env", USO);
-  const llave = requerida(process.env.SUPABASE_SERVICE_ROLE_KEY, "SUPABASE_SERVICE_ROLE_KEY en .env", USO);
-  const real = createClient(url, llave, { auth: { persistSession: false, autoRefreshToken: false } });
-  // Simulando, nada se escribe aunque algo lo intente.
-  const db = simular ? soloLectura(real, (e) => console.error(`(simulación: no se escribió ${e.op} en ${e.tabla})`)) : real;
+  // OL-533: con --llave-publica (o simulando sin la llave de servicio) lee como cualquier visitante: lo publicado, nada más, y solo simula. No
+  // puede comprobar que --autor sea admin ni si la fuente ya se cargó (las corridas y las propuestas solo las lee la administración).
+  const publica = args.includes("--llave-publica") || (simular && !process.env.SUPABASE_SERVICE_ROLE_KEY);
+  if (publica && !simular) requerida(undefined, "--simular: con la llave pública solo se simula", USO);
+  const llave = publica ? requerida(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, "NEXT_PUBLIC_SUPABASE_ANON_KEY", USO) : requerida(process.env.SUPABASE_SERVICE_ROLE_KEY, "SUPABASE_SERVICE_ROLE_KEY en .env", USO);
+  const crudo = createClient(url, llave, { auth: { persistSession: false, autoRefreshToken: false } });
+  const aviso = (e: { op: string; tabla: string }) => console.error(`(simulación: no se escribió ${e.op} en ${e.tabla})`);
+  // Simulando, nada se escribe aunque algo lo intente; con la llave pública, ni siquiera lo que el guion lee para sí.
+  const real = publica ? soloLectura(crudo, aviso) : crudo;
+  const db = simular ? soloLectura(crudo, aviso) : crudo;
   const ahora = new Date();
+  const sinComprobar: string[] = [];
 
-  const perfil = await real.from("perfiles").select("rol").eq("id", autor).maybeSingle();
-  if ((perfil.data as { rol?: string } | null)?.rol !== "admin") throw new Error("--autor tiene que ser una cuenta de administración");
+  if (publica) sinComprobar.push("Con la llave pública: no se comprobó que --autor sea admin ni si esta fuente ya se cargó en la ciudad (lo comprueba la carga de verdad).");
+  else {
+    const perfil = await real.from("perfiles").select("rol").eq("id", autor).maybeSingle();
+    if ((perfil.data as { rol?: string } | null)?.rol !== "admin") throw new Error("--autor tiene que ser una cuenta de administración");
+  }
   const c = await real.from("ciudades").select("slug, nombre, lat, lng, zoom, zona, alias, parametros").eq("slug", texto(archivo.ciudad, 80)).maybeSingle();
   if (c.error || !c.data) throw new Error(`No hay una ciudad «${archivo.ciudad}»`);
   const f = c.data as Record<string, unknown>;
@@ -535,8 +695,8 @@ async function main() {
   };
   const nombres = [ciudad.nombre, ...ciudad.alias];
 
-  // ¿Ya se cargó? Las propuestas de la ciudad con esta fuente.
-  const corridas = await todas<{ id: string }>((a, b) => real.from("rutinas_corridas").select("id").eq("ciudad", ciudad.slug).range(a, b));
+  // ¿Ya se cargó? Las propuestas de la ciudad con esta fuente (con la llave pública no se ven: la lista sale vacía).
+  const corridas = publica ? [] : await todas<{ id: string }>((a, b) => real.from("rutinas_corridas").select("id").eq("ciudad", ciudad.slug).range(a, b));
   const fuente = texto(archivo.fuente, 120);
   const ya = corridas.length ? await real.from("propuestas").select("corrida_id").eq("fuente", fuente).in("corrida_id", corridas.map((x) => x.id)).limit(1) : { data: [], error: null };
   if (ya.error) throw new Error("No se pudieron leer las propuestas de la ciudad");
@@ -546,7 +706,9 @@ async function main() {
     process.exit(1);
   }
 
-  const artistas = await todas<FichaExistente>((a, b) => real.from("artistas").select("id, nombre").in("ciudad", nombres).eq("visible", true).range(a, b));
+  // OL-533: todas las fichas visibles (el detector de OL-530 liga también las de otra ciudad con nombre de dos palabras o más), con lo que usa el
+  // cruce de OL-440 (tipo, disciplina, detalle y descripción para los integrantes de un grupo).
+  const artistas = await todas<FichaParaLigar>((a, b) => real.from("artistas").select("id, nombre, ciudad, tipo, disciplina, detalle, descripcion").eq("visible", true).order("id").range(a, b));
   const lugares = await lugaresDeCiudad(real, ciudad);
   if (!lugares) throw new Error("No se pudieron leer los lugares de la ciudad");
   const fest = await real.from("eventos").select("id, titulo").eq("clase", "festival").in("ciudad", nombres).gte("termina", ahora.toISOString()).limit(200);
@@ -569,8 +731,21 @@ async function main() {
   const imagenes = new Map([...preparadas.keys()].map((n) => [n, `https://pendiente.invalid/${encodeURIComponent(n)}`]));
 
   const corridaId = randomUUID();
-  const armado = armarPropuestas(archivo, { corrida: corridaId, ciudad: { nombre: ciudad.nombre, zona: ciudad.zona }, leida: ahora.toISOString(), artistas, lugares, festivales: (fest.data ?? []) as FestivalRegistrado[], imagenes });
+  const armado = armarPropuestas(archivo, { corrida: corridaId, ciudad: { nombre: ciudad.nombre, zona: ciudad.zona, alias: ciudad.alias }, leida: ahora.toISOString(), artistas, lugares, festivales: (fest.data ?? []) as FestivalRegistrado[], imagenes });
   armado.errores.unshift(...erroresImagen);
+  armado.notas.push(...sinComprobar);
+  // OL-533: los eventos publicados que trae una propuesta de artista (`eventos`) existen y son de la ciudad.
+  const pedidos = [...new Set(armado.filas.flatMap((x) => (x.tipo === "artista" && Array.isArray(x.datos.eventos) ? (x.datos.eventos as string[]) : [])))];
+  if (pedidos.length) {
+    const r = await real.from("eventos").select("id, ciudad").in("id", pedidos);
+    if (r.error) throw new Error("No se pudieron leer los eventos que traen los artistas");
+    const vistos = new Map(((r.data ?? []) as { id: string; ciudad: string | null }[]).map((e) => [e.id, e.ciudad]));
+    for (const x of armado.filas.filter((y) => y.tipo === "artista" && Array.isArray(y.datos.eventos)))
+      for (const id of x.datos.eventos as string[]) {
+        if (!vistos.has(id)) armado.errores.push(`«${x.datos.nombre}»: no encontré el evento ${id} (\`eventos\`): ¿está publicado y visible?`);
+        else if (!nombres.some((n) => normalizarNombre(n) === normalizarNombre(vistos.get(id) ?? ""))) armado.notas.push(`«${x.datos.nombre}»: el evento ${id} es de ${vistos.get(id)}, no de ${ciudad.nombre}.`);
+      }
+  }
   const comprobadas = armado.errores.length ? [] : await comprobar(db, armado.filas, ciudad, lugares, autor, ahora);
   const falla = armado.errores.length > 0 || comprobadas.some((x) => !x.ok);
 
@@ -589,7 +764,7 @@ async function main() {
     const fin = new Date().toISOString();
     const r = await real
       .from("rutinas_corridas")
-      .insert({ id: corridaId, tipo: "agendas", ciudad: ciudad.slug, tope_usd: 0.01, gasto_usd: 0, creado_por: autor, parametros: { carga: "manual", fuente }, estado: "terminada", inicio: ahora.toISOString(), fin, resumen: resumenDeCarga(armado.filas, basename(carpeta), preparadas.size) })
+      .insert({ id: corridaId, tipo: "agendas", ciudad: ciudad.slug, tope_usd: 0.01, gasto_usd: 0, creado_por: autor, parametros: { carga: "manual", fuente }, estado: "terminada", inicio: ahora.toISOString(), fin, resumen: resumenDeCarga(armado.filas, basename(carpeta), preparadas.size, armado.artistas) })
       .select("id")
       .single();
     if (r.error) throw new Error(`No se pudo crear la corrida: ${r.error.message}`);
@@ -602,7 +777,7 @@ async function main() {
     escrita = corridaId;
   }
 
-  const lineas = lineasDeInforme({ simular, carpeta, ciudad: ciudad.nombre, zona: ciudad.zona, corrida: escrita, filas: armado.filas, comprobadas, errores: armado.errores, notas: armado.notas });
+  const lineas = lineasDeInforme({ simular, carpeta, ciudad: ciudad.nombre, zona: ciudad.zona, corrida: escrita, filas: armado.filas, comprobadas, errores: armado.errores, notas: armado.notas, artistas: armado.artistas });
   if (escrita) lineas.push("", "## Siguiente paso", "", "```", `node scripts/instituciones/correr.mjs aceptar-corrida ${escrita} --autor ${autor} --simular`, `node scripts/instituciones/correr.mjs aceptar-corrida ${escrita} --autor ${autor}`, "```");
   else if (!simular && falla) lineas.push("", "No se escribió nada: corrige lo de arriba y vuelve a correr.");
   console.log(lineas.join("\n"));

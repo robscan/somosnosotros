@@ -675,6 +675,9 @@ export function detalleCorrida(c: CorridaPanel, ahora: Date = new Date()): strin
   }
   // OL-509: los trozos de un PDF del mes que salieron vacíos dos veces (el aviso dice cuáles).
   const vacios = c.tipo === "agendas" ? Math.max(0, Math.round(Number(c.resumen.trozos_vacios) || 0)) : 0;
+  // OL-533: los eventos que la corrida (o la carga desde JSON) propuso sin artista: el paso de artistas se lee aquí, sin abrir la bandeja.
+  const paso = c.tipo === "agendas" && c.resumen.paso_artistas && typeof c.resumen.paso_artistas === "object" ? (c.resumen.paso_artistas as Record<string, unknown>) : null;
+  const sinArtista = paso ? Math.max(0, Math.round(Number(paso.sin_artista) || 0)) : 0;
   return unir([
     mayuscula(cuando(c.fin ?? c.creado_en, ahora)),
     parametros,
@@ -682,6 +685,7 @@ export function detalleCorrida(c: CorridaPanel, ahora: Date = new Date()): strin
     contar(c.aceptadas, "aceptado", "aceptados"),
     contar(c.por_revisar, "por revisar", "por revisar"),
     contar(vacios, "trozo sin eventos", "trozos sin eventos"),
+    contar(sinArtista, "evento sin artista", "eventos sin artista"),
     c.tipo === "carteles" ? lineaInstagram(c.resumen) : null,
     `${usd(c.gasto_usd)} USD`,
   ]);
