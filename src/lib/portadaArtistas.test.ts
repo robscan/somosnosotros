@@ -18,7 +18,8 @@ let n = 0;
 const evento = (extra: Partial<EventoSemana> = {}): EventoSemana => {
   n += 1;
   const inicio = extra.inicio ?? local(1);
-  return { id: `e${n}`, titulo: `Evento ${n}`, inicio, fin: null, termina: new Date(Date.parse(inicio) + 3 * 3600000).toISOString(), zona: ZONA, clase: "puntual", creado_en: hace(30), visible: true, lugar_id: "l1", lugar: { visible: true, privado: false }, sitio: "CEART San Luis", ...extra };
+  // Con su fin (2 horas): el cuándo dice solo la hora de inicio, «Mañana · 6:00 pm», sin el rango (gestor, OL-528, como el prototipo firmado).
+  return { id: `e${n}`, titulo: `Evento ${n}`, inicio, fin: new Date(Date.parse(inicio) + 2 * 3600000).toISOString(), termina: new Date(Date.parse(inicio) + 3 * 3600000).toISOString(), zona: ZONA, clase: "puntual", creado_en: hace(30), visible: true, lugar_id: "l1", lugar: { visible: true, privado: false }, sitio: "CEART San Luis", ...extra };
 };
 /** Una exposición abierta de `desde` a `hasta` (días desde hoy). */
 const expo = (desde: number, hasta: number, extra: Partial<EventoSemana> = {}): EventoSemana => evento({ clase: "exposicion", inicio: local(desde, "10:00"), fin: local(hasta, "23:59"), termina: local(hasta, "23:59"), ...extra });

@@ -33,3 +33,8 @@
 .aparte {
   margin-top: var(--espacio-7);
 }
+/* El primer bloque bajo la cabecera (`aparte="primero"`, Artistas, OL-528): el título ya trae 10px de aire arriba (`.titulo`); con 20 más, su
+   texto queda a la altura del título del primer carril de Inicio (32px bajo la cabecera), no 10px más abajo. */
+.primero {
+  margin-top: var(--espacio-5);
+}

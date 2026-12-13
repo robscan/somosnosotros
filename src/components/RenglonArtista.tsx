@@ -56,8 +56,8 @@ export default function RenglonArtista({ artista: a, boton, veces, cita }: Props
         </span>
         <span className={styles.donde}>
           <IconoPin width={15} height={15} />
-          <span className={styles.titulo}>{cita.titulo}</span>
-          <span>· {cita.sitio}</span>
+          <span className={styles.lugar}>{cita.sitio}</span>
+          <span>· {cita.titulo}</span>
         </span>
         {sello && <Chip variante="sello">{sello}</Chip>}
       </Renglon>

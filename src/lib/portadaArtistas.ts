@@ -75,7 +75,7 @@ export function citasDe(eventos: readonly EventoSemana[], ahora: Date): Cita[] {
   const citas: Cita[] = [];
   for (const e of vigentes.filter((x) => !esExposicion(x) && eventoEstaSemana(x, ahora))) {
     const desde = Math.max(Date.parse(e.inicio), ahora.getTime());
-    citas.push({ evento: e, cuando: formatearCuando(e.inicio, e.fin, ahora, e.zona), motivo: "fecha", dia: diaLocal(new Date(desde), e.zona), hora: Date.parse(e.inicio) });
+    citas.push({ evento: e, cuando: formatearCuando(e.inicio, null, ahora, e.zona), motivo: "fecha", dia: diaLocal(new Date(desde), e.zona), hora: Date.parse(e.inicio) });
   }
   const expos = exposicionesDeLaPortada(vigentes.filter(esExposicion), ahora);
   for (const { evento: e, motivo } of expos.aLaVista) {

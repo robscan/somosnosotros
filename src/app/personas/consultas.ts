@@ -2,7 +2,7 @@ import "server-only";
 import type { EventoAgenda } from "@/lib/agenda";
 import { conLoDeSusActos } from "@/lib/cargarSedes";
 import { conProximaFecha, type Disciplina, type FechaDeArtista, type ProximaFecha, type TipoArtista } from "@/lib/artistas";
-import { sitioEnLista } from "@/lib/eventos";
+import { sitioEnLista, type Clase } from "@/lib/eventos";
 import { eventoPaso, filtroSinPasar } from "@/lib/fechas";
 import { esUuid } from "@/lib/formulario";
 import { conProximo, type ProximoEvento } from "@/lib/lugares";
@@ -17,7 +17,7 @@ export type Persona = { perfil: PerfilPublico; eventos: EventoAgenda[]; interesa
 type FilaEvento = { id: string; slug: string; titulo: string; inicio: string; fin: string | null; zona: string; imagen: string | null; precio: string | null; lugar_id: string | null; sitio_texto: string | null; sitio_direccion: string | null; sitio_reservado: boolean; creado_en: string; evento_padre_id?: string | null; lugar: { nombre: string; portada: string | null } | { nombre: string; portada: string | null }[] | null; sedes?: { nombre: string }[]; sesiones?: SesionGuardada[] | null };
 type Cliente = NonNullable<Awaited<ReturnType<typeof clienteServidor>>>;
 type FilaFecha = { artista_id: string; evento: FechaEvento | FechaEvento[] | null };
-type FechaEvento = { id: string; titulo: string; inicio: string; zona: string; sitio_texto: string | null; sitio_direccion: string | null; sitio_reservado: boolean; lugar: { nombre: string } | { nombre: string }[] | null };
+type FechaEvento = { id: string; titulo: string; inicio: string; fin: string | null; clase: Clase | null; zona: string; sitio_texto: string | null; sitio_direccion: string | null; sitio_reservado: boolean; lugar: { nombre: string } | { nombre: string }[] | null };
 
 const uno = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
@@ -33,7 +33,7 @@ async function conProximasFechas(supabase: Cliente, artistas: ArtistaSeguido[]):
   if (artistas.length === 0) return artistas;
   const { data } = await supabase
     .from("eventos_artistas")
-    .select("artista_id, evento:eventos!inner(id, titulo, inicio, zona, sitio_texto, sitio_direccion, sitio_reservado, lugar:lugares(nombre))")
+    .select("artista_id, evento:eventos!inner(id, titulo, inicio, fin, clase, zona, sitio_texto, sitio_direccion, sitio_reservado, lugar:lugares(nombre))")
     .in("artista_id", artistas.map((a) => a.id))
     .eq("evento.visible", true)
     .or(filtroSinPasar(), { referencedTable: "evento" })
@@ -44,7 +44,7 @@ async function conProximasFechas(supabase: Cliente, artistas: ArtistaSeguido[]):
     const e = uno(fila.evento);
     if (!e) continue;
     const lugar = uno(e.lugar);
-    fechas.push({ artista_id: fila.artista_id, evento: { id: e.id, titulo: e.titulo, inicio: e.inicio, zona: e.zona, sitio: sitioEnLista({ lugar: lugar ? { nombre: lugar.nombre, portada: null } : null, sitio_texto: e.sitio_texto, sitio_direccion: e.sitio_direccion, sitio_reservado: e.sitio_reservado }) } });
+    fechas.push({ artista_id: fila.artista_id, evento: { id: e.id, titulo: e.titulo, inicio: e.inicio, fin: e.fin, clase: e.clase, zona: e.zona, sitio: sitioEnLista({ lugar: lugar ? { nombre: lugar.nombre, portada: null } : null, sitio_texto: e.sitio_texto, sitio_direccion: e.sitio_direccion, sitio_reservado: e.sitio_reservado }) } });
   }
   return conProximaFecha(artistas, fechas);
 }

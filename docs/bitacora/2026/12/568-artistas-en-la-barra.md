@@ -21,7 +21,7 @@ oportuno que aplicaste en inicio.» Prototipo aprobado (bitácora 562); «Si» e
 3. **Orden de los bloques:** con 3 artistas o más en la semana, la semana (y su plegado) va primero; con menos, los destacados.
 4. **Los criterios de Inicio** (`lib/portadaArtistas.ts`, puro y probado; reusa `destacadoVigente`, `exposicionesDeLaPortada` y
    `cuandoDeExposicion` de `portadaInicio.ts`):
-   - *Nada se repite:* un destacado con fecha esta semana se queda en destacados con su fecha en violeta en la tarjeta («Hoy · 6:00–8:00 pm»)
+   - *Nada se repite:* un destacado con fecha esta semana se queda en destacados con su fecha en violeta en la tarjeta («Hoy · 6:00 pm»)
      y no sale en la semana ni en el plegado. Sin fecha, la tarjeta lleva su género.
    - *Lo más pronto primero:* cada artista sale una vez, con su cita más próxima; la lista va por fecha.
    - *Lo que dura se pliega:* a la vista, las exposiciones que cierran en 7 días o menos («Últimos días · hasta el mar 15 de dic») o que
@@ -39,8 +39,8 @@ oportuno que aplicaste en inicio.» Prototipo aprobado (bitácora 562); «Si» e
      hay más que la cabecera y una franja (un título de grupo o la tira). Comprobado midiendo las franjas pegadas en las capturas 03, 04 y 05.
    - (b) *La cuenta, igual en todos:* «Título · N» en `ui/Grupo` y en `ui/Plegado` (nueva prop `numero`, que va dentro del título en vez del
      «N exposiciones» de abajo).
-   - (c) *En el renglón, el lugar entero y el título recortado* (`RenglonArtista.module.css`). Si el lugar solo no cabe, deja al título unas
-     letras y los dos se cortan con «…». El cuándo no se corta: si es largo («Nueva · hasta el vie 15 de ene de 2027») parte renglón (nueva
+   - (c) *En el renglón, el lugar entero y el título recortado:* tras la revisión del gestor (abajo), primero el lugar y luego el título, con
+     un solo «…» al final de la línea. El cuándo no se corta: si es largo («Nueva · hasta el vie 15 de ene de 2027») parte renglón (nueva
      clase `corrido` de `ui/Renglon`, la misma regla que ya usa la letra grande).
    - (d) *Una sola cifra en el directorio:* la del título. Se quitó el «N artistas» suelto y «Ver más» ya no repite cuántos quedan.
    - (e) *Los filtros valen para los grupos:* disciplina y detalle filtran destacados, semana y plegado como el directorio; el grupo que
@@ -87,17 +87,19 @@ del respaldo nunca estuvo en orden alfabético); ahora ordena por la fila entera
 Comparadas con las del prototipo (562): mismo orden de piezas, misma tarjeta, mismas dos líneas del renglón.
 
 - `01-barra-artistas-semana-primero.png`: arriba, ciudad y Filtros; «Con eventos esta semana · 6» primero (6 artistas): 0Backside0 «Hoy ·
-  7:00–9:00 pm», Colectivo Grafito e Inés Toral «Nueva · hasta el vie 15 de ene de 2027» (parte renglón), Abril Merlot «Mañana», Mara Ibarra
-  «Últimos días · hasta el mar 15 de dic», Aaron Cadena. Lugar entero o casi, título recortado («Macar… · Teatro del Centro de Difus…»). Abajo,
+  7:00 pm», Colectivo Grafito e Inés Toral «Nueva · hasta el vie 15 de ene de 2027» (parte renglón), Abril Merlot «Mañana», Mara Ibarra
+  «Últimos días · hasta el mar 15 de dic», Aaron Cadena «jue 17 de dic · 6:00 pm». Primero el lugar y luego el título («ACHE Galería · Inauguración de
+  Uno…»; con un lugar largo, «Teatro del Centro de Difusión Cultu…» y del título nada). El título, al cuerpo del primer carril de Inicio. Abajo,
   la barra de cuatro con Artistas encendido.
 - `02-artistas-entera.png`: la pantalla entera (la barra de abajo sale a media foto: así pinta Playwright lo fijo en una foto de página
   entera). Semana, plegado cerrado, destacados, «Todos los artistas · 10» con la tira y los grupos de letra.
-- `03-destacado-con-fecha.png`: el carril: Pimpolina (elegida hace 2 días) con «mar 15 de dic · 6:00–8:0…» y Clown; la Orquesta (novedad) con
-  «Hoy · 6:00–8:00 pm» y «Nuevo audio»; Feleal (su fecha es dentro de 7 días) con su género. Ninguno de los tres sale en la semana.
+- `03-destacado-con-fecha.png`: el carril: Pimpolina (elegida hace 2 días) con «mar 15 de dic · 6:00 pm» y Clown; la Orquesta (novedad) con
+  «Hoy · 6:00 pm» y «Nuevo audio»; Feleal (su fecha es dentro de 7 días) con su género. Ninguno de los tres sale en la semana.
 - `04-siguen-en-exposicion-abierto.png`: el plegado abierto arriba, bajo la cabecera: Lía Montes «Hasta el vie 8 de ene de 2027» y Taller
   Barro Vivo «Hasta el mié 10 de feb de 2027». Ningún título de la semana pegado encima.
 - `05-directorio-tira-pegada.png`: en el directorio, la cabecera recogida y la tira pegada bajo ella con «A» iluminada; los títulos de letra
-  (C, F, L, M, O) pasan sin pegarse.
+  (C, F, L, M, O) pasan sin pegarse. Las exposiciones ya abiertas dicen «Hasta el vie 15 de ene de 2027 · MUNI…», «Hasta el mar 15 de dic»;
+  «Próximo:» solo lo que no ha empezado (Feleal, «Próximo: sáb 19 de dic · 7:00 pm»).
 - `06-destacados-primero.png`: con Música (2 en la semana, menos de 3): los destacados primero (Orquesta y Feleal), después «Con eventos esta
   semana · 2»; sin plegado (ninguna exposición de música).
 - `07-filtro-artes-visuales.png`: con Artes visuales: sin carril de destacados (ninguno de esa disciplina), la semana con 4, el plegado con 2 y
@@ -119,16 +121,34 @@ novedades.
 
 ## Por confirmar
 
-1. **El cuándo con rango de hora** («Hoy · 6:00–8:00 pm»), como en Inicio (`formatearCuando`); el prototipo decía «Mañana · 6:00 pm». Se
-   dejó igual que Inicio para no tener dos maneras.
+1. (Resuelto por el gestor: el cuándo, solo la hora de inicio.)
 2. **«Siguen en exposición» va justo tras la semana**, antes de los destacados cuando la semana va primero (el plegado es parte de la semana).
 3. **El carril de destacados no lleva cifra** (como «Hoy» en Inicio); los grupos de renglones sí.
 4. **Sin el respaldo de «seguidores»** que tenía la tira vieja: si no hay destacados vigentes, no hay carril (lo vacío no se ve).
 5. **Lo quitado no vuelve** salvo con una novedad posterior: es la regla de la base desde OL-285 y se dejó así.
 6. **Las novedades** («Nuevo audio») de los renglones de la semana solo para artistas de la ciudad (la función de la base va por ciudad).
-7. **Un lugar larguísimo** recorta también el lugar (deja al título unas letras): «lugar entero» se cumple siempre que quepa en la línea.
-8. Visto de paso, sin tocar: en el directorio, una exposición ya abierta dice «Próximo: dom 6 de dic · 12:00 am» (fecha pasada, la de
-   apertura). Es de antes de esta pieza (`conProximaFecha`).
+7. **Un lugar más largo que la línea** se corta con «…» (y del título no se ve nada).
+8. **Un evento que ya empezó** (sigue hoy) dice en el directorio su día y su hora sin «Próximo» («Hoy · 11:00 am · Casa»); una exposición o un
+   festival ya abiertos, «Hasta el …». La regla vale también en «Tus artistas» del perfil (misma función, `personas/consultas.ts`).
+
+## Revisión del gestor (13 de diciembre, mismo día)
+
+Cuatro correcciones tras ver las capturas, en un commit encima del primero:
+
+1. **La línea de dónde, al revés:** primero el lugar, entero, y después el título del evento con lo que sobre, con un solo «…» al final
+   («ACHE Galería · Inauguración de Uno…»). Antes el título conservaba cinco letras («Macar… · Teatro del Centro de Difus…») y solo hacía
+   ruido. `RenglonArtista` (la semana y el plegado, los únicos renglones de esta pieza con cuándo y dónde en dos líneas); el CSS solo corta con
+   «…» un lugar más largo que la línea.
+2. **El cuándo, solo la hora de inicio**, como el prototipo firmado: «Hoy · 7:00 pm», «Mañana · 7:30 pm», «jue 17 de dic · 6:00 pm»; también
+   en la tarjeta del destacado («mar 15 de dic · 6:00 pm»). Las exposiciones siguen con «Nueva · hasta …», «Últimos días · hasta …»,
+   «Hasta …».
+3. **«Próximo:» con fecha pasada en el directorio:** `textoProximaFecha` (`lib/artistas.ts`) dice «Próximo:» solo de lo que no ha empezado; una
+   exposición o un festival ya abiertos dicen «Hasta el <cierre>» con la misma regla que la semana (`cuandoDePeriodo`). El directorio y «Tus
+   artistas» del perfil leen ahora `fin` y `clase` de cada fecha. Prueba nueva en `artistas.test.ts`.
+4. **El aire sobre el primer grupo:** la semana, cuando va primero, lleva `aparte="primero"` (`ui/Grupo`): su texto queda 30px bajo la
+   cabecera, como el título del primer carril de Inicio (medido: Inicio 138, antes Artistas 149, ahora 138, con la cabecera en 108).
+
+Capturas rehechas (las 8, para que todas digan lo mismo); el guion de capturas, «todo bien».
 
 ## Lo que no se pudo probar
 
