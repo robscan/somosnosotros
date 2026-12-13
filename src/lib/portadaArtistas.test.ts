@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import type { ArtistaResumen } from "./artistas";
+import { citasDe, cumpleFiltro, destacadoArtistaVigente, eventoEstaSemana, mejorCita, portadaDeArtistas, semanaDeArtistas, type AparicionSemana, type DestacadoArtista, type EventoSemana, type FichaSemana } from "./portadaArtistas";
+
+// Sábado 12 de diciembre de 2026, 12:00 en San Luis Potosí (UTC−6).
+const AHORA = new Date("2026-12-12T18:00:00Z");
+const ZONA = "America/Mexico_City";
+const DIA = 86400000;
+const hace = (dias: number) => new Date(AHORA.getTime() - dias * DIA).toISOString();
+/** Un instante local de San Luis: `dias` desde hoy, a esa hora. */
+const local = (dias: number, hora = "18:00") => {
+  const d = new Date(`2026-12-12T${hora}:00-06:00`);
+  return new Date(d.getTime() + dias * DIA).toISOString();
+};
+
+const ficha = (id: string, extra: Partial<FichaSemana> = {}): FichaSemana => ({ id, slug: id, nombre: id, disciplina: "musica", detalle: "Rock", tipo: "solista", foto: `https://img/${id}.jpg`, visible: true, ...extra });
+let n = 0;
+const evento = (extra: Partial<EventoSemana> = {}): EventoSemana => {
+  n += 1;
+  const inicio = extra.inicio ?? local(1);
+  return { id: `e${n}`, titulo: `Evento ${n}`, inicio, fin: null, termina: new Date(Date.parse(inicio) + 3 * 3600000).toISOString(), zona: ZONA, clase: "puntual", creado_en: hace(30), visible: true, lugar_id: "l1", lugar: { visible: true, privado: false }, sitio: "CEART San Luis", ...extra };
+};
+/** Una exposición abierta de `desde` a `hasta` (días desde hoy). */
+const expo = (desde: number, hasta: number, extra: Partial<EventoSemana> = {}): EventoSemana => evento({ clase: "exposicion", inicio: local(desde, "10:00"), fin: local(hasta, "23:59"), termina: local(hasta, "23:59"), ...extra });
+const ap = (artista: FichaSemana, e: EventoSemana): AparicionSemana => ({ artista, evento: e });
+const resumen = (f: FichaSemana): ArtistaResumen => ({ id: f.id, slug: f.slug, nombre: f.nombre, disciplina: f.disciplina, detalle: f.detalle, tipo: f.tipo, foto: f.foto });
+const elegido = (id: string, diasDesde: number, extra: Partial<DestacadoArtista> = {}): DestacadoArtista => ({ id, motivo: "elegido", hasta: local(14), van: 0, novedad_id: null, proveedor: null, novedad_creado_en: null, desde: hace(diasDesde), ...extra });
+const SIN_FILTRO = { hace: null, que: null };
+
+describe("Artistas: la semana (OL-528)", () => {
+  it("entra lo de hoy al día +6 y lo que está en curso; no lo que ya terminó ni lo de dentro de 7 días", () => {
+    expect(eventoEstaSemana(evento({ inicio: local(0, "20:00") }), AHORA)).toBe(true);
+    expect(eventoEstaSemana(evento({ inicio: local(6, "20:00") }), AHORA)).toBe(true);
+    expect(eventoEstaSemana(evento({ inicio: local(7, "10:00") }), AHORA)).toBe(false);
+    expect(eventoEstaSemana(evento({ inicio: local(0, "11:00"), termina: local(0, "14:00") }), AHORA)).toBe(true);
+    expect(eventoEstaSemana(evento({ inicio: local(0, "08:00"), termina: local(0, "11:00") }), AHORA)).toBe(false);
+  });
+
+  it("cuenta a quien viene de otra ciudad y a quien no tiene foto (sale con el símbolo SN); no a lo oculto ni a lo de un lugar privado", () => {
+    const fuera = ficha("joca", { foto: null });
+    const oculto = ficha("oculto", { visible: false });
+    const privado = ficha("privado");
+    const { aLaVista } = semanaDeArtistas([ap(fuera, evento()), ap(oculto, evento()), ap(privado, evento({ lugar: { visible: true, privado: true } }))], AHORA);
+    expect(aLaVista.map((r) => r.artista.id)).toEqual(["joca"]);
+    expect(aLaVista[0].artista.foto).toBeNull();
+  });
+
+  it("cada artista sale una vez, con lo más pronto, y la lista va por fecha y dice cuándo y dónde", () => {
+    const a = ficha("tres60");
+    const b = ficha("yanel");
+    const c = ficha("cristina");
+    const { aLaVista } = semanaDeArtistas(
+      [ap(a, evento({ inicio: local(4, "19:00") })), ap(a, evento({ inicio: local(1, "18:00"), titulo: "Sueño de Navidad" })), ap(b, evento({ inicio: local(1, "11:00") })), ap(c, expo(-40, 3, { titulo: "Improntas de la memoria" }))],
+      AHORA,
+    );
+    expect(aLaVista.map((r) => r.artista.id)).toEqual(["yanel", "tres60", "cristina"]);
+    expect(aLaVista[1].cita).toMatchObject({ cuando: "Mañana · 6:00 pm", motivo: "fecha", evento: { titulo: "Sueño de Navidad", sitio: "CEART San Luis" } });
+    expect(aLaVista[2].cita).toMatchObject({ cuando: "Últimos días · hasta el mar 15 de dic", motivo: "ultimos" });
+  });
+});
+
+describe("Artistas: lo que dura se pliega (OL-528)", () => {
+  it("a la vista, las exposiciones que cierran en 7 días o menos o abrieron en los últimos 7; las demás, en «Siguen en exposición»", () => {
+    const cierra = ficha("cierra");
+    const nueva = ficha("nueva");
+    const larga = ficha("larga");
+    const otraLarga = ficha("otra-larga");
+    const { aLaVista, siguen } = semanaDeArtistas([ap(cierra, expo(-30, 7)), ap(nueva, expo(-3, 60)), ap(larga, expo(-30, 50)), ap(otraLarga, expo(-30, 43))], AHORA);
+    expect(aLaVista.map((r) => [r.artista.id, r.cita.motivo])).toEqual([
+      ["nueva", "nueva"],
+      ["cierra", "ultimos"],
+    ]);
+    // La que cierra antes, primero; dicen hasta cuándo.
+    expect(siguen.map((r) => r.artista.id)).toEqual(["otra-larga", "larga"]);
+    expect(siguen[0].cita.cuando).toBe("Hasta el dom 24 de ene de 2027");
+  });
+
+  it("quien expone en una larga y además tiene una fecha esta semana sale con la fecha y no se repite en el plegado", () => {
+    const a = ficha("a");
+    const citas = citasDe([expo(-30, 50), evento({ inicio: local(2, "19:00") })], AHORA);
+    expect(mejorCita(citas)?.motivo).toBe("fecha");
+    const { aLaVista, siguen } = semanaDeArtistas([ap(a, expo(-30, 50)), ap(a, evento({ inicio: local(2, "19:00") }))], AHORA);
+    expect(aLaVista.map((r) => r.artista.id)).toEqual(["a"]);
+    expect(siguen).toEqual([]);
+  });
+});
+
+describe("Artistas: los destacados caducan (OL-528)", () => {
+  it("el elegido por la administración, 7 días o menos desde que se eligió; sin la fecha no sale", () => {
+    expect(destacadoArtistaVigente(elegido("x", 6), AHORA)).toBe(true);
+    expect(destacadoArtistaVigente(elegido("x", 8), AHORA)).toBe(false);
+    expect(destacadoArtistaVigente(elegido("x", 2, { desde: null }), AHORA)).toBe(false);
+    expect(destacadoArtistaVigente(elegido("x", 2, { hasta: hace(1) }), AHORA)).toBe(false);
+  });
+  it("la novedad, de los últimos 7 días; por asistentes, 3 personas o más", () => {
+    const novedad = (dias: number): DestacadoArtista => ({ id: "x", motivo: "novedad", hasta: null, van: 0, novedad_id: "n", proveedor: "youtube", novedad_creado_en: hace(dias) });
+    expect(destacadoArtistaVigente(novedad(6.9), AHORA)).toBe(true);
+    expect(destacadoArtistaVigente(novedad(7), AHORA)).toBe(false);
+    const asistentes = (van: number): DestacadoArtista => ({ id: "x", motivo: "asistentes", hasta: null, van, novedad_id: null, proveedor: null, novedad_creado_en: null });
+    expect(destacadoArtistaVigente(asistentes(3), AHORA)).toBe(true);
+    expect(destacadoArtistaVigente(asistentes(2), AHORA)).toBe(false);
+  });
+  it("sin foto no entra; lo caducado no sale; se respeta el orden de la tira", () => {
+    const conFoto = ficha("hutch");
+    const sinFoto = ficha("sin-foto", { foto: null });
+    const viejo = ficha("viejo");
+    const laura = ficha("laura");
+    const p = portadaDeArtistas({ tira: [elegido("laura", 1), elegido("sin-foto", 1), elegido("viejo", 20), elegido("hutch", 3)], fichas: [conFoto, sinFoto, viejo, laura].map(resumen), apariciones: [], filtro: SIN_FILTRO, ahora: AHORA });
+    expect(p.destacados.map((t) => t.id)).toEqual(["laura", "hutch"]);
+  });
+});
+
+describe("Artistas: nada se repite y el orden de los bloques (OL-528)", () => {
+  it("un destacado con fecha esta semana se queda en destacados con su fecha en la tarjeta y no sale en la semana", () => {
+    const hutch = ficha("hutch");
+    const otro = ficha("otro");
+    const p = portadaDeArtistas({ tira: [elegido("hutch", 1)], fichas: [resumen(hutch)], apariciones: [ap(hutch, evento({ inicio: local(1, "18:00") })), ap(otro, evento({ inicio: local(2) }))], filtro: SIN_FILTRO, ahora: AHORA });
+    expect(p.destacados).toHaveLength(1);
+    expect(p.destacados[0]).toMatchObject({ id: "hutch", detalle: "Mañana · 6:00 pm", cuando: true });
+    expect(p.semana.map((r) => r.artista.id)).toEqual(["otro"]);
+  });
+  it("un destacado sin fecha esta semana lleva su género, sin fecha", () => {
+    const hutch = ficha("hutch", { detalle: "DJ de post-punk" });
+    const p = portadaDeArtistas({ tira: [elegido("hutch", 1)], fichas: [resumen(hutch)], apariciones: [], filtro: SIN_FILTRO, ahora: AHORA });
+    expect(p.destacados[0].cuando).toBeUndefined();
+    expect(p.destacados[0].genero).toBe("DJ de post-punk");
+  });
+  it("con 3 artistas o más esta semana, la semana va primero; con menos, los destacados", () => {
+    const semana = ["a", "b", "c"].map((id, i) => ap(ficha(id), evento({ inicio: local(i + 1) })));
+    const con3 = portadaDeArtistas({ tira: [elegido("d", 1)], fichas: [resumen(ficha("d"))], apariciones: semana, filtro: SIN_FILTRO, ahora: AHORA });
+    expect(con3.semanaPrimero).toBe(true);
+    const con2 = portadaDeArtistas({ tira: [elegido("d", 1)], fichas: [resumen(ficha("d"))], apariciones: semana.slice(0, 2), filtro: SIN_FILTRO, ahora: AHORA });
+    expect(con2.semanaPrimero).toBe(false);
+    // Lo que queda tras quitar a los destacados es lo que cuenta: 3 con uno destacado son 2.
+    const conDestacado = portadaDeArtistas({ tira: [elegido("a", 1)], fichas: [resumen(ficha("a"))], apariciones: semana, filtro: SIN_FILTRO, ahora: AHORA });
+    expect(conDestacado.semana).toHaveLength(2);
+    expect(conDestacado.semanaPrimero).toBe(false);
+    // Lo que solo sigue en exposición no cuenta para el orden.
+    const plegadas = ["a", "b", "c"].map((id) => ap(ficha(id), expo(-30, 50)));
+    expect(portadaDeArtistas({ tira: [], fichas: [], apariciones: plegadas, filtro: SIN_FILTRO, ahora: AHORA }).semanaPrimero).toBe(false);
+  });
+  it("lo vacío no se ve: sin destacados vigentes ni semana, todo vacío", () => {
+    const p = portadaDeArtistas({ tira: [elegido("a", 30)], fichas: [resumen(ficha("a"))], apariciones: [], filtro: SIN_FILTRO, ahora: AHORA });
+    expect(p).toEqual({ destacados: [], semana: [], siguen: [], semanaPrimero: false });
+  });
+});
+
+describe("Artistas: los filtros valen para los grupos (OL-528)", () => {
+  it("disciplina y detalle filtran destacados, semana y plegado; el grupo que queda vacío desaparece", () => {
+    const musica = ficha("musica", { disciplina: "musica", detalle: "Rock" });
+    const teatro = ficha("teatro", { disciplina: "teatro", detalle: "Clown" });
+    const pintura = ficha("pintura", { disciplina: "artes_visuales", detalle: "Pintura" });
+    const datos = { tira: [elegido("teatro", 1)], fichas: [resumen(teatro)], apariciones: [ap(musica, evento()), ap(pintura, expo(-30, 50))], ahora: AHORA };
+    const soloMusica = portadaDeArtistas({ ...datos, filtro: { hace: "musica", que: null } });
+    expect(soloMusica.destacados).toEqual([]);
+    expect(soloMusica.semana.map((r) => r.artista.id)).toEqual(["musica"]);
+    expect(soloMusica.siguen).toEqual([]);
+    const soloClown = portadaDeArtistas({ ...datos, filtro: { hace: "teatro", que: "clown" } });
+    expect(soloClown.destacados.map((t) => t.id)).toEqual(["teatro"]);
+    expect(soloClown.semana).toEqual([]);
+  });
+  it("el detalle se compara sin mayúsculas, como `ilike`", () => {
+    expect(cumpleFiltro({ disciplina: "musica", detalle: "Rock" }, { hace: "musica", que: "rock" })).toBe(true);
+    expect(cumpleFiltro({ disciplina: "musica", detalle: "Rock" }, { hace: "musica", que: "jazz" })).toBe(false);
+    expect(cumpleFiltro({ disciplina: "musica", detalle: null }, { hace: null, que: null })).toBe(true);
+  });
+});

@@ -1,4 +1,5 @@
 import { leerNovedadesRecientes } from "@/lib/novedadesArtista";
+import { cargarPortadaArtistas } from "@/lib/cargarPortadaArtistas";
 import { Suspense } from "react";
 import ListaArtistas from "@/components/ListaArtistas";
 import ListaEsqueleto from "@/components/ListaEsqueleto";
@@ -77,8 +78,8 @@ export type Cargado = {
  * la disciplina y el detalle vienen de la URL (revisión 2026-09-14, A2), de `n` en `n`, en orden
  * alfabético real (`nombre_orden`). La tira de letras no filtra (corrección del founder, 2026-09-19: es un acceso
  * directo): sus posiciones salen de una consulta aparte, de una sola columna y sin límite de página, para saber
- * cuánto pedir sin traer fotos ni el catálogo completo de golpe. Sin carriles propios (OL-165): la tira de
- * destacados y "Con eventos esta semana" ya viven en Inicio.
+ * cuánto pedir sin traer fotos ni el catálogo completo de golpe. Lo de arriba del directorio (destacados, la semana y «Siguen en exposición»,
+ * OL-528) lo lee aparte `cargarPortadaArtistas`, con el mismo filtro.
  */
 async function cargar(f: FiltroLeido, ciudad: string): Promise<Cargado> {
   const vacio: Cargado = { artistas: [], total: 0, quedan: 0, totalCiudad: 0, disciplinas: [], detalles: [], letras: [], posiciones: {} };
@@ -139,8 +140,10 @@ async function ArtistasContenido({ searchParams }: { searchParams: Promise<Searc
   // ya gestiona, mismo componente y carga que en Mi perfil — perfil/page.tsx) y, si su correo coincide con el
   // que el CAPO capturó para alguna ficha sin reclamar, un letrero por cada una. Las tres consultas van con la
   // del listado para no atrasar la carga progresiva de la lista (dentro del mismo <Suspense>).
-  const [cargado, misArtistas, correoLigado] = await Promise.all([
+  const [cargado, portada, misArtistas, correoLigado] = await Promise.all([
     cargar(filtro, ciudad.nombre),
+    // OL-528: destacados vigentes, «Con eventos esta semana» y «Siguen en exposición», con el mismo filtro que el directorio.
+    clienteServidor().then((supabase) => cargarPortadaArtistas(supabase, ciudad.nombre, filtro)),
     actual ? cargarMisArtistas(actual.perfil.id) : Promise.resolve([] as ArtistaResumen[]),
     actual ? artistasConMiCorreo() : Promise.resolve([]),
   ]);
@@ -167,8 +170,8 @@ async function ArtistasContenido({ searchParams }: { searchParams: Promise<Searc
   );
   return (
     <>
-      <ListaArtistas {...cargado} filtro={filtro} conChips={cargado.totalCiudad >= UMBRAL_CHIPS_ARTISTAS} pagina={PAGINA_ARTISTAS} conSesion={!!actual} ciudad={ciudad} ciudades={ciudades} seguidos={seguidos} avisos={avisos} arriba={arriba} />
-      {/* El filtro y la ciudad viven en la URL; lo que se recuerda al volver de una ficha es el scroll. */}
+      <ListaArtistas {...cargado} portada={portada} filtro={filtro} conChips={cargado.totalCiudad >= UMBRAL_CHIPS_ARTISTAS} pagina={PAGINA_ARTISTAS} conSesion={!!actual} ciudad={ciudad} ciudades={ciudades} seguidos={seguidos} avisos={avisos} arriba={arriba} />
+      {/* El filtro y la ciudad viven en la URL; al volver de una ficha se reponen el scroll y «Siguen en exposición» (ListaArtistas). */}
       <MemoriaPantalla seccion="artistas" />
     </>
   );

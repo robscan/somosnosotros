@@ -1,6 +1,19 @@
-/* Lista de artistas (docs/rediseno/08-artistas-flujo-y-estados.md, decisiones 1 y 2). La cabecera es ui/Cabecera; los
-   grupos por letra, ui/Grupo; los renglones, ui/Renglon.module.css; el conteo y el vacío, Lista.module.css; la tira de
-   letras, TiraLetras.module.css. */
+/* Lista de artistas (docs/rediseno/08-artistas-flujo-y-estados.md, decisiones 1 y 2; OL-528). La cabecera es ui/Cabecera; lo de arriba,
+   PortadaArtistas; los grupos por letra, ui/Grupo (sin pegarse); los renglones, ui/Renglon.module.css; el vacío, Lista.module.css; la tira de
+   letras, TiraLetras.module.css (se pega bajo la cabecera). */
+
+/* El directorio, «Todos los artistas · 996»: un bloque aparte, con el aire de los de arriba (`ui/Grupo` con `aparte`). */
+.directorio {
+  margin-top: var(--espacio-7);
+}
+/* Su título: el de un grupo (`ui/Grupo`), pero sin pegarse ni raya (la raya es la de la tira de debajo): arriba solo la cabecera y la tira. */
+.titulo {
+  composes: titulo from "./ui/Grupo.module.css";
+}
+.directorio > .titulo {
+  position: static;
+  border-bottom: 0;
+}
 
 /* Ver más: el Botón secundario, con el gutter de la columna, tras la última página */
 .verMas {

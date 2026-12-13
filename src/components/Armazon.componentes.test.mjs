@@ -240,7 +240,7 @@ test("la barra: cada botón de la barra y de la navegación se toca en 44×44 co
   const p = await pagina(t);
   await ir(p, "/agenda");
   const medidas = await p.locator("[data-vista] > header a, [data-vista] > header button, nav[aria-label=Secciones] a").evaluateAll((els) => els.map((e) => ({ n: e.getAttribute("aria-label") || e.textContent.trim(), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) })));
-  assert.equal(medidas.length, 4 + 3, "«+», logotipo, lupa, campana y los tres destinos (OL-521)");
+  assert.equal(medidas.length, 4 + 4, "«+», logotipo, lupa, campana y los cuatro destinos (OL-528)");
   for (const m of medidas) assert.ok(m.w >= 44 && m.h >= 44, `${m.n}: ${m.w}×${m.h}`);
 });
 
@@ -336,32 +336,35 @@ const columna = (p) =>
     return [Math.round(r.left), Math.round(r.width)];
   });
 
-test("teléfono: la navegación es la barra de abajo, de borde a borde, con las tres secciones en fila (OL-521)", async (t) => {
+test("teléfono: la navegación es la barra de abajo, de borde a borde, con las cuatro secciones en fila (OL-528)", async (t) => {
   const p = await pagina(t);
   await ir(p, "/agenda");
   const n = await caja(nav(p));
   assert.deepEqual([n.x, n.w, n.h, n.position], [0, 390, 60, "fixed"]);
   const filas = await destinos(p).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-  assert.equal(new Set(filas).size, 1, `los tres destinos, en la misma fila: ${filas}`);
-  assert.equal(await destinos(p).count(), 3);
-  // En la agenda (que sigue viva, sin botón propio) se enciende Inicio; en el listado de artistas, ninguno.
+  assert.equal(new Set(filas).size, 1, `los cuatro destinos, en la misma fila: ${filas}`);
+  assert.equal(await destinos(p).count(), 4);
+  // Rejilla de 4: cada destino, un cuarto del ancho de la barra.
+  const anchos = await destinos(p).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  assert.ok(anchos.every((a) => Math.abs(a - anchos[0]) < 1) && anchos[0] * 4 > 380, `cada destino, un cuarto de la barra: ${anchos}`);
+  // En la agenda (que sigue viva, sin botón propio) se enciende Inicio; en el listado de artistas y en sus fichas, Artistas (OL-528).
   assert.deepEqual(await destinos(p).evaluateAll((els) => els.filter((e) => e.getAttribute("aria-current")).map((e) => e.getAttribute("href").split("?")[0])), ["/"]);
   await ir(p, "/artistas");
-  assert.equal(await destinos(p).evaluateAll((els) => els.filter((e) => e.getAttribute("aria-current")).length), 0);
+  assert.deepEqual(await destinos(p).evaluateAll((els) => els.filter((e) => e.getAttribute("aria-current")).map((e) => e.getAttribute("href").split("?")[0])), ["/artistas"]);
 });
 
-test("desde 792: la navegación es un carril de 88 bajo la barra, del alto de la ventana, con Inicio y Lugares arriba y Perfil abajo", async (t) => {
+test("desde 792: la navegación es un carril de 88 bajo la barra, del alto de la ventana, con Inicio, Lugares y Artistas arriba y Perfil abajo", async (t) => {
   for (const [ancho, alto] of [[820, 1180], [1280, 800]]) {
     const p = await pagina(t, ancho, alto);
     await ir(p, "/agenda");
     const n = await caja(nav(p));
     assert.deepEqual([n.x, n.y, n.w, n.h, n.position], [0, 56, 88, alto - 56, "sticky"], `${ancho}: de la barra al pie de la ventana`);
-    assert.deepEqual(await hrefs(p), ["/", "/lugares", "/perfil"]);
+    assert.deepEqual(await hrefs(p), ["/", "/lugares", "/artistas", "/perfil"]);
     const cajas = await destinos(p).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }));
     for (const c of cajas) assert.ok(c.w === 72 && c.h >= 44 && Math.abs(c.x + c.w / 2 - 44) <= 0.5, `${ancho}: cada destino, en el centro del carril y a 44 como mínimo: ${JSON.stringify(c)}`);
-    assert.ok(cajas[1].y > cajas[0].y + cajas[0].h - 1, `${ancho}: Inicio y Lugares, una bajo otra`);
-    assert.ok(cajas[1].y + cajas[1].h < alto / 2, `${ancho}: las dos, arriba`);
-    assert.ok(Math.abs(cajas[2].y + cajas[2].h + 16 - alto) <= 1, `${ancho}: Perfil, al pie del carril`);
+    assert.ok(cajas[1].y > cajas[0].y + cajas[0].h - 1 && cajas[2].y > cajas[1].y + cajas[1].h - 1, `${ancho}: Inicio, Lugares y Artistas, una bajo otra`);
+    assert.ok(cajas[2].y + cajas[2].h < alto / 2, `${ancho}: las tres, arriba`);
+    assert.ok(Math.abs(cajas[3].y + cajas[3].h + 16 - alto) <= 1, `${ancho}: Perfil, al pie del carril`);
     const pantalla = await caja(p.locator("[data-vista] > div"));
     assert.deepEqual([pantalla.x, pantalla.w], [88, ancho - 88], `${ancho}: la pantalla es el resto de la rejilla`);
   }
@@ -433,7 +436,7 @@ test("ciudad entre secciones: León gana a la memoria de San Luis y el logotipo 
     sessionStorage.setItem("somosnosotros:seccion:lugares", "/lugares?ciudad=san-luis-potosi");
   });
   await ir(p, "/artistas");
-  assert.deepEqual((await hrefs(p)).slice(0, 2), ["/?ciudad=leon", "/lugares?ciudad=leon"]);
+  assert.deepEqual((await hrefs(p)).slice(0, 3), ["/?ciudad=leon", "/lugares?ciudad=leon", "/artistas?ciudad=leon"]);
   assert.equal(await barra(p).getByRole("link", {name:`${MARCA}, ir al inicio`}).getAttribute("href"), "/?ciudad=leon");
 });
 

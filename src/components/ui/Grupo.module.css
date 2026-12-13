@@ -15,6 +15,10 @@
   font-size: var(--letra-xl);
   transition: top var(--duracion-recogida, var(--duracion)) var(--curva);
 }
+/* Un título que no se pega (`fijo={false}`): las letras del directorio de Artistas, bajo la tira pegada (OL-528). */
+.suelto {
+  position: static;
+}
 /* La cuenta nunca se parte: con un título largo que se dobla («Exposiciones para visitar el sáb 12 de dic», OL-521), «· 9» queda entero a su lado. */
 .titulo > span {
   color: var(--texto-suave);

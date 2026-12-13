@@ -7,10 +7,10 @@ import { DESTINOS, estaEnDestino } from "@/lib/armazon";
 import { destinoDeCiudad, raizConCiudad } from "@/lib/ciudad";
 import { leerUrlSeccion } from "@/lib/memoriaPantalla";
 import { pedirVuelta } from "./MemoriaScroll";
-import { IconoCasa, IconoPin } from "./ui/Iconos";
+import { IconoCasa, IconoEstrella, IconoPin } from "./ui/Iconos";
 import styles from "./NavSecciones.module.css";
 
-const ICONOS = { inicio: IconoCasa, lugares: IconoPin } as const;
+const ICONOS = { inicio: IconoCasa, lugares: IconoPin, artistas: IconoEstrella } as const;
 
 function sinSuscripcion() {
   return () => {};
@@ -20,9 +20,9 @@ function leerUltimas() {
 }
 
 /**
- * La navegación entre las tres secciones: Inicio · Lugares · Perfil (OL-521, prototipo firmado «Inicio que responde»; antes cinco, con Agenda y
- * Artistas, que siguen vivas en `/agenda` y `/artistas`: Agenda enciende Inicio). Los destinos salen de `lib/armazon.ts`. En el teléfono es la
- * barra de abajo, en las raíces; desde 792 es un carril a la izquierda, en dos grupos (Inicio y Lugares arriba, Perfil con su foto abajo), que sigue en fichas y
+ * La navegación entre las cuatro secciones: Inicio · Lugares · Artistas · Perfil (OL-528, bitácora 568: Artistas vuelve con su estrella; OL-521 la
+ * había dejado en tres; Agenda sigue viva en `/agenda` y enciende Inicio). Los destinos salen de `lib/armazon.ts`. En el teléfono es la
+ * barra de abajo, en las raíces; desde 792 es un carril a la izquierda, en dos grupos (Inicio, Lugares y Artistas arriba, Perfil con su foto abajo), que sigue en fichas y
  * tareas y no se guarda (OL-236, docs/rediseno/50, P7). Es el mismo elemento: la rejilla del armazón (`Armazon.module.css`) dice
  * dónde va y cuándo se ve.
  * Navega, no actúa (publicar es el «+» de la barra de arriba). El destino activo lleva una píldora de color detrás del

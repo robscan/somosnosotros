@@ -159,20 +159,20 @@ describe("armazón: la lupa de la barra", () => {
   });
 });
 
-describe("armazón: los tres destinos (OL-521)", () => {
-  it("son Inicio, Lugares y Perfil, en ese orden", () => {
-    expect(DESTINOS.map((d) => d.etiqueta)).toEqual(["Inicio", "Lugares", "Perfil"]);
-    expect(DESTINOS.map((d) => d.href)).toEqual(["/", "/lugares", "/perfil"]);
+describe("armazón: los cuatro destinos (OL-528)", () => {
+  it("son Inicio, Lugares, Artistas y Perfil, en ese orden", () => {
+    expect(DESTINOS.map((d) => d.etiqueta)).toEqual(["Inicio", "Lugares", "Artistas", "Perfil"]);
+    expect(DESTINOS.map((d) => d.href)).toEqual(["/", "/lugares", "/artistas", "/perfil"]);
   });
   it("cada destino recuerda su última pantalla, salvo Perfil", () => {
     expect(DESTINOS.filter((d) => !d.recuerda).map((d) => d.clave)).toEqual(["perfil"]);
   });
-  it("cada ruta raíz está en un solo destino; la agenda enciende Inicio y el listado de artistas ninguno", () => {
+  it("cada ruta raíz está en un solo destino; la agenda enciende Inicio y Artistas se enciende en su listado y sus fichas", () => {
     const encendidos = (ruta: string) => DESTINOS.filter((d) => estaEnDestino(ruta, d.href, d.tambien)).map((d) => d.href);
-    for (const ruta of ["/", "/lugares", "/perfil"]) expect(encendidos(ruta)).toEqual([ruta]);
+    for (const ruta of ["/", "/lugares", "/artistas", "/perfil"]) expect(encendidos(ruta)).toEqual([ruta]);
     expect(encendidos("/agenda")).toEqual(["/"]);
-    expect(encendidos("/artistas")).toEqual([]);
-    expect(encendidos("/artistas/alguien")).toEqual([]);
+    expect(encendidos("/artistas/alguien")).toEqual(["/artistas"]);
+    expect(encendidos("/artistasX")).toEqual([]);
     expect(encendidos("/borrado")).toEqual([]);
     expect(estaEnDestino("/agenda", "/")).toBe(false);
     expect(estaEnDestino("/lugares/teatro-de-la-paz", "/lugares")).toBe(true);

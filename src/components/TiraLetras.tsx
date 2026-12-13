@@ -7,18 +7,18 @@ import { useTiraQueSigue } from "./ui/useTiraQueSigue";
 import styles from "./TiraLetras.module.css";
 
 /**
- * Cuánto mide, ya pegada, la cabecera de la pantalla (barra incluida si se ve): lo que queda arriba y tapa el principio de
- * un grupo al saltar a él. Los títulos de los grupos anteriores también son pegajosos, pero al llegar al grupo de una letra ya
- * no están a la vista: solo cuenta la cabecera.
+ * Cuánto mide, ya pegado, lo que queda arriba y tapa el principio de un grupo al saltar a él: la cabecera de la pantalla (barra incluida si se
+ * ve) y, debajo, la tira de letras (OL-528: ya no va dentro de la cabecera, se pega bajo ella). Los títulos de letra no se pegan.
  */
 function tapaDeLaCabecera(): number {
   const cabecera = document.querySelector<HTMLElement>("main header");
-  return cabecera ? (parseFloat(getComputedStyle(cabecera).top) || 0) + cabecera.offsetHeight : 0;
+  const tira = document.querySelector<HTMLElement>("main [role=group][aria-label='Ir a una letra']");
+  return (cabecera ? (parseFloat(getComputedStyle(cabecera).top) || 0) + cabecera.offsetHeight : 0) + (tira?.offsetHeight ?? 0);
 }
 
 /**
- * Lleva la página al encabezado de una letra, bajo lo que se queda pegado arriba: la cabecera de la pantalla, que
- * lleva la tira dentro. Saltar hacia abajo recoge la barra de la app: se recoge ya, sin animar, para medir el alto final.
+ * Lleva la página al encabezado de una letra, bajo lo que se queda pegado arriba: la cabecera de la pantalla y la tira. Saltar
+ * hacia abajo recoge la barra de la app: se recoge ya, sin animar, para medir el alto final. No navega: Atrás no guarda el salto.
  */
 export function irAlGrupo(letra: string): boolean {
   const grupo = document.getElementById(idGrupo(letra));
@@ -76,9 +76,9 @@ export function useLetraActiva(letras: string[], tira: RefObject<HTMLElement | n
 /**
  * Tira horizontal de acceso directo por letra (corrección del founder, 2026-09-19: «no es un filtro, es un anchor
  * point»). Solo lista las letras que tienen elementos, en el orden real de la lista; tocar una lleva a su separador,
- * sin apagar ni encender nada más (no es un filtro: `aria-current`, no `aria-pressed`). Va dentro de ui/Cabecera, como
- * su última fila (el prototipo firmado, docs/rediseno/50, H-18): se pega con ella y la cabecera la mide, sin pegajoso ni
- * margen propios. Solo las letras, sin círculo ni borde; la iluminada, en el color de acción. Cada letra es un toque
+ * sin apagar ni encender nada más (no es un filtro: `aria-current`, no `aria-pressed`). Abre el directorio de Artistas y se pega
+ * bajo la cabecera al llegar a él (OL-528, prototipo firmado «Artistas vuelve a la barra»; antes era la última fila de ui/Cabecera).
+ * Solo las letras, sin círculo ni borde; la iluminada, en el color de acción. Cada letra es un toque
  * de 44×44; si no caben todas, se desliza de lado para que esa letra quede a la vista, sin mover la página en vertical.
  * Se va con la búsqueda.
  */
@@ -97,8 +97,14 @@ export default function TiraLetras({ ref, letras, activa, alTocar }: { ref: RefO
 function BotonLetra({ letra, activa, onClick }: { letra: string; activa: boolean; onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    // Si la letra iluminada queda fuera de lo visible, la tira se desliza sola hasta ella (sin mover la vertical).
-    if (activa) ref.current?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    // Si la letra iluminada queda fuera de lo visible, la tira se desliza sola hasta ella. Solo de lado: desde OL-528 la tira ya no va en la
+    // cabecera sino abriendo el directorio, y `scrollIntoView` (aun con `block: "nearest"`) bajaba la página hasta ella al cargar Artistas.
+    const boton = ref.current;
+    const tira = boton?.parentElement;
+    if (!activa || !boton || !tira) return;
+    const izquierda = boton.getBoundingClientRect().left - tira.getBoundingClientRect().left + tira.scrollLeft;
+    if (izquierda < tira.scrollLeft) tira.scrollLeft = izquierda;
+    else if (izquierda + boton.offsetWidth > tira.scrollLeft + tira.clientWidth) tira.scrollLeft = izquierda + boton.offsetWidth - tira.clientWidth;
   }, [activa]);
   return (
     <button ref={ref} type="button" className={styles.letra} onClick={onClick} aria-current={activa ? "true" : undefined} aria-label={letra === "#" ? "Ir a números y símbolos" : `Ir a la letra ${letra}`}>

@@ -1,0 +1,10 @@
+/* La línea de dónde de un artista con cita (OL-528, «Con eventos esta semana»): el lugar se ve entero y lo que se recorta es el título del
+   evento. ui/Renglon hace lo contrario (lo último, el lugar, es lo que cede); aquí el lugar no cede (cualquier píxel cedido ya lo cortaba con «…»)
+   salvo que no quepa ni dejando al título unas letras: entonces los dos se cortan con «…». (El cuándo, entero: `corrido` de ui/Renglon.) */
+.donde > .titulo:not(:last-child) {
+  flex: 0 1 auto;
+}
+.donde > .titulo + span {
+  flex: none;
+  max-width: calc(100% - 4.5em);
+}

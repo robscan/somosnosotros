@@ -348,6 +348,37 @@ if (CON_SIN_ARTISTA) {
   );
 }
 
+// OL-528 (bitácora 568): Artistas vuelve a la barra. Para ver «Con eventos esta semana» con exposiciones (una en sus últimos días, dos nuevas y
+// dos que siguen y se pliegan en «Siguen en exposición»), una artista de otra ciudad que expone aquí (Inés Toral, de Querétaro) y
+// artistas sin foto (el símbolo SN). Todo inventado. Y Pimpolina, elegida por la administración hace 2 días (su fila en `destacados`: con la llave de
+// servicio, la app lee cuándo se eligió). Solo con `RESPALDO_ARTISTAS_SEMANA=1`: `npm run medir` no lo pone, así ninguna pantalla medida cambia.
+export const CON_ARTISTAS_SEMANA = process.env.RESPALDO_ARTISTAS_SEMANA === "1";
+const AS = {
+  lia: "cccc0528-0000-4000-8000-000000000001", grafito: "cccc0528-0000-4000-8000-000000000002", mara: "cccc0528-0000-4000-8000-000000000003", barro: "cccc0528-0000-4000-8000-000000000004",
+  ines: "cccc0528-0000-4000-8000-000000000005",
+  improntas: "bbbb0528-0000-4000-8000-000000000001", raices: "bbbb0528-0000-4000-8000-000000000002",
+};
+if (CON_ARTISTAS_SEMANA) {
+  artistas.push(
+    artista(AS.lia, "lia-montes-demo", "Lía Montes (demo)", "artes_visuales", "Grabado", "solista"),
+    artista(AS.grafito, "colectivo-grafito-demo", "Colectivo Grafito (demo)", "artes_visuales", "Pintura", "grupo", null, [], imagenes.lugares["ache-galeria"] ?? null),
+    artista(AS.mara, "mara-ibarra-demo", "Mara Ibarra (demo)", "artes_visuales", "Fotografía", "solista", null, [], imagenes.lugares["muni-museo-universitario-uaslp"] ?? null),
+    artista(AS.barro, "taller-barro-vivo-demo", "Taller Barro Vivo (demo)", "artes_visuales", "Cerámica", "grupo"),
+    { ...artista(AS.ines, "ines-toral-demo", "Inés Toral (demo)", "artes_visuales", "Grabado", "solista"), ciudad: "Querétaro" },
+  );
+  eventos.push(
+    { ...evento({ id: AS.improntas, slug: "improntas-de-la-memoria-demo", titulo: "Improntas de la memoria (demo)", dias: -40, hora: "10:00", lugar_id: L.muni, imagen: null, creadoHace: 45, clase: "exposicion" }), fin: iso(fecha(3, "19:00")), termina: iso(fecha(3, "19:00")) },
+    { ...evento({ id: AS.raices, slug: "raices-de-barro-demo", titulo: "Raíces de barro: cerámica de la Huasteca potosina (demo)", dias: -20, hora: "10:00", lugar_id: L.ache, imagen: null, creadoHace: 25, clase: "exposicion" }), fin: iso(fecha(60, "19:00")), termina: iso(fecha(60, "19:00")) },
+  );
+  eventos_artistas.push(
+    { evento_id: E.mundo, artista_id: AS.lia, orden: 1 },
+    { evento_id: E.reflejo, artista_id: AS.grafito, orden: 1 },
+    { evento_id: E.reflejo, artista_id: AS.ines, orden: 2 },
+    { evento_id: AS.improntas, artista_id: AS.mara, orden: 1 },
+    { evento_id: AS.raices, artista_id: AS.barro, orden: 1 },
+  );
+}
+
 // OL-413 (bitácora 444): los dos lugares de los carteles del founder y un festival de una noche sin programa, para ver el alta con lectura del cartel
 // (Cumbiachella en Lunaria; Trayectos Interactivos por la dirección del Laboratorio Centro Histórico) y el festival sin programa en su ficha, en la
 // ficha de su lugar, en Agenda y en Inicio. Todo inventado salvo los nombres y las direcciones de los dos lugares. Solo con `RESPALDO_CARTELES=1`:
@@ -518,6 +549,8 @@ const seguimientos = [
   { id: "eeee0001-0000-4000-8000-000000000003", usuario_id: MARCOS, lugar_id: L.paz, artista_id: null, creado_en: hace(9) },
 ];
 const destacados = [E.colocaos, E.master, E.leonora, E.desierto].map((id, i) => ({ id: `ffff0001-0000-4000-8000-00000000000${i + 1}`, evento_id: id, lugar_id: null, artista_id: null, quitado: false, hasta: null, creado_en: hace(2) }));
+// OL-528: Pimpolina, elegida hace 2 días (la fila que la app lee con la llave de servicio para saber si sigue vigente).
+if (CON_ARTISTAS_SEMANA) destacados.push({ id: "ffff0528-0000-4000-8000-000000000001", evento_id: null, lugar_id: null, artista_id: A.pimpolina, quitado: false, hasta: hace(-12), creado_en: hace(2) });
 
 // OL-426 (bitácora 459): Administración › Showcase. Las cuatro tablas del showcase (migración 20261020130000) con datos inventados sobre los
 // artistas del respaldo: estados, puntajes, notas neutras, lecturas de redes con cifras inventadas y evidencias con dominio `.example` (dos
@@ -920,7 +953,7 @@ export const rpcs = {
   mi_perfil: (_args, t, { sub } = {}) => (sub === ADMIN ? perfilAdmin : sub === ADMIN_SIN ? { ...perfilAdmin, id: ADMIN_SIN, nombre: "Admin sin asistencias" } : t.perfiles.find(p => p.id === (sub ?? ANA)) ?? null),
 
   van_por_evento: ({ ids }) => (ids || []).map((id) => ({ evento_id: id, n: van(id) })).filter((x) => x.n > 0),
-  tira_destacados: ({ p_tipo }) => (p_tipo === "eventos" ? destacados.map((d) => ({ id: d.evento_id, motivo: "elegido", hasta: null, van: van(d.evento_id) })) : []),
+  tira_destacados: ({ p_tipo }) => (p_tipo === "eventos" ? destacados.filter((d) => d.evento_id).map((d) => ({ id: d.evento_id, motivo: "elegido", hasta: null, van: van(d.evento_id) })) : []),
   // OL-372: los dos contratos de OL-275 (los permisos y el veto editorial se prueban en PostgreSQL). La tira de «Artistas destacadxs»: los que
   // eligió la administración y luego los que tienen una novedad vigente, de la más reciente a la más vieja; todos con foto, doce como mucho.
   artistas_destacados_novedades: ({ p_ciudad }, t) => {
