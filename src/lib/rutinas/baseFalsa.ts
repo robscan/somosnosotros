@@ -25,6 +25,13 @@ function valor(fila: Fila, columna: string): unknown {
   return fila[columna];
 }
 
+/** Como `@>` de jsonb: una lista contiene cada elemento pedido en alguno de los suyos; un objeto, cada clave pedida; lo demás, igual. */
+function contiene(a: unknown, b: unknown): boolean {
+  if (Array.isArray(b)) return Array.isArray(a) && b.every((x) => a.some((y) => contiene(y, x)));
+  if (b && typeof b === "object") return !!a && typeof a === "object" && !Array.isArray(a) && Object.entries(b).every(([k, v]) => contiene((a as Record<string, unknown>)[k], v));
+  return a === b;
+}
+
 /** Números como números; fechas ISO y textos como texto (como compara la base un `timestamptz` en el mismo formato). */
 const comparar = (a: unknown, b: number | string): number =>
   typeof b === "number" ? Number(a) - b : a == null ? -1 : String(a) < b ? -1 : String(a) > b ? 1 : 0;
@@ -84,6 +91,11 @@ export function baseFalsa(tablas: Record<string, Fila[]>, funciones: FuncionesFa
     }
     is(c: string, v: null) {
       this.filtros.push((f) => (valor(f, c) ?? null) === v);
+      return this;
+    }
+    /** `@>` de jsonb (OL-533: las propuestas de evento que nombran a un artista propuesto en `datos.artistas`). */
+    contains(c: string, v: unknown) {
+      this.filtros.push((f) => contiene(valor(f, c), v));
       return this;
     }
     gte(c: string, v: number | string) {

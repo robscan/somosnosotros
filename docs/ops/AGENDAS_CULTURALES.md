@@ -72,3 +72,12 @@ Lo que lee Administración › Ciudades › San Luis Potosí › «Buscar agenda
 - El JSON que apaga las dos últimas en San Luis (lo pone el gestor con SQL): `{ "fuentes_fuera": ["universidades-museos", "web"] }`.
 - «Buscar carteles» lee primero, gratis, la página de cada evento sin cartel que tiene enlace y propone su `og:image` si mide 600 px de ancho o más (se revisa en la bandeja: a veces es una fachada o el cartel de otra cosa); solo lo que siga sin cartel va a la búsqueda pagada (0,5–0,8 USD por cartel).
 - Los carteles del PDF mensual siguen sin leerse gratis (no hay forma de pasar una página del PDF a imagen en el servidor).
+
+## Cada carga: artistas siempre (OL-533, 2026-12-12)
+
+Founder: «Siempre se revisan artistas y se crean sus fichas.» Ninguna carga de eventos termina sin el paso de artistas, y el informe lo cuenta.
+
+- **Carga desde JSON** (`scripts/instituciones/proponer.ts`): cada evento lleva `artistas` (fichas que ya existen, por su nombre o `{ "id": … }`, o artistas propuestos en el mismo archivo) o `sin_artista` con el motivo corto («película», «grupos de danza sin nombrar»). Si falta, la simulación lo marca como error y no se escribe nada. Antes de exigirlo, el detector de OL-530 (título y descripción) y el cruce de nombres de OL-440 ligan solos las fichas existentes; un nombre escrito sin ficha ni propuesta es error (antes se perdía con una nota). Un festival con actos va exento: sus artistas van en cada acto. El informe trae la sección «Artistas»: eventos con artista, fichas existentes ligadas (escritas, por el cruce, por el detector), propuestas nuevas y eventos sin artista por motivo; el resumen de la corrida, `paso_artistas`.
+- **Artistas de eventos ya publicados**: un artista propuesto puede traer `eventos: [ids]`; al aceptarlo en la bandeja, su ficha nace ligada a esos eventos sin avisos (`aceptar_propuesta`, OL-440). Si un evento se aceptó antes que el artista que nombraba, al aceptar el artista también se liga (`ligarEventosQueLoNombran`).
+- **La rutina «Buscar agendas y eventos»** (`src/lib/rutinas/agendas.ts`): sin la API (OL-529), cada evento que propone pasa por el detector y el cruce; las fichas que encuentra van en `datos.artistas` y se ligan al aceptarlo. Sin ninguna, la pista «con …» del título va por su nombre. Corridas dice «N eventos sin artista».
+- **Revisar**: `node scripts/instituciones/correr.mjs proponer <carpeta> --autor <id> --simular` y leer la sección «Artistas» antes de cargar. Lo que va sin artista se revisa después en Administración › Herramientas › «Eventos sin artista».

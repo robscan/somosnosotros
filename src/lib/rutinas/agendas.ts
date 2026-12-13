@@ -3,6 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
+import { fichasParaLigar, ligadasPorTexto, pistaSinFicha, type FichaParaLigar, type FichasParaLigar } from "../artistasDeEvento";
 import { mismoEventoDeAgenda, parecidoGuardado, precioDeAgenda, resolverLugar, type EventoGuardado } from "../cargaEventos";
 import { nombraAlcaldia } from "../ciudadParametros";
 import { finEnPrograma, ultimoDiaDelPeriodo } from "../claseEvento";
@@ -542,7 +543,21 @@ type Contadores = {
   trozos_vacios: number;
   /** OL-509: lo de las fuentes que se leen gratis (el catálogo de Cultura y la API de tribe), sin nombres. */
   libres: Record<string, ContadoresLibre>;
+  /** OL-533: el paso de artistas de lo propuesto (sin nombres). */
+  artistas: PasoArtistas;
 };
+/**
+ * OL-533 · El paso de artistas de una corrida de agendas, sin API: de los eventos que propuso, cuántos llevan ficha ligada (el detector de OL-530 y
+ * el cruce de OL-440 sobre su título y su descripción), cuántas fichas ligó y cuántos van sin artista (de ellos, cuántos con una pista «con …»
+ * del título que no tiene ficha). La misma forma que `paso_artistas` de la carga desde JSON (`scripts/instituciones/proponer.ts`).
+ */
+export type PasoArtistas = { eventos: number; con_artista: number; fichas_ligadas: number; propuestas_nuevas: number; sin_artista: number; con_pista: number };
+const PASO_VACIO: PasoArtistas = { eventos: 0, con_artista: 0, fichas_ligadas: 0, propuestas_nuevas: 0, sin_artista: 0, con_pista: 0 };
+/** El paso de artistas que dejó un resumen (de la rutina o de una carga desde JSON), leído sin confiar en su forma. */
+export function leerPasoArtistas(v: unknown): PasoArtistas {
+  const o = objeto(v);
+  return Object.fromEntries(Object.keys(PASO_VACIO).map((k) => [k, Math.max(0, Math.round(numero(o[k])))])) as PasoArtistas;
+}
 /** Lo de una fuente gratis (OL-509), por su nombre corto: fichas o eventos listados, leídos, fallidos, ya propuestos antes y los que no son evento. */
 export type ContadoresLibre = { listados: number; leidos: number; fallidos: number; ya_propuestos: number; sin_hora: number; no_evento: number; propuestos: number };
 export type ContadoresCartelera = {
@@ -597,6 +612,7 @@ function leerContadores(r: Record<string, unknown>): Contadores {
     cartelera: leerContadoresCartelera(r.cartelera),
     trozos: lista<unknown>(r.trozos).map(leerTrozo).filter((t): t is TrozoLeido => !!t),
     trozos_vacios: numero(r.trozos_vacios),
+    artistas: leerPasoArtistas(r.paso_artistas),
     libres: Object.fromEntries(
       Object.entries(objeto(r.libres)).map(([k, v]) => {
         const o = objeto(v);
@@ -654,6 +670,9 @@ export async function pasoAgendas(ctx: Contexto): Promise<SalidaPaso> {
   const leidos = await lugaresDeCiudad(ctx.db, ctx.ciudad);
   if (!leidos) throw new Error("No se pudieron leer los lugares de la ciudad");
   const lugares: LugarDeCiudad[] = leidos;
+  // OL-533: las fichas de artista para ligar lo propuesto, leídas una vez por paso y solo si hay algo que proponer.
+  let fichas: Promise<FichasParaLigar | null> | null = null;
+  const fichasDeArtistas = () => (fichas ??= leerFichasParaLigar(ctx.db, ctx.ciudad.nombre, ctx.ciudad.alias));
   const quitarLasDeApi = () => {
     tope = true;
     if (cursor) cursor.tareas = cursor.tareas.filter((t) => !usaApi(t));
@@ -831,6 +850,8 @@ export async function pasoAgendas(ctx: Contexto): Promise<SalidaPaso> {
     const exactos = new Set(guardados.map((e) => `${normalizarNombre(e.titulo)}|${new Date(e.inicio).toISOString()}`));
     const leida = ahora.toISOString();
     const nombreFuente = (fuente.etiqueta ?? (clave === "guias" ? fuente.nombre : NOMBRE_FUENTE_AGENDA[clave])).slice(0, 120);
+    const conFichas = await fichasDeArtistas();
+    if (!conFichas) avisos.add(AVISO_SIN_FICHAS);
 
     // 1. Lo que se descarta sin el mapa, en orden de fecha (así los días seguidos se agrupan al pasar).
     const filas: Fila[] = [];
@@ -1095,6 +1116,8 @@ export async function pasoAgendas(ctx: Contexto): Promise<SalidaPaso> {
         hacerActo(datos, festival);
         formas.actos++;
       } else if (f.programa) datos.programa = f.programa;
+      // OL-533: quién se presenta, sin API (regla OL-529): las fichas que nombran el título o la descripción, y si no, la pista «con …».
+      if (conFichas) ponerArtistas(datos, f, conFichas, cont.artistas);
       if (serie.length) {
         const fechas = [...new Set([...serie.flatMap((p) => iniciosDe(p.datos)), f.inicio])].sort();
         const valor = { fechas, cada: cadaCuantos(fechas.map((i) => diaLocal(new Date(i), zona))) };
@@ -1873,6 +1896,43 @@ async function cargarEventos(db: SupabaseClient, nombres: readonly string[], des
   return [...((enRango.data ?? []) as EventoGuardado[]), ...((antes.data ?? []) as EventoGuardado[])].filter((e) => !vistos.has(e.id) && !!vistos.add(e.id));
 }
 
+/** OL-533: el aviso cuando la lista de fichas no se pudo leer (lo propuesto va sin ligar; al aceptarlo, la publicación liga lo que nombra el título). */
+export const AVISO_SIN_FICHAS = "No se pudieron leer las fichas de artista: los eventos se propusieron sin ligar a sus artistas";
+
+/** Las fichas visibles de artista, de mil en mil (todas las ciudades: el detector ordena por cercanía, no limita), o null si no se pueden leer. */
+export async function leerFichasParaLigar(db: SupabaseClient, ciudad: string, otros: readonly string[]): Promise<FichasParaLigar | null> {
+  const todas: FichaParaLigar[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const r = await db.from("artistas").select("id, nombre, ciudad, tipo, disciplina, detalle").eq("visible", true).order("id").range(desde, desde + 999);
+    if (r.error) return null;
+    const filas = (r.data ?? []) as FichaParaLigar[];
+    todas.push(...filas);
+    if (filas.length < 1000) return fichasParaLigar(todas, ciudad, otros);
+  }
+}
+
+/**
+ * OL-533 · Los artistas de un evento propuesto por la rutina: las fichas que el título o la descripción nombran (`ligadasPorTexto`) van en
+ * `datos.artistas` con su id (al aceptarlo, `publicarEvento` las liga); sin ninguna, la pista «con …» del título va por su nombre (sin ficha: el
+ * cargador o la persona que acepta la propone) y el evento cuenta como sin artista.
+ */
+export function ponerArtistas(datos: Record<string, unknown>, f: { titulo: string; descripcion: string }, fichas: FichasParaLigar, paso: PasoArtistas): void {
+  paso.eventos++;
+  const ligadas = ligadasPorTexto({ titulo: f.titulo, descripcion: f.descripcion }, fichas).slice(0, 8);
+  if (ligadas.length) {
+    datos.artistas = ligadas.map((l) => ({ nombre: l.nombre, id: l.id }));
+    paso.con_artista++;
+    paso.fichas_ligadas += ligadas.length;
+    return;
+  }
+  paso.sin_artista++;
+  const pista = pistaSinFicha(f.titulo, fichas);
+  if (pista) {
+    datos.artistas = [{ nombre: pista }];
+    paso.con_pista++;
+  }
+}
+
 function resumenDe(cont: Contadores, cursor: CursorAgendas, tope: boolean, avisos: Set<string>, terminada: boolean): Record<string, unknown> {
   const claves = cursor.claves.length ? cursor.claves : (["agenda-cultura"] as ClaveAgenda[]);
   const claveDe = (t: TareaAgenda): ClaveAgenda => (t.paso === "cartelera" ? "agenda-cultura" : t.paso === "buscar" ? t.clave : t.fuente.clave);
@@ -1904,6 +1964,7 @@ function resumenDe(cont: Contadores, cursor: CursorAgendas, tope: boolean, aviso
   if (cont.trozos.length) resumen.trozos = cont.trozos;
   if (cont.trozos_vacios) resumen.trozos_vacios = cont.trozos_vacios;
   if (Object.keys(cont.libres).length) resumen.libres = cont.libres;
+  if (cont.artistas.eventos) resumen.paso_artistas = cont.artistas;
   if (tope) resumen.tope = true;
   // 12 (antes 8): una por agenda leída sin eventos cabe junto a las demás (OL-444).
   if (avisos.size) resumen.avisos = [...avisos].slice(0, 12);

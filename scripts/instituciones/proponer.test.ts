@@ -38,8 +38,9 @@ const archivo = (): ArchivoPropuestas => ({
   eventos: [
     { titulo: "Meditación «Percepciones interiores»", festival: "Cultura Mística", fecha: "2026-10-30", hora: "17:30", hora_fin: "18:15", lugar: "Aurora Co-Lab", precio: "Cooperación voluntaria", artistas: ["Martha Franco"], imagen: "./programa-viernes.jpg" },
     { titulo: "Cultura Mística", clase: "festival", fecha: "2026-10-30", hora: "16:00", lugar: "Aurora Co-Lab", precio: "Entrada libre", descripcion: "Primera emisión.", imagen: "./cartel.jpg", artistas: ["Ballroom SLP"] },
-    { titulo: "DJ Afalefe", festival: "Cultura Mística", fecha: "2026-10-31", hora: "21:30", hora_fin: "01:00", lugar: "Aurora Co-Lab", precio: "Sin costo", artistas: ["DJ Afalefe", "Quien Sea"], imagen: "./programa-sabado.jpg" },
-    { titulo: "Taller de sahumerios", clase: "taller", festival: "cultura mistica", fecha: "2026-11-01", hora: "14:30", hora_fin: "15:30", lugar: "Aurora Co-Lab", precio: "$130 (cooperación, incluye materiales)", artistas: ["Oculta"] },
+    { titulo: "DJ Afalefe", festival: "Cultura Mística", fecha: "2026-10-31", hora: "21:30", hora_fin: "01:00", lugar: "Aurora Co-Lab", precio: "Sin costo", artistas: ["DJ Afalefe"], imagen: "./programa-sabado.jpg" },
+    // OL-533: sin nadie a quien nombrar, el motivo (antes, «Oculta», una ficha oculta, se perdía sin avisar).
+    { titulo: "Taller de sahumerios", clase: "taller", festival: "cultura mistica", fecha: "2026-11-01", hora: "14:30", hora_fin: "15:30", lugar: "Aurora Co-Lab", precio: "$130 (cooperación, incluye materiales)", sin_artista: "taller sin tallerista nombrado" },
   ],
 });
 const contexto = (cambios: Partial<Contexto> = {}): Contexto => ({
@@ -82,14 +83,16 @@ describe("armar las propuestas de un JSON (OL-462)", () => {
     expect(meditacion.datos.artistas).toEqual([{ nombre: "Martha Franco", propuesta: martha.id }]);
     // Hasta la 1:00: del día siguiente.
     expect(dj.datos).toMatchObject({ inicio: local("2026-10-31T21:30"), fin: local("2026-11-01T01:00"), precio: "Gratis" });
-    expect(dj.datos.artistas).toEqual([{ nombre: "DJ Afalefe", propuesta: filas[1].id }, { nombre: "Quien Sea" }]);
+    expect(dj.datos.artistas).toEqual([{ nombre: "DJ Afalefe", propuesta: filas[1].id }]);
     // El taller sigue siendo taller; su costo con texto queda tal cual (al publicar: $130 y la nota en la descripción).
     expect(taller.datos).toMatchObject({ clase: "taller", marco_propuesto: festival.id, precio: "$130 (cooperación, incluye materiales)" });
     expect(taller.datos).not.toHaveProperty("imagen");
+    expect(taller.datos).toMatchObject({ sin_artista: "taller sin tallerista nombrado" });
+    expect(taller.datos).not.toHaveProperty("artistas");
     // La tarjeta de la bandeja lo dice como a lo de la rutina.
     expect(etiquetaDeForma(festival.datos, AHORA, ZONA)?.que).toBe("Festival · 3 actos");
     expect(etiquetaDeForma(dj.datos, AHORA, ZONA)?.que).toBe("Acto de «Cultura Mística»");
-    expect(notas).toEqual(["«ballroom slp» ya tiene ficha: no se propone; sus eventos se ligan a ella.", "«Quien Sea» (en «DJ Afalefe») no tiene ficha ni está en `artistas`: no se ligará.", "«Oculta» (en «Taller de sahumerios») no tiene ficha ni está en `artistas`: no se ligará."]);
+    expect(notas).toEqual(["«ballroom slp» ya tiene ficha: no se propone; sus eventos se ligan a ella."]);
     expect(resumenDeCarga(filas, "cultura-mistica", 3)).toEqual({ fuente: "carga manual", archivo: "cultura-mistica", lugares: 0, artistas: 2, eventos: 4, festivales: 1, actos: 3, imagenes: 3, propuestos: 6 });
   });
 
@@ -98,7 +101,7 @@ describe("armar las propuestas de un JSON (OL-462)", () => {
       ciudad: "san-luis-potosi",
       fuente: "Carga",
       lugares: [{ nombre: "Aurora Co-Lab", tipo: "foro" }, { nombre: "Foro Nuevo", tipo: "foro", lat: 22.15, lng: -100.97, direccion: "Calle 1" }],
-      eventos: [{ titulo: "Concierto", festival: "Xantolo 2026", fecha: "2026-11-01", hora: "18:00", lugar: "Foro Nuevo" }],
+      eventos: [{ titulo: "Concierto", festival: "Xantolo 2026", fecha: "2026-11-01", hora: "18:00", lugar: "Foro Nuevo", sin_artista: "por confirmar en el cartel" }],
     };
     const { filas, errores, notas } = armarPropuestas(a, contexto({ festivales: [{ id: "f0000000-0000-4000-8000-000000000001", titulo: "Xantolo 2026" }] }));
     expect(errores).toEqual([]);
@@ -118,9 +121,9 @@ describe("armar las propuestas de un JSON (OL-462)", () => {
         { titulo: "Sin hora", fecha: "2026-10-30", hora: "tarde", lugar: "Aurora Co-Lab" },
         { titulo: "Al revés", fecha: "2026-10-30", hora: "18:00", hora_fin: "17:00", fecha_fin: "2026-10-30", lugar: "Aurora Co-Lab" },
         { titulo: "Huérfano", festival: "Festival Fantasma", fecha: "2026-10-30", hora: "18:00", lugar: "Aurora Co-Lab" },
-        { titulo: "Sin cartel", fecha: "2026-10-30", hora: "18:00", lugar: "Aurora Co-Lab", imagen: "./no-esta.jpg" },
-        { titulo: "Cartel ajeno", fecha: "2026-10-31", hora: "18:00", lugar: "Aurora Co-Lab", imagen: "http://inseguro.mx/a.jpg" },
-        { titulo: "Antes", festival: "Fest", fecha: "2026-10-29", hora: "18:00", lugar: "Aurora Co-Lab" },
+        { titulo: "Sin cartel", fecha: "2026-10-30", hora: "18:00", lugar: "Aurora Co-Lab", imagen: "./no-esta.jpg", sin_artista: "x" },
+        { titulo: "Cartel ajeno", fecha: "2026-10-31", hora: "18:00", lugar: "Aurora Co-Lab", imagen: "http://inseguro.mx/a.jpg", sin_artista: "x" },
+        { titulo: "Antes", festival: "Fest", fecha: "2026-10-29", hora: "18:00", lugar: "Aurora Co-Lab", sin_artista: "x" },
         { titulo: "Fest", clase: "festival", fecha: "2026-10-30", hora: "16:00", lugar: "Aurora Co-Lab" },
       ],
     };
@@ -201,7 +204,7 @@ describe("de punta a punta: la corrida cargada se acepta con aceptar-corrida (OL
     const informe = lineasDeInforme({ simular: true, carpeta: "x", ciudad: "San Luis Potosí", zona: ZONA, corrida: null, filas, comprobadas: hechas, errores: [], notas: [] }).join("\n");
     expect(informe).toContain("- Propuestas: 6 (lugar 0 · artista 2 · evento 4)");
     expect(informe).toContain("- FESTIVAL (3 actos, hasta 2026-11-01 15:30) · festival del 2026-10-30 al 2026-11-01 · Cultura Mística · Aurora Co-Lab · Gratis · con cartel · con Ballroom SLP (ficha) · ok · 1 ficha de artista ya existentes");
-    expect(informe).toContain("-   acto de «Cultura Mística» · puntual · 2026-10-31 21:30–01:00 · DJ Afalefe · Aurora Co-Lab · Gratis · con cartel · con DJ Afalefe (propuesta), Quien Sea (sin ficha) · ok");
+    expect(informe).toContain("-   acto de «Cultura Mística» · puntual · 2026-10-31 21:30–01:00 · DJ Afalefe · Aurora Co-Lab · Gratis · con cartel · con DJ Afalefe (propuesta) · ok");
   });
 
   it("artistas, luego el festival, luego sus actos: colgados de él, con su cartel y sus artistas", async () => {
@@ -243,11 +246,37 @@ describe("de punta a punta: la corrida cargada se acepta con aceptar-corrida (OL
     // Cada propuesta, ligada a lo que creó.
     expect(base.tablas.propuestas.every((p) => p.estado === "aceptada" && p.ficha_id)).toBe(true);
   });
+
+  it("OL-533: si los eventos se aceptan antes que sus artistas (la bandeja no obliga a un orden), al aceptar el artista se ligan, sin repetir", async () => {
+    const { filas } = armarPropuestas(archivo(), contexto());
+    const base = mundo(filas as unknown as Fila[]);
+    const pedir = (async () => new Response(new Uint8Array(jpeg))) as unknown as typeof fetch;
+    const dep = { db: base.db, mapboxToken: null, ahora: () => AHORA, dormir: async () => undefined, pedir, almacen: () => ({ subir: async (ruta: string) => `https://fotos.example.com/${ruta}` }) };
+    await aceptarCorrida(dep, { corrida: CORRIDA, autor: ADMIN, simular: false, solo: "evento", limite: null });
+    const ev = (t: string) => base.tablas.eventos.find((e) => e.titulo === t)!;
+    const ligas = (t: string) => base.tablas.eventos_artistas.filter((x) => x.evento_id === ev(t).id).map((x) => [x.artista_id, x.orden]);
+    expect(ligas("Meditación «Percepciones interiores»")).toEqual([]);
+    expect(ligas("Cultura Mística")).toEqual([[BALLROOM, 0]]);
+    const { lineas } = await aceptarCorrida(dep, { corrida: CORRIDA, autor: ADMIN, simular: false, solo: "artista", limite: null });
+    expect(lineas.map((l) => [l.nombre, l.resultado.ok && l.resultado.nota])).toEqual([
+      ["Martha Franco", "se ligó a 1 evento donde se presenta"],
+      ["DJ Afalefe", "se ligó a 1 evento donde se presenta"],
+    ]);
+    const fichaDe = (n: string) => base.tablas.artistas.find((a) => a.nombre === n)!.id;
+    expect(ligas("Meditación «Percepciones interiores»")).toEqual([[fichaDe("Martha Franco"), 0]]);
+    expect(ligas("DJ Afalefe")).toEqual([[fichaDe("DJ Afalefe"), 0]]);
+    // Sin avisos: solo se escribió en `eventos_artistas` (y las propuestas y fichas de los artistas).
+    const ligarOps = base.operaciones.filter((o) => o.tabla === "eventos_artistas" && o.op === "insert");
+    expect(ligarOps.length).toBe(3);
+    expect(base.operaciones.some((o) => o.tabla === "avisos" || o.tabla === "avisos_pendientes")).toBe(false);
+  });
 });
 
 // ---------- OL-522: lo que se aprueba es lo que se publica ----------
 describe("fechas de varios días y precios en rango al proponer (OL-522)", () => {
-  const cargar = (eventos: ArchivoPropuestas["eventos"]) => armarPropuestas({ ciudad: "san-luis-potosi", fuente: "Agenda de diciembre (inventada)", eventos }, contexto({ imagenes: new Map() }));
+  // OL-533: cada evento dice por qué va sin artista (aquí no es lo que se prueba).
+  const cargar = (eventos: ArchivoPropuestas["eventos"]) =>
+    armarPropuestas({ ciudad: "san-luis-potosi", fuente: "Agenda de diciembre (inventada)", eventos: eventos?.map((e) => ({ sin_artista: "prueba", ...e })) }, contexto({ imagenes: new Map() }));
   const LUGARES = [{ id: AURORA, nombre: "Aurora Co-Lab", ciudad: "San Luis Potosí", zona: ZONA, direccion: "Xicoténcatl 410" }];
 
   it("`fecha_fin` sin `hora_fin` ya no se ignora: dura hasta el final de su último día; con `hora_fin`, a esa hora", () => {
@@ -315,15 +344,144 @@ describe("fechas de varios días y precios en rango al proponer (OL-522)", () =>
     ]);
     const hechas = await comprobar(mundo([]).db, filas, SLP, LUGARES, ADMIN, AHORA);
     const informe = lineasDeInforme({ simular: true, carpeta: "x", ciudad: "San Luis Potosí", zona: ZONA, corrida: null, filas, comprobadas: hechas, errores: [], notas: [] }).join("\n");
-    expect(informe).toContain("- puntual · del 2026-12-12 al 2026-12-14, 19:00–21:00 cada día · Pastorela · Aurora Co-Lab · $300 a $700 · ok");
-    expect(informe).toContain("- puntual · 2026-12-15 18:00 · Lotería navideña · Aurora Co-Lab · Gratis · ok");
-    expect(informe).toContain("- puntual · 2026-12-16 20:00 · Cena de gala · Aurora Co-Lab · $150 · ok");
-    expect(informe).toContain("- puntual · 2026-12-17 20:00 · Concierto solidario · Aurora Co-Lab · Cooperación: $400 a $800 · ok");
+    expect(informe).toContain("- puntual · del 2026-12-12 al 2026-12-14, 19:00–21:00 cada día · Pastorela · Aurora Co-Lab · $300 a $700 · sin artista: prueba · ok");
+    expect(informe).toContain("- puntual · 2026-12-15 18:00 · Lotería navideña · Aurora Co-Lab · Gratis · sin artista: prueba · ok");
+    expect(informe).toContain("- puntual · 2026-12-16 20:00 · Cena de gala · Aurora Co-Lab · $150 · sin artista: prueba · ok");
+    expect(informe).toContain("- puntual · 2026-12-17 20:00 · Concierto solidario · Aurora Co-Lab · Cooperación: $400 a $800 · sin artista: prueba · ok");
     expect(informe).toContain("- evento · Maratón de lectura: No se publicó: tiene 33 funciones y un evento guarda hasta 31. Pártela en dos propuestas (por ejemplo, una por mes).");
     expect(informe).toContain("## Avisos: lo que se publica no es exactamente lo escrito");
     expect(informe).toContain("- «Pastorela»: se publica como todos los días del 2026-12-12 al 2026-12-14 con el mismo horario; si no es diario, escribe sus funciones en `sesiones`.");
     expect(informe).toContain("- «Lotería navideña»: no trae precio: se publica como «Gratis».");
     expect(informe).toContain("- «Cena de gala»: el costo «$150 general, $100 niños» se guarda como «$150»; el texto completo va al final de la descripción.");
     expect(informe).not.toContain("«Concierto solidario»: ");
+  });
+});
+
+// ---------- OL-533: toda carga revisa sus artistas ----------
+describe("el paso de artistas, obligatorio (OL-533)", () => {
+  const GALAN = "a0000000-0000-4000-8000-0000000005a1";
+  const OSSLP = "a0000000-0000-4000-8000-0000000005a2";
+  const XIADANI = "a0000000-0000-4000-8000-0000000005a3";
+  const ROSA_A = "a0000000-0000-4000-8000-0000000005a4";
+  const ROSA_B = "a0000000-0000-4000-8000-0000000005a5";
+  const OTRA = "a0000000-0000-4000-8000-0000000005a6";
+  const PUBLICADO = "e0000000-0000-4000-8000-000000000533";
+  const fichas = [
+    { id: GALAN, nombre: "Jaime Galán", ciudad: "San Luis Potosí", disciplina: "artes_visuales" },
+    { id: OSSLP, nombre: "Orquesta Sinfónica de San Luis Potosí", ciudad: "San Luis Potosí", tipo: "grupo", disciplina: "musica" },
+    { id: XIADANI, nombre: "Xiadani Robles", ciudad: "San Luis Potosí", disciplina: "musica" },
+    { id: ROSA_A, nombre: "Rosa Pérez", ciudad: "San Luis Potosí" },
+    { id: ROSA_B, nombre: "rosa perez", ciudad: "San Luis Potosí" },
+    { id: OTRA, nombre: "Grayson Perry", ciudad: "Ciudad de México", disciplina: "artes_visuales" },
+  ];
+  const ctx = () => contexto({ artistas: fichas, imagenes: new Map() });
+  const ev = (titulo: string, extra: Partial<NonNullable<ArchivoPropuestas["eventos"]>[number]> = {}) => ({ titulo, fecha: "2026-12-20", hora: "19:00", lugar: "Aurora Co-Lab", ...extra });
+  const cargar = (a: Partial<ArchivoPropuestas>) => armarPropuestas({ ciudad: "san-luis-potosi", fuente: "Carga de prueba", ...a }, ctx());
+  const FALTA = "falta quién se presenta. Pon en `artistas` sus fichas (o propónlas en `artistas` del archivo) o, si no hay a quién nombrar, `sin_artista` con el motivo («película», «taller sin tallerista nombrado»…).";
+
+  it("un evento sin `artistas` ni `sin_artista` es un error y no se carga nada; con su motivo, pasa y se cuenta", () => {
+    const { errores, artistas, filas } = cargar({ eventos: [ev("Lotería navideña"), ev("Proyección: El expreso polar", { sin_artista: "película" })] });
+    expect(errores).toEqual([`«Lotería navideña»: ${FALTA}`]);
+    expect(filas[1].datos.sin_artista).toBe("película");
+    expect(artistas).toEqual({ eventos: 2, conArtista: 0, existentes: { escritas: 0, cruce: 0, detector: 0 }, nuevas: 0, sinArtista: [{ titulo: "Proyección: El expreso polar", motivo: "película" }] });
+  });
+
+  it("un nombre escrito sin ficha ni propuesta es un error (antes se perdía con una nota)", () => {
+    const { errores } = cargar({ eventos: [ev("Noche de blues", { artistas: ["Ed Barb"] })] });
+    expect(errores).toEqual(["«Noche de blues»: «Ed Barb» no tiene ficha ni está en `artistas`: proponla en `artistas` (o quítala si no se presenta).", `«Noche de blues»: ${FALTA}`]);
+  });
+
+  it("sin API: el detector de OL-530 liga la ficha que nombra el título o la descripción; el cruce de OL-440, lo escrito con otra forma", () => {
+    const { errores, filas, notas, artistas } = cargar({
+      eventos: [
+        ev("Altares, exposición de Jaime Galán"),
+        ev("Concierto navideño", { descripcion: "Con la Orquesta Sinfónica de San Luis Potosí y su coro.", fecha: "2026-12-21" }),
+        ev("Recital de piano", { artistas: ["Orquesta Sinfónica de San Luis", "Xiadani Robles Ugalde"], fecha: "2026-12-22" }),
+        // Una ficha de otra ciudad con nombre de dos palabras también se liga (la cercanía ordena, no limita).
+        ev("Charla sobre Grayson Perry", { fecha: "2026-12-23" }),
+      ],
+    });
+    expect(errores).toEqual([]);
+    expect(filas.map((f) => f.datos.artistas)).toEqual([
+      [{ nombre: "Jaime Galán", id: GALAN }],
+      [{ nombre: "Orquesta Sinfónica de San Luis Potosí", id: OSSLP }],
+      [
+        { nombre: "Orquesta Sinfónica de San Luis Potosí", id: OSSLP },
+        { nombre: "Xiadani Robles", id: XIADANI },
+      ],
+      [{ nombre: "Grayson Perry", id: OTRA }],
+    ]);
+    expect(notas).toContain("«Altares, exposición de Jaime Galán»: se liga a la ficha «Jaime Galán» (la nombra el título).");
+    expect(notas).toContain("«Concierto navideño»: se liga a la ficha «Orquesta Sinfónica de San Luis Potosí» (la nombra la descripción).");
+    expect(notas).toContain("«Xiadani Robles Ugalde» (en «Recital de piano») se liga a la ficha «Xiadani Robles» (con apellidos de más).");
+    expect(artistas.existentes).toEqual({ escritas: 1, cruce: 1, detector: 3 });
+    expect(artistas.conArtista).toBe(4);
+  });
+
+  it("una ficha por su `id`; dos fichas parecidas no se adivinan; una ficha oculta o un id que no existe, error", () => {
+    const { errores, filas } = cargar({
+      eventos: [ev("Recital", { artistas: [{ id: ROSA_A }] }), ev("Otro recital", { artistas: ["Rosa Perez"], fecha: "2026-12-21" }), ev("Tercero", { artistas: [{ id: OCULTA }], fecha: "2026-12-22" })],
+    });
+    expect(filas[0].datos.artistas).toEqual([{ nombre: "Rosa Pérez", id: ROSA_A }]);
+    expect(errores).toEqual([
+      "«Otro recital»: «Rosa Perez» se parece a «Rosa Pérez» y «rosa perez»: pon la que es por su `id` ({ \"id\": \"…\" }).",
+      `«Tercero»: no hay una ficha visible de artista con el id ${OCULTA}.`,
+      `«Otro recital»: ${FALTA}`,
+      `«Tercero»: ${FALTA}`,
+    ]);
+    expect(ROSA_B).toBeTruthy();
+  });
+
+  it("un artista propuesto con `eventos` ya publicados los lleva en `datos.eventos` (al aceptarse se liga a ellos); uno que ya tiene ficha con otra forma no se propone", () => {
+    const { errores, filas, notas, artistas } = cargar({
+      artistas: [
+        { nombre: "Ed Barb", disciplina: "musica", eventos: [PUBLICADO] },
+        { nombre: "Xiadani Robles Ugalde", disciplina: "musica" },
+        { nombre: "Rosa Perez", disciplina: "musica", nueva: true },
+        { nombre: "Mal", eventos: ["no-es-un-id"] },
+      ],
+      eventos: [ev("Ed Barb en concierto", { artistas: ["Ed Barb"] })],
+    });
+    expect(errores).toEqual(["artistas[3]: `eventos` de «Mal» tiene que ser una lista de ids de eventos (uuid), sin repetir."]);
+    const ed = filas.find((f) => f.datos.nombre === "Ed Barb")!;
+    expect(ed.datos.eventos).toEqual([PUBLICADO]);
+    expect(filas.filter((f) => f.tipo === "artista").map((f) => f.datos.nombre)).toEqual(["Ed Barb", "Rosa Perez", "Mal"]);
+    expect(notas).toContain("«Xiadani Robles Ugalde» es la ficha «Xiadani Robles» (con apellidos de más): no se propone; sus eventos se ligan a ella.");
+    expect(filas.find((f) => f.tipo === "evento")!.datos.artistas).toEqual([{ nombre: "Ed Barb", propuesta: ed.id }]);
+    expect(artistas.nuevas).toBe(3);
+  });
+
+  it("un artista que se parece a dos fichas no se propone sin `nueva: true`", () => {
+    const { errores } = cargar({ artistas: [{ nombre: "Rosa Perez", disciplina: "musica" }], eventos: [] });
+    expect(errores).toEqual(["artistas[0]: «Rosa Perez» se parece a «Rosa Pérez» y «rosa perez»: si es una de ellas, liga sus eventos con su `id`; si es otra, ponle `nueva: true`."]);
+  });
+
+  it("un festival con sus actos no necesita artistas propios; el informe y el resumen cuentan el paso de artistas", () => {
+    const armado = cargar({
+      artistas: [{ nombre: "Ed Barb", disciplina: "musica" }],
+      eventos: [
+        ev("Fiesta de invierno", { clase: "festival", hora: "17:00" }),
+        ev("Ed Barb en vivo", { festival: "Fiesta de invierno", artistas: ["Ed Barb"] }),
+        ev("Altares, exposición de Jaime Galán", { festival: "Fiesta de invierno", hora: "20:00" }),
+        ev("Pastorela", { festival: "Fiesta de invierno", hora: "21:00", sin_artista: "grupo sin nombre en el cartel" }),
+      ],
+    });
+    expect(armado.errores).toEqual([]);
+    expect(armado.filas.find((f) => f.datos.clase === "festival")!.datos.sin_artista).toBe("festival: sus artistas van en cada acto");
+    const lineas = lineasDeInforme({ simular: true, carpeta: "x", ciudad: "San Luis Potosí", zona: ZONA, corrida: null, filas: armado.filas, comprobadas: [], errores: [], notas: [], artistas: armado.artistas }).join("\n");
+    expect(lineas).toContain(
+      [
+        "## Artistas (OL-533: toda carga revisa sus artistas)",
+        "",
+        "- Eventos con artista: 2 de 4",
+        "- Fichas existentes ligadas: 1 (escritas en el archivo 0 · por el cruce de nombres 0 · por el detector en título o descripción 1)",
+        "- Propuestas de artista nuevas: 1",
+        "- Eventos sin artista: 2",
+        "  - festival: sus artistas van en cada acto (1): Fiesta de invierno",
+        "  - grupo sin nombre en el cartel (1): Pastorela",
+      ].join("\n"),
+    );
+    expect(lineas).toContain("· Pastorela · Aurora Co-Lab · sin precio · sin artista: grupo sin nombre en el cartel");
+    expect(resumenDeCarga(armado.filas, "x", 0, armado.artistas)).toMatchObject({ paso_artistas: { eventos: 4, con_artista: 2, fichas_ligadas: 1, propuestas_nuevas: 1, sin_artista: 2 } });
   });
 });

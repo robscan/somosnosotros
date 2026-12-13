@@ -162,7 +162,7 @@ const GUARDADAS_PRODUCCION: FuenteAgenda[] = [
   { url: "https://www.eticket.mx/", nombre: "eticket", tipo: "html", clave: "web", mes: null },
 ];
 
-function mundo(o: { parametros?: Record<string, unknown>; guardadas?: FuenteAgenda[] | null } = {}) {
+function mundo(o: { parametros?: Record<string, unknown>; guardadas?: FuenteAgenda[] | null; artistas?: Fila[] } = {}) {
   return baseFalsa(
     {
       ciudades: [{ ...structuredClone(SLP), parametros: o.parametros ?? {} }],
@@ -170,6 +170,7 @@ function mundo(o: { parametros?: Record<string, unknown>; guardadas?: FuenteAgen
       eventos: [],
       rutinas_corridas: [corrida("c1")],
       propuestas: [],
+      artistas: o.artistas ?? [],
       configuracion: o.guardadas === null ? [] : [{ clave: claveConfiguracion("san-luis-potosi"), valor: { fuentes: o.guardadas ?? GUARDADAS_PRODUCCION } }],
     },
     { eventos_parecidos: () => [] },
@@ -383,6 +384,46 @@ describe("una corrida de San Luis con las fuentes gratis y `fuentes_fuera` (OL-5
     expect(fuentesDeHoja("lugares", "San Luis Potosí", ["web"]).every((f) => !f.apagada)).toBe(true);
     const corridaPanel = { id: "x", tipo: "agendas", ciudad: "san-luis-potosi", parametros: { fuentes: FUENTES }, tope_usd: 3, gasto_usd: 0.5, estado: "terminada", resumen: { trozos_vacios: 1 }, creado_en: AHORA.toISOString(), inicio: null, fin: AHORA.toISOString(), propuestas: 4, aceptadas: 0, rechazadas: 0, por_revisar: 4 } as CorridaPanel;
     expect(detalleCorrida(corridaPanel, AHORA)).toContain("1 trozo sin eventos");
+  });
+});
+
+// ---------- OL-533: el paso de artistas, sin API ----------
+describe("la rutina liga lo que propone a sus artistas sin la API (OL-533)", () => {
+  it("las fichas que nombran el título o la descripción van en `datos.artistas`; el resumen cuenta el paso y Corridas dice cuántos van sin artista", async () => {
+    const artistas = [
+      { id: "a0000000-0000-4000-8000-000000000e01", nombre: "Enjambre", ciudad: "San Luis Potosí", tipo: "grupo", disciplina: "musica", visible: true },
+      // Nombrada solo como homenaje («Concierto Homenaje Soda Stereo»): no se presenta, no se liga.
+      { id: "a0000000-0000-4000-8000-000000000e02", nombre: "Soda Stereo", ciudad: "Ciudad de México", tipo: "grupo", disciplina: "musica", visible: true },
+      // De otra ciudad y con dos palabras, en la descripción: también se liga (la cercanía ordena, no limita).
+      { id: "a0000000-0000-4000-8000-000000000e04", nombre: "Rock Alternativo", ciudad: "Ciudad de México", tipo: "grupo", disciplina: "musica", visible: true },
+      { id: "a0000000-0000-4000-8000-000000000e03", nombre: "Naza Oculta", ciudad: "San Luis Potosí", visible: false },
+    ];
+    const base = mundo({ parametros: { fuentes_fuera: ["universidades-museos", "web"] }, artistas });
+    const { dep, create } = dependencias(base);
+    await hastaTerminar(dep, base);
+    const ps = deLaCorrida(base);
+    const datos = (t: string) => ps.find((p) => (p.datos as Fila).titulo === t)!.datos as Fila;
+    expect(datos("Enjambre").artistas).toEqual([
+      { nombre: "Enjambre", id: artistas[0].id },
+      { nombre: "Rock Alternativo", id: artistas[2].id },
+    ]);
+    expect(datos("Concierto Homenaje Soda Stereo")).not.toHaveProperty("artistas");
+    expect(datos("Aires revolucionarios")).not.toHaveProperty("artistas");
+    expect(datos("Proyección del documental Naza")).not.toHaveProperty("artistas");
+    // La API solo leyó el PDF del mes: el paso de artistas no la usa.
+    expect(create.mock.calls.every((x) => JSON.stringify(x).includes(PDF_NOV))).toBe(true);
+    const c = laCorrida(base);
+    expect(c.resumen.paso_artistas).toEqual({ eventos: 4, con_artista: 1, fichas_ligadas: 2, propuestas_nuevas: 0, sin_artista: 3, con_pista: 0 });
+    const corridaPanel = { id: "x", tipo: "agendas", ciudad: "san-luis-potosi", parametros: { fuentes: FUENTES }, tope_usd: 0, gasto_usd: 0, estado: "terminada", resumen: c.resumen, creado_en: AHORA.toISOString(), inicio: null, fin: AHORA.toISOString(), propuestas: 4, aceptadas: 0, rechazadas: 0, por_revisar: 4 } as CorridaPanel;
+    expect(detalleCorrida(corridaPanel, AHORA)).toContain("3 eventos sin artista");
+  });
+
+  it("sin la lista de fichas, propone igual y lo avisa", async () => {
+    const base = mundo({ parametros: { fuentes_fuera: ["universidades-museos", "web"] } });
+    base.fallar("artistas", "select");
+    await hastaTerminar(dependencias(base).dep, base);
+    expect(deLaCorrida(base)).toHaveLength(4);
+    expect(laCorrida(base).resumen.avisos).toContain("No se pudieron leer las fichas de artista: los eventos se propusieron sin ligar a sus artistas");
   });
 });
 
