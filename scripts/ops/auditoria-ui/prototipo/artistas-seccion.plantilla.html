@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prototipo · Artistas vuelve a la barra</title>
+<meta name="claude:search" content="Prototipo de una pantalla de app móvil para un directorio de artistas: un teléfono con la sección Artistas, un carril de artistas destacados, una lista de artistas con eventos esta semana y el directorio completo. Se elige entre cinco casos con botones y al lado se leen los criterios y lo que falta decidir. Maqueta interactiva, mockup de pantalla.">
+<style>
+  :root { --violeta: #6a3fd4; --texto: #1d1b20; --suave: #5f5b66; --borde: #e3dfe8; --fondo: #f7f5f2; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .pagina { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) { .pagina { grid-template-columns: 392px minmax(0, 1fr); align-items: start; } .marco { position: sticky; top: 16px; } }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; }
+  .entrada { grid-column: 1 / -1; }
+  .entrada p { margin: 0; color: var(--suave); max-width: 70ch; }
+  .casos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .casos button { font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--borde); background: #fff; color: var(--texto); cursor: pointer; }
+  .casos button[aria-pressed="true"] { background: var(--violeta); border-color: var(--violeta); color: #fff; }
+  .marco { width: 392px; max-width: 100%; justify-self: center; }
+  @media (max-width: 600px) { .marco { width: calc(100% + 32px); max-width: none; margin: 0 -16px; } .marco iframe { border-radius: 0; border-inline: 0; max-height: none; } }
+  iframe { display: block; width: 100%; height: 844px; max-height: calc(100vh - 32px); border: 1px solid var(--borde); border-radius: 28px; background: #fff; box-shadow: 0 8px 30px rgba(0,0,0,.08); }
+  .notas h2 { font-size: 19px; margin: 28px 0 8px; }
+  .notas h2:first-child { margin-top: 0; }
+  .notas p, .notas li { max-width: 70ch; }
+  .notas ul, .notas ol { padding-left: 22px; margin: 0; }
+  .notas li + li { margin-top: 6px; }
+  .caja { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 14px 16px; }
+  .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .cifra { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 12px 14px; }
+  .cifra b { display: block; font-size: 26px; line-height: 1.1; }
+  .cifra span { color: var(--suave); font-size: 14px; }
+  .suave { color: var(--suave); }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <header class="entrada">
+    <h1>Artistas vuelve a la barra</h1>
+    <p>Prototipo para firmar. La pantalla de Artistas de producción del sábado 12 de diciembre, con datos reales de San Luis Potosí y las piezas que ya existen en la app. Toca un caso para verlo en el teléfono; dentro se desplaza y los plegados se abren.</p>
+    <div class="casos" role="group" aria-label="Casos">
+      <button type="button" data-caso="propuesta" aria-pressed="true">Propuesta</button>
+      <button type="button" data-caso="sin-destacados" aria-pressed="false">Sin destacados vigentes</button>
+      <button type="button" data-caso="ligados" aria-pressed="false">Si cada evento liga a su artista</button>
+      <button type="button" data-caso="redondo" aria-pressed="false">«Esta semana» en carril redondo</button>
+      <button type="button" data-caso="hoy" aria-pressed="false">Artistas hoy</button>
+    </div>
+  </header>
+
+  <div class="marco"><iframe id="telefono" title="Pantalla de Artistas" width="390" height="844"></iframe></div>
+
+  <div class="notas">
+    <h2>Qué ves</h2>
+    <div class="caja" id="explica"></div>
+
+    <h2>Los criterios del Inicio nuevo, aplicados a Artistas</h2>
+    <ol>
+      <li><b>Nada se repite.</b> Cada artista sale una sola vez arriba. Si un destacado tiene fecha esta semana, se queda en destacados con su fecha y no vuelve a salir en la lista.</li>
+      <li><b>Primero lo que pasa pronto.</b> «Con eventos esta semana» va por fecha y dice cuándo y dónde: «Mañana · 6:00 pm», «Últimos días · hasta el mar 15 de dic». Se ve por qué está ahí.</li>
+      <li><b>Las exposiciones largas se pliegan.</b> Como «Siguen abiertas» en Inicio: a la vista solo las que cierran en 7 días o menos, o abrieron en los últimos 7; las demás, en «Siguen en exposición».</li>
+      <li><b>Los destacados caducan.</b> Entra quien eligió la administración hace 7 días o menos, quien publicó un video o audio en los últimos 7 días, o quien tiene 3 personas o más que van a su próximo evento. Sin foto no entra (regla de siempre). Lo que se quitó no vuelve.</li>
+      <li><b>Lo vacío no se ve.</b> Si no hay destacados vigentes, el carril no aparece (caso «Sin destacados vigentes»). Si nadie tiene fecha esta semana, tampoco la lista.</li>
+      <li><b>El directorio sigue completo debajo.</b> «Todos los artistas · 996», con la tira de letras, que ahora baja con el directorio y se queda pegada arriba al llegar a él.</li>
+    </ol>
+
+    <h2>Los números de hoy (San Luis Potosí)</h2>
+    <div class="cifras">
+      <div class="cifra"><b>996</b><span>artistas en el directorio</span></div>
+      <div class="cifra"><b>8</b><span>ligados a un evento de esta semana (4 con fecha y 4 en exposiciones largas)</span></div>
+      <div class="cifra"><b>28</b><span>de los 36 eventos que muestra hoy la Agenda no tienen ningún artista ligado</span></div>
+      <div class="cifra"><b>3</b><span>de ellos nombran a un artista que ya tiene ficha: Jaime Galán, Franco Méndez Calvillo y Grupo ABBACO</span></div>
+    </div>
+    <p class="suave">Leído en las páginas públicas el 12 de diciembre. La lista de artistas destacados de la administración no es pública: los tres del carril son un ejemplo (artistas con foto y sin fechas esta semana), no la tira real.</p>
+
+    <h2>Lo que necesita tu firma</h2>
+    <ol>
+      <li><b>La barra de cuatro:</b> Inicio · Lugares · Artistas · Perfil, con la estrella de antes. Deshace la parte de «Artistas deja de ser pestaña» del prototipo del Inicio que firmaste (OL-520).</li>
+      <li><b>El orden de arriba:</b> destacados primero y luego «Con eventos esta semana». La otra opción es al revés, lo de esta semana primero, como «Hoy» en Inicio.</li>
+      <li><b>«Esta semana» en renglones, con fecha</b> (propuesta) o en el carril redondo de antes con la fecha debajo del nombre (caso «carril redondo»). Recomiendo renglones: caben el cuándo y el dónde, y no depende de que haya foto (la mayoría de las fichas del catálogo no la tiene).</li>
+      <li><b>Los artistas de otra ciudad que exponen aquí</b> (JoCa, de la Ciudad de México; Oscar Formacio, de Puebla) cuentan en San Luis porque su evento es aquí.</li>
+      <li><b>Quitar «Ver artistas» de Buscar.</b> Con la sección en la barra sería una entrada repetida. Recomiendo quitarlo.</li>
+    </ol>
+
+    <h2>Lo que hace falta para que la sección se llene</h2>
+    <p>Con los datos de hoy, la lista de esta semana tiene 4 artistas. Si cada evento ligara a su artista, tendría 11 y la de exposiciones 9 (caso «Si cada evento liga a su artista»). Propongo, como pieza aparte, que el alta y la carga de eventos liguen al artista cuando su nombre ya existe en el directorio, y que la administración vea los eventos sin artista. Esto no cambia el diseño; solo llena la pantalla.</p>
+    <p class="suave">Prototipo, no la app: los toques no navegan y «Seguir» no guarda. Armado con <code>scripts/ops/auditoria-ui/prototipo/artistas-seccion.py</code>.</p>
+  </div>
+</div>
+<script>
+  /*@DATOS*/
+  const EXPLICA = {
+    "propuesta": "La propuesta con los datos de hoy. Arriba, «Artistas destacadxs» con la tarjeta de antes (el ejemplo de tres; Hutch lleva «Nuevo video»). Luego «Con eventos esta semana · 4», por fecha, y «Siguen en exposición · 4 artistas» plegado. Debajo, «Todos los artistas · 996» con la tira de letras. En la barra, Artistas encendido.",
+    "sin-destacados": "Si no hay ningún destacado vigente (nadie elegido en los últimos 7 días, sin videos nuevos y sin gente que va), el carril no aparece y la pantalla empieza en «Con eventos esta semana».",
+    "ligados": "Lo que se vería si cada evento de esta semana tuviera ligado a su artista: 11 con fecha (Ed Barb y Carlos Cuevas hoy, por ejemplo) y 9 en exposición. Los que no tienen ficha salen con la imagen SN, como en el directorio.",
+    "redondo": "La otra forma de «Con eventos esta semana»: el carril de fotos redondas que tenía «Artistas de la semana», ahora con su cuándo debajo del nombre, en el violeta de lo que pasa. Cabe menos (no dice dónde) y se ve vacío cuando no hay foto.",
+    "hoy": "Artistas como está hoy en producción: solo el directorio con la tira de letras arriba, y la barra de tres sin ningún destino encendido."
+  };
+  const marco = document.getElementById("telefono");
+  const ponerImagenes = (s) => s.replace(/__IMG_(\d+)__/g, (_, i) => IMAGENES[+i]);
+  marco.srcdoc = `<!doctype html>${HTML_TAG}<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>${CSS}</style></head><body></body></html>`;
+  let listo = false, pendiente = "propuesta";
+  function mostrar(caso) {
+    pendiente = caso;
+    for (const b of document.querySelectorAll("[data-caso]")) b.setAttribute("aria-pressed", String(b.dataset.caso === caso));
+    document.getElementById("explica").textContent = EXPLICA[caso];
+    if (!listo) return;
+    const doc = marco.contentDocument;
+    doc.body.className = caso === "hoy" ? "" : "pv-cuatro";
+    doc.body.innerHTML = ponerImagenes(ESTADOS[caso]);
+    for (const a of doc.querySelectorAll("a")) a.addEventListener("click", (e) => e.preventDefault());
+    // Como la app: la cabecera mide lo que mide (sin la tira de letras es más baja) y los títulos de grupo se pegan justo debajo; los del
+    // directorio, debajo de la tira, que en la propuesta se pega bajo la cabecera.
+    const raiz = doc.documentElement, cabecera = doc.querySelector("main header"), tira = doc.querySelector(".pv-todos + [role=group]");
+    raiz.style.setProperty("--alto-cabecera", (cabecera ? cabecera.offsetHeight : 0) + "px");
+    raiz.style.setProperty("--pv-tira", (tira ? tira.offsetHeight : 0) + "px");
+    doc.scrollingElement.scrollTop = 0;
+  }
+  marco.addEventListener("load", () => { listo = true; mostrar(pendiente); });
+  for (const b of document.querySelectorAll("[data-caso]")) b.addEventListener("click", () => mostrar(b.dataset.caso));
+  mostrar("propuesta");
+</script>
+</body>
+</html>
