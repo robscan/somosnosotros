@@ -11,8 +11,12 @@ type Props = {
   /** El ancla del grupo: la tira de letras salta a ella. */
   id?: string;
   /** Empieza un bloque nuevo de una pantalla de bloques (la portada de Inicio, OL-521): el aire de arriba es el de entre dos carriles
-   *  (`--espacio-7`), para que un grupo tras un carril o tras el banner no quede pegado. */
-  aparte?: boolean;
+   *  (`--espacio-7`), para que un grupo tras un carril o tras el banner no quede pegado. `"primero"`: el primer bloque bajo la cabecera
+   *  (Artistas, OL-528), con el texto del título donde va el del primer carril de Inicio (su título ya trae aire propio arriba). */
+  aparte?: boolean | "primero";
+  /** Su título se pega arriba al desplazar (sí, salvo que se diga). Las letras del directorio de Artistas no (OL-528): la tira de letras ya se pega
+   *  y dice en qué letra vas, y nunca hay tres franjas fijas. */
+  fijo?: boolean;
   /** Los renglones (`<li>` de ui/Renglon). */
   children: ReactNode;
 };
@@ -21,11 +25,11 @@ type Props = {
  * Un grupo de una lista de pantalla raíz: un día en Agenda y Perfil, una letra en Artistas (doc 50, 5.3). Su título se
  * queda pegado bajo lo que esté pegado arriba y los renglones pasan por debajo; un solo estilo para todas las listas (H-10).
  */
-export default function Grupo({ titulo, cuenta = 0, detalle, id, aparte = false, children }: Props) {
+export default function Grupo({ titulo, cuenta = 0, detalle, id, aparte = false, fijo = true, children }: Props) {
   return (
-    <section id={id} className={aparte ? styles.aparte : undefined}>
+    <section id={id} className={aparte === "primero" ? styles.primero : aparte ? styles.aparte : undefined}>
       {titulo && (
-        <h2 className={styles.titulo}>
+        <h2 className={fijo ? styles.titulo : `${styles.titulo} ${styles.suelto}`}>
           {titulo}
           {detalle ? <span>· {detalle}</span> : cuenta > 1 && <span>· {cuenta}</span>}
         </h2>

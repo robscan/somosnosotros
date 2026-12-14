@@ -1,0 +1,7 @@
+/* La línea de dónde de un artista con cita (OL-528, «Con eventos esta semana» y «Siguen en exposición»): primero el lugar, entero, y después el
+   título del evento con lo que sobre, con un solo «…» al final de la línea (puede no verse nada de él). ui/Renglon ya deja así la línea: lo
+   que no es lo último no cede (`flex: none`) y lo último se corta. Aquí solo falta que un lugar más largo que la línea se corte con «…» en vez
+   de al borde (cabe junto a su icono). (El cuándo, entero: `corrido` de ui/Renglon.) */
+.donde > .lugar {
+  max-width: calc(100% - 1.25em);
+}

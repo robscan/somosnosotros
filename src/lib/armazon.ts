@@ -4,7 +4,7 @@ import type { Punto } from "./geo";
 /**
  * El armazón de la app (docs/rediseno/50, P4): una sola rejilla con la barra de la app, la pantalla y la navegación.
  * No sabe qué hay dentro de la pantalla: el layout le dice cuál es (`data-vista`, según la ruta) y el CSS solo lee ese
- * atributo. Aquí vive lo puro: qué vista es cada ruta, a dónde lleva el «+» y cuáles son los tres destinos.
+ * atributo. Aquí vive lo puro: qué vista es cada ruta, a dónde lleva el «+» y cuáles son los cuatro destinos.
  */
 
 /**
@@ -173,14 +173,15 @@ export function enlaceDeBusqueda(ciudad: string | null, desde: GrupoBuscador): s
 }
 
 /**
- * Los tres destinos de la navegación, en su orden (OL-521, prototipo firmado «Inicio que responde»: «Agenda deja de ser otra pestaña; la barra queda
- * en Inicio · Lugares · Perfil»). `/agenda` y `/artistas` siguen vivas (pantalla, metadatos, sitemap): Agenda enciende Inicio (es su lista por día con
- * filtros) y al listado de artistas se llega por Buscar y por las fichas, sin destino encendido. `recuerda`: la sección vuelve a la última URL que se
- * vio en ella (filtros, ciudad); Perfil no tiene filtros que recordar. `tambien`: otras raíces que encienden el destino.
+ * Los cuatro destinos de la navegación, en su orden (OL-528, prototipo firmado «Artistas vuelve a la barra», bitácora 562; antes tres, OL-521).
+ * `/agenda` sigue viva (pantalla, metadatos, sitemap) y enciende Inicio (es su lista por día con filtros). Artistas enciende su listado y sus
+ * fichas. `recuerda`: la sección vuelve a la última URL que se vio en ella (filtros, ciudad); Perfil no tiene filtros que recordar. `tambien`: otras
+ * raíces que encienden el destino.
  */
 export const DESTINOS = [
   { clave: "inicio", href: "/", etiqueta: "Inicio", recuerda: true, tambien: ["/agenda"] },
   { clave: "lugares", href: "/lugares", etiqueta: "Lugares", recuerda: true, tambien: [] },
+  { clave: "artistas", href: "/artistas", etiqueta: "Artistas", recuerda: true, tambien: [] },
   { clave: "perfil", href: "/perfil", etiqueta: "Perfil", recuerda: false, tambien: [] },
 ] as const;
 

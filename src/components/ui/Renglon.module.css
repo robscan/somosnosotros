@@ -147,6 +147,18 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* Una línea que no debe perder nada (OL-528: el cuándo de «Con eventos esta semana», «Nueva · hasta el vie 15 de ene de 2027»): texto corrido
+   con su icono delante, que parte renglón donde haga falta, como todas las líneas con la letra grande (abajo). */
+.frente > small > .corrido {
+  display: block;
+  white-space: normal;
+}
+.frente > small > .corrido > :not(:last-child) {
+  margin-right: var(--espacio-1);
+}
+.frente > small > .corrido > svg {
+  vertical-align: middle;
+}
 /* La línea del estado (OL-506, prototipo firmado `publicar-sin-recargar.html`): lo que está pasando ahora con el renglón, en su color y con su
    marca (el anillo de ui/Girando o la palomita, de 1em, en el primer renglón si la línea se parte). Solo esa línea se tiñe; manda sobre el pulsado
    y el paso del ratón, que tocan el fondo y el título. */
