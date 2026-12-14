@@ -280,20 +280,23 @@ export async function cargarSemana(supabase: ClienteServidor, ciudad: string, cu
   return { lunes, rango: rangoDeLaSemana(lunes), resumen: resumenSemana(dias.map((d) => ({ estado: d.estado, fecha: d.fecha, falta: !!d.aviso?.falta }))), dias, zona, ciudad, falta };
 }
 
-/** Un día sin publicación (de hoy en adelante, no domingo): sin fila, o descansando porque nadie tenía material (su motivo lo dice). */
-const sinPublicacion = (f: FilaDia | undefined) => !f || (f.tipo === "descanso" && !!f.motivo);
+/**
+ * Un día sin publicación (de hoy en adelante): sin fila, o descansando porque nadie tenía material (su motivo lo dice). OL-539: también el
+ * domingo que descansaba por regla (sin motivo, guardado antes de OL-539): la semana sugiere su evento y se programa desde su renglón.
+ */
+const sinPublicacion = (f: FilaDia | undefined) => !f || f.tipo === "descanso";
 
 type Sugeridas = { casillas: Map<string, CasillaNueva>; artistas: Candidato[]; lugares: Candidato[]; eventos: EventoCandidato[] };
 
 /**
- * OL-488: lo que sugiere la regla para cada día de hoy en adelante sin publicación (no domingo), con los candidatos de la base y en orden (una
+ * OL-488: lo que sugiere la regla para cada día de hoy en adelante sin publicación (OL-539: domingo incluido), con los candidatos de la base y en orden (una
  * ficha sugerida un día no se sugiere otro). La misma regla que arma la semana (`sugerirDia` es `armarSemana` para un día). Null si no hace falta
  * o si la base no respondió (entonces esos días se dicen como antes).
  */
 async function sugerencias(supabase: ClienteServidor, ciudad: string, lunes: string, zona: string, filas: FilaDia[], ahora: Date): Promise<Sugeridas | null> {
   const hoy = diaLocal(ahora, zona);
   const porFecha = new Map(filas.map((f) => [f.fecha, f]));
-  const faltan = diasDe(lunes).filter((fecha) => fecha >= hoy && diaIso(fecha) !== 7 && sinPublicacion(porFecha.get(fecha)));
+  const faltan = diasDe(lunes).filter((fecha) => fecha >= hoy && sinPublicacion(porFecha.get(fecha)));
   if (!faltan.length) return null;
   const [artistas, lugares, sugeridos, campana] = await Promise.all([
     leerCandidatos(supabase, ciudad, "artista", lunes),
@@ -438,8 +441,9 @@ function sinArmar(fecha: string, ahora: Date, zona: string): DiaSemana {
     nombre: "Sin publicación",
     imagen: SIN_FOTO,
     cuando: cuandoDelDia({ fecha, hora: r.hora, tipo: r.tipo }, ahora, zona),
-    estado: r.tipo === "descanso" ? "descanso" : "sin",
-    lineaEstado: r.tipo === "descanso" ? "La cuenta descansa" : "No se programó",
+    // OL-539: la regla ya no tiene días de descanso (el domingo lleva su evento).
+    estado: "sin",
+    lineaEstado: "No se programó",
     aviso: null,
     medida: null,
     permalink: null,
