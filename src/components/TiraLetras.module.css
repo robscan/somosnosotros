@@ -1,8 +1,15 @@
-/* La tira de letras (Artistas): la última fila de ui/Cabecera, del prototipo firmado (docs/rediseno/50, H-18). No es
-   pegajosa ni tiene fondo ni margen negativo: la cabecera la pega con ella, la pinta de blanco y la mide. Solo la
-   letra, sin círculo ni borde; cada una es un toque de 44×44. Si no caben todas, se desliza de lado. */
+/* La tira de letras (Artistas): desde OL-528 (prototipo firmado «Artistas vuelve a la barra», bitácora 562) ya no va en ui/Cabecera: abre el
+   directorio («Todos los artistas») y, al llegar a él, se pega justo bajo la cabecera (`--alto-cabecera`), blanca y con su raya abajo, como la
+   cabecera misma. Los títulos de letra no se pegan (`ui/Grupo` con `fijo={false}`): arriba nunca hay más que la cabecera y la tira. Solo la letra,
+   sin círculo ni borde; cada una es un toque de 44×44. Si no caben todas, se desliza de lado. */
 .tira {
+  position: sticky;
+  top: calc(var(--barra-vista, var(--tope)) + var(--alto-cabecera, 0px));
+  z-index: calc(var(--z-pegajoso) - 1);
   display: flex;
+  background: var(--fondo);
+  border-bottom: 1px solid var(--borde);
+  transition: top var(--duracion-recogida, var(--duracion)) var(--curva);
   padding-inline: calc(var(--gutter) - var(--espacio-3));
   overflow-x: auto;
   scrollbar-width: none;

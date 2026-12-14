@@ -348,6 +348,87 @@ if (CON_SIN_ARTISTA) {
   );
 }
 
+// OL-528 (bitácora 568): Artistas vuelve a la barra. Para ver «Con eventos esta semana» con exposiciones (una en sus últimos días, dos nuevas y
+// dos que siguen y se pliegan en «Siguen en exposición»), una artista de otra ciudad que expone aquí (Inés Toral, de Querétaro) y
+// artistas sin foto (el símbolo SN). Todo inventado. Y Pimpolina, elegida por la administración hace 2 días (su fila en `destacados`: con la llave de
+// servicio, la app lee cuándo se eligió). Solo con `RESPALDO_ARTISTAS_SEMANA=1`: `npm run medir` no lo pone, así ninguna pantalla medida cambia.
+export const CON_ARTISTAS_SEMANA = process.env.RESPALDO_ARTISTAS_SEMANA === "1";
+const AS = {
+  lia: "cccc0528-0000-4000-8000-000000000001", grafito: "cccc0528-0000-4000-8000-000000000002", mara: "cccc0528-0000-4000-8000-000000000003", barro: "cccc0528-0000-4000-8000-000000000004",
+  ines: "cccc0528-0000-4000-8000-000000000005",
+  improntas: "bbbb0528-0000-4000-8000-000000000001", raices: "bbbb0528-0000-4000-8000-000000000002",
+};
+if (CON_ARTISTAS_SEMANA) {
+  artistas.push(
+    artista(AS.lia, "lia-montes-demo", "Lía Montes (demo)", "artes_visuales", "Grabado", "solista"),
+    artista(AS.grafito, "colectivo-grafito-demo", "Colectivo Grafito (demo)", "artes_visuales", "Pintura", "grupo", null, [], imagenes.lugares["ache-galeria"] ?? null),
+    artista(AS.mara, "mara-ibarra-demo", "Mara Ibarra (demo)", "artes_visuales", "Fotografía", "solista", null, [], imagenes.lugares["muni-museo-universitario-uaslp"] ?? null),
+    artista(AS.barro, "taller-barro-vivo-demo", "Taller Barro Vivo (demo)", "artes_visuales", "Cerámica", "grupo"),
+    { ...artista(AS.ines, "ines-toral-demo", "Inés Toral (demo)", "artes_visuales", "Grabado", "solista"), ciudad: "Querétaro" },
+  );
+  eventos.push(
+    { ...evento({ id: AS.improntas, slug: "improntas-de-la-memoria-demo", titulo: "Improntas de la memoria (demo)", dias: -40, hora: "10:00", lugar_id: L.muni, imagen: null, creadoHace: 45, clase: "exposicion" }), fin: iso(fecha(3, "19:00")), termina: iso(fecha(3, "19:00")) },
+    { ...evento({ id: AS.raices, slug: "raices-de-barro-demo", titulo: "Raíces de barro: cerámica de la Huasteca potosina (demo)", dias: -20, hora: "10:00", lugar_id: L.ache, imagen: null, creadoHace: 25, clase: "exposicion" }), fin: iso(fecha(60, "19:00")), termina: iso(fecha(60, "19:00")) },
+  );
+  eventos_artistas.push(
+    { evento_id: E.mundo, artista_id: AS.lia, orden: 1 },
+    { evento_id: E.reflejo, artista_id: AS.grafito, orden: 1 },
+    { evento_id: E.reflejo, artista_id: AS.ines, orden: 2 },
+    { evento_id: AS.improntas, artista_id: AS.mara, orden: 1 },
+    { evento_id: AS.raices, artista_id: AS.barro, orden: 1 },
+  );
+}
+
+// OL-528 (bitácora 571): la semana a escala real, para ver el tope de «Con eventos esta semana». Con `RESPALDO_ARTISTAS_ESCALA=<N>` y
+// `RESPALDO_ARTISTAS_FOTOS=<K>`, N artistas inventados con un evento cada uno esta semana en San Luis (del día 0 al 6, de 1:00 pm a 9:00 pm) y,
+// uno de cada tres, otro más tarde en la semana (unas 1,4 ligas por artista, como Ciudad de México: 177 artistas y unas 250 ligas el 14 de dic);
+// K de ellos con foto (los carteles públicos de `imagenes.json`), repartidos por la lista y nunca entre los 8 primeros por fecha, para ver que
+// «con foto primero» los sube. Medidos en producción el 14 de diciembre: Ciudad de México 177 (2 con foto), San Luis Potosí 32 (9 con foto). Todo
+// inventado. Solo con esas variables: `npm run medir` no las pone. Sin las ligas de siempre, para que la semana cuente justo N. Con
+// `RESPALDO_ARTISTAS_ELENCO=<E>` (máximo 15), los últimos E no tienen fecha propia: son el elenco de una temporada de teatro en curso (empezó hace 53 días y termina en 3, `clase` puntual), como «Los monólogos
+// de la vagina» en Ciudad de México (gestor con datos reales).
+const ESCALA = Number(process.env.RESPALDO_ARTISTAS_ESCALA ?? 0);
+if (ESCALA > 0) {
+  eventos_artistas.length = 0;
+  const FOTOS = Math.min(Number(process.env.RESPALDO_ARTISTAS_FOTOS ?? 0), ESCALA);
+  const fotos = [...Object.values(imagenes.eventos), ...Object.values(imagenes.lugares)].filter(Boolean);
+  const nombres = ["Alba", "Bruno", "Carmen", "Dante", "Elena", "Fausto", "Gala", "Héctor", "Irene", "Julián", "Karla", "León", "Mónica", "Nico", "Olga", "Pável", "Quetzal", "Rita", "Saúl", "Tania"];
+  const apellidos = ["Arriaga", "Benítez", "Cervantes", "Durán", "Escobedo", "Flores", "Guerrero", "Huerta", "Ibarra", "Juárez", "Lara", "Montoya", "Nava", "Ocampo", "Pineda"];
+  const disciplinas = [["musica", "Rock"], ["musica", "Son huasteco"], ["teatro", "Clown"], ["danza", "Contemporánea"], ["artes_visuales", "Pintura"], ["letras", "Poesía"], ["musica", "Jazz"], ["cine", "Documental"]];
+  const sedes = [L.miguelito, L.paz, L.ferro, L.muni, L.ache, L.ccub, L.aether, L.poeta, L.mascara];
+  const titulos = ["Noche de", "Tarde con", "Función de", "Presentación de", "Encuentro con"];
+  // Las posiciones con foto, repartidas de la 9 en adelante (la lista va por fecha: el artista i tiene su evento en el lugar i).
+  const conFoto = new Set(Array.from({ length: FOTOS }, (_, k) => Math.min(ESCALA - 1, 8 + Math.floor(((k + 0.5) * (ESCALA - 8)) / FOTOS))));
+  const ELENCO = Math.min(15, ESCALA, Number(process.env.RESPALDO_ARTISTAS_ELENCO ?? 0));
+  const E_TEMPORADA = "bbbb0571-0002-4000-8000-000000000001";
+  if (ELENCO > 0) eventos.push({ ...evento({ id: E_TEMPORADA, slug: "temporada-en-curso-demo", titulo: "Temporada en curso (demo)", dias: -53, hora: "20:00", lugar_id: L.paz, imagen: null, creadoHace: 60 }), fin: iso(fecha(3, "21:30")), termina: iso(fecha(3, "21:30")) });
+  const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  for (let i = 0; i < ESCALA; i++) {
+    const n = String(i + 1).padStart(3, "0");
+    const id = `cccc0571-0000-4000-8000-000000000${n}`;
+    const enElenco = i >= ESCALA - ELENCO;
+    const nombre = enElenco ? `Elenco de la temporada ${n} (demo)` : `${nombres[i % nombres.length]} ${apellidos[Math.floor(i / nombres.length) % apellidos.length]} ${n} (demo)`;
+    const [disciplina, detalle] = disciplinas[i % disciplinas.length];
+    artistas.push(artista(id, `escala-${n}-demo`, nombre, disciplina, detalle, i % 5 === 0 ? "grupo" : "solista", null, [], conFoto.has(i) ? fotos[[...conFoto].indexOf(i) % fotos.length] : null));
+    if (enElenco) {
+      eventos_artistas.push({ evento_id: E_TEMPORADA, artista_id: id, orden: i });
+      continue;
+    }
+    // Hora creciente con i: del día 0 a las 13:00 al día 6, en pasos iguales (el orden de fecha es el de i).
+    const paso = Math.floor((i * 7 * 8 * 60) / ESCALA);
+    const dia = Math.floor(paso / (8 * 60));
+    const hora = hhmm(13 * 60 + Math.floor((paso % (8 * 60)) / 10) * 10);
+    const ev = `bbbb0571-0000-4000-8000-000000000${n}`;
+    eventos.push(evento({ id: ev, slug: `escala-${n}-demo`, titulo: `${titulos[i % titulos.length]} ${nombre}`, dias: dia, hora, lugar_id: sedes[i % sedes.length], imagen: null, creadoHace: 10 }));
+    eventos_artistas.push({ evento_id: ev, artista_id: id, orden: 1 });
+    if (i % 3 === 0) {
+      const otro = `bbbb0571-0001-4000-8000-000000000${n}`;
+      eventos.push(evento({ id: otro, slug: `escala-${n}-otra-demo`, titulo: `Otra fecha de ${nombre}`, dias: Math.min(6, dia + 2), hora: "21:00", lugar_id: sedes[(i + 4) % sedes.length], imagen: null, creadoHace: 10 }));
+      eventos_artistas.push({ evento_id: otro, artista_id: id, orden: 1 });
+    }
+  }
+}
+
 // OL-413 (bitácora 444): los dos lugares de los carteles del founder y un festival de una noche sin programa, para ver el alta con lectura del cartel
 // (Cumbiachella en Lunaria; Trayectos Interactivos por la dirección del Laboratorio Centro Histórico) y el festival sin programa en su ficha, en la
 // ficha de su lugar, en Agenda y en Inicio. Todo inventado salvo los nombres y las direcciones de los dos lugares. Solo con `RESPALDO_CARTELES=1`:
@@ -518,6 +599,8 @@ const seguimientos = [
   { id: "eeee0001-0000-4000-8000-000000000003", usuario_id: MARCOS, lugar_id: L.paz, artista_id: null, creado_en: hace(9) },
 ];
 const destacados = [E.colocaos, E.master, E.leonora, E.desierto].map((id, i) => ({ id: `ffff0001-0000-4000-8000-00000000000${i + 1}`, evento_id: id, lugar_id: null, artista_id: null, quitado: false, hasta: null, creado_en: hace(2) }));
+// OL-528: Pimpolina, elegida hace 2 días (la fila que la app lee con la llave de servicio para saber si sigue vigente).
+if (CON_ARTISTAS_SEMANA) destacados.push({ id: "ffff0528-0000-4000-8000-000000000001", evento_id: null, lugar_id: null, artista_id: A.pimpolina, quitado: false, hasta: hace(-12), creado_en: hace(2) });
 
 // OL-426 (bitácora 459): Administración › Showcase. Las cuatro tablas del showcase (migración 20261020130000) con datos inventados sobre los
 // artistas del respaldo: estados, puntajes, notas neutras, lecturas de redes con cifras inventadas y evidencias con dominio `.example` (dos
@@ -920,7 +1003,7 @@ export const rpcs = {
   mi_perfil: (_args, t, { sub } = {}) => (sub === ADMIN ? perfilAdmin : sub === ADMIN_SIN ? { ...perfilAdmin, id: ADMIN_SIN, nombre: "Admin sin asistencias" } : t.perfiles.find(p => p.id === (sub ?? ANA)) ?? null),
 
   van_por_evento: ({ ids }) => (ids || []).map((id) => ({ evento_id: id, n: van(id) })).filter((x) => x.n > 0),
-  tira_destacados: ({ p_tipo }) => (p_tipo === "eventos" ? destacados.map((d) => ({ id: d.evento_id, motivo: "elegido", hasta: null, van: van(d.evento_id) })) : []),
+  tira_destacados: ({ p_tipo }) => (p_tipo === "eventos" ? destacados.filter((d) => d.evento_id).map((d) => ({ id: d.evento_id, motivo: "elegido", hasta: null, van: van(d.evento_id) })) : []),
   // OL-372: los dos contratos de OL-275 (los permisos y el veto editorial se prueban en PostgreSQL). La tira de «Artistas destacadxs»: los que
   // eligió la administración y luego los que tienen una novedad vigente, de la más reciente a la más vieja; todos con foto, doce como mucho.
   artistas_destacados_novedades: ({ p_ciudad }, t) => {

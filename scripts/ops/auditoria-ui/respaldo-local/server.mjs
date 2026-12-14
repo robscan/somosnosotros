@@ -267,13 +267,15 @@ function consultar(tabla, url, req) {
   const filas = [...(tablas[tabla] || []), ...(conLlave ? (extrasServicio[tabla] || []) : [])];
   const nodos = parseSelect(url.searchParams.get("select"));
   const { propios, embebidos } = parseFiltros(url.searchParams);
-  let resultado = [];
+  // Se ordena por la fila entera, no solo por lo proyectado (OL-528): PostgREST ordena por una columna aunque no vaya en el select
+  // (`artistas?select=nombre&order=nombre_orden`, el directorio de Artistas); lo proyectado manda si trae la misma clave.
+  const pares = [];
   for (const fila of filas) {
     if (!propios.every((c) => cumple(fila, c))) continue;
     const p = proyectar(tabla, fila, nodos, embebidos);
-    if (p) resultado.push(p);
+    if (p) pares.push({ ...fila, ...p, __proyectada: p });
   }
-  resultado = ordenar(resultado, url.searchParams.get("order"));
+  let resultado = ordenar(pares, url.searchParams.get("order")).map((x) => x.__proyectada);
   const total = resultado.length;
   let desde = Number(url.searchParams.get("offset") || 0);
   let hasta = url.searchParams.get("limit") ? desde + Number(url.searchParams.get("limit")) : undefined;

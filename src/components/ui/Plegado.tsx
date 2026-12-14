@@ -8,7 +8,10 @@ type Props = {
   /** El título del bloque («Trayectoria», «Historial», «Ya pasó»). */
   titulo: string;
   /** La cuenta, en gris bajo el título («3 fechas · 2 lugares»). */
-  cuenta: string;
+  cuenta?: string;
+  /** Cuántos hay, junto al título como en `ui/Grupo` («Siguen en exposición · 4», OL-528: la cuenta se escribe igual en todos los grupos de la
+   *  pantalla). Va en vez de `cuenta`. */
+  numero?: number;
   /** Lo de dentro sigue vigente (OL-521: «Siguen abiertas» y los días de la semana en Inicio): a color, no apagado como lo pasado, y con el aire a
    *  los lados de una lista raíz (el bloque va a todo lo ancho de la pantalla). */
   vigente?: boolean;
@@ -24,12 +27,15 @@ type Props = {
  * JavaScript. Su renglón dice qué es y cuánto hay; dentro, los renglones se ven pasados (`Plegado.module.css`). Con `vigente` (OL-521), lo mismo para
  * lo que sigue en pie (exposiciones abiertas, los días de la semana): dentro, a color.
  */
-export default function Plegado({ id, titulo, cuenta, vigente = false, abierto, onCambiar, children }: Props) {
+export default function Plegado({ id, titulo, cuenta, numero, vigente = false, abierto, onCambiar, children }: Props) {
   return (
     <details id={id} className={vigente ? `${styles.plegado} ${styles.vigente}` : styles.plegado} aria-label={titulo} open={abierto} onToggle={onCambiar ? (e) => { if (e.currentTarget.open !== abierto) onCambiar(e.currentTarget.open); } : undefined}>
       <summary>
-        <h2>{titulo}</h2>
-        <small>{cuenta}</small>
+        <h2>
+          {titulo}
+          {numero != null && <span>· {numero}</span>}
+        </h2>
+        {cuenta && <small>{cuenta}</small>}
         <IconoCaret />
       </summary>
       {children}

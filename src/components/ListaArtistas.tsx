@@ -8,6 +8,9 @@ import { etiquetaDisciplina, hrefArtistas, type ArtistaLista, type FiltroLeido }
 import { enlaceDeAlta } from "@/lib/armazon";
 import { CIUDAD_INICIAL, type Ciudad, type CiudadConArtistas } from "@/lib/ciudad";
 import { agruparPorLetra, idGrupo } from "@/lib/indice";
+import { PORTADA_ARTISTAS_VACIA, type PortadaArtistas as Portada } from "@/lib/portadaArtistas";
+import { useMemoriaPantalla } from "./MemoriaPantalla";
+import PortadaArtistas from "./PortadaArtistas";
 import RenglonArtista from "./RenglonArtista";
 import TiraLetras, { irAlGrupo, useLetraActiva } from "./TiraLetras";
 import Cabecera from "./ui/Cabecera";
@@ -48,22 +51,26 @@ type Props = {
    * cabecera (chips) y antes de la tira de letras y el conteo — nunca antes de `cabecera`, que junto con la
    * Barra de arriba forma la cabecera única y pegajosa de OL-087 (`docs/rediseno/prototipos/cabeceras.html`). */
   arriba?: React.ReactNode;
+  /** Lo de arriba del directorio (OL-528): destacados, la semana y «Siguen en exposición», ya decidido en el servidor (`cargarPortadaArtistas`). */
+  portada?: Portada;
 };
 
+/** Lo que se recuerda al volver (OL-528): «Siguen en exposición» abierto. El filtro y la ciudad viven en la URL; el scroll (y con él la letra en
+ *  que ibas) lo repone la memoria de siempre. */
+type EstadoArtistas = { siguen: boolean; semana: boolean };
+
 /**
- * Lista de artistas: renglones como los de Lugares (foto redonda, nombre, qué hace, próxima fecha y dónde), en un grupo por
- * letra con su título pegado (`ui/Grupo`). En ui/Cabecera: la fila de contexto —ciudad, Filtros y, después, lo que hay
- * puesto con su ✕— y la tira de letras. Filtros aparece a partir de 12 artistas (decisión 2, OL-087); buscar por nombre es
+ * Artistas (OL-528, prototipo firmado «Artistas vuelve a la barra», bitácora 562): en ui/Cabecera, la fila de contexto —ciudad, Filtros y, después,
+ * lo que hay puesto con su ✕—; debajo, lo de arriba (`PortadaArtistas`: destacados, «Con eventos esta semana» y «Siguen en exposición») y el
+ * directorio, «Todos los artistas · N», con la tira de letras, que se pega bajo la cabecera al llegar a él, y un grupo por letra (`ui/Grupo`, sin
+ * pegarse: arriba solo la cabecera y la tira). Renglones como los de Lugares (foto redonda, nombre, qué hace, próxima fecha y dónde). Los filtros
+ * valen para todo: destacados, semana y directorio. Filtros aparece a partir de 12 artistas (decisión 2, OL-087); buscar por nombre es
  * la lupa de la barra de la app (`app/buscar`); la hoja de Filtros trae las disciplinas y, dentro de una con muchos artistas, un
  * segundo bloque por detalle (género, técnica). Una tira de letras lleva a cada grupo, sin filtrar ni seleccionar nada (corrección del founder,
  * 2026-09-19): si la letra no está cargada, pide con `n` lo justo para que lo esté. El filtro vive en la URL y lo aplica el
- * servidor: la página trae `pagina` artistas y "Ver más" pide otros tantos.
- *
- * Sin carriles propios (OL-165, pedido del founder): va directo a la lista, como Agenda. La tira de destacados y
- * "Con eventos esta semana" ya viven en Inicio (`CarrilEntidad`/`CarrilEntidadCliente`), que reutiliza la misma
- * tarjeta grande (`tarjetaArtista` + `Destacados` con `tamano="grande"`) que tenía esta pantalla.
+ * servidor: la página trae `pagina` artistas y "Ver más" pide otros tantos. La cifra es una sola: la del título del directorio.
  */
-export default function ListaArtistas({ artistas, total, quedan, totalCiudad, disciplinas, detalles, letras, posiciones, filtro, conChips, pagina, conSesion, ciudad, ciudades, seguidos = null, avisos = null, arriba = null }: Props) {
+export default function ListaArtistas({ artistas, total, quedan, totalCiudad, disciplinas, detalles, letras, posiciones, filtro, conChips, pagina, conSesion, ciudad, ciudades, seguidos = null, avisos = null, arriba = null, portada = PORTADA_ARTISTAS_VACIA }: Props) {
   // Al deslizar un artista: Seguir (decisión del founder, 2026-09-16; bitácora 071).
   const seguir = useSeguirEnLista("artista", seguidos, avisos);
   // La ciudad viaja en la URL como en la agenda y Lugares (ausente = la inicial, para que el enlace sea limpio).
@@ -82,6 +89,8 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
   const tiraRef = useRef<HTMLDivElement>(null);
   const letraActiva = useLetraActiva(letras, tiraRef, letras.length > 0);
   const [filtrando, setFiltrando] = useState(false);
+  const [estado, setEstado] = useState<EstadoArtistas>({ siguen: false, semana: false });
+  useMemoriaPantalla<EstadoArtistas>("artistas", estado, (r) => setEstado({ siguen: r?.siguen === true, semana: r?.semana === true }));
   useEffect(() => {
     const letra = pendiente.current;
     if (letra && irAlGrupo(letra)) pendiente.current = null;
@@ -131,9 +140,7 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
           )}
         </>
       }
-    >
-      <TiraLetras ref={tiraRef} letras={letras} activa={letraActiva} alTocar={alTocarLetra} />
-    </Cabecera>
+    />
   );
   /** La hoja Filtros: cada chip cambia la URL (el servidor filtra) y la hoja queda abierta, con el número al día. */
   const hoja = filtrando && (
@@ -178,12 +185,14 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
     </HojaFiltros>
   );
   const renglon = (a: ArtistaLista) => <RenglonArtista key={a.id} artista={a} boton={seguir.boton(a.id, a.nombre)} />;
+  const arribaDelDirectorio = <PortadaArtistas portada={portada} boton={seguir.boton} siguenAbierto={estado.siguen} onSiguen={(si) => setEstado((e) => ({ ...e, siguen: si }))} semanaAbierta={estado.semana} onSemana={() => setEstado((e) => ({ ...e, semana: true }))} />;
 
   if (totalCiudad === 0) {
     return (
       <>
         {cabecera}
         {arriba}
+        {arribaDelDirectorio}
         <div className={comun.vacio}>
           <h2>Artistas</h2>
           <p>Aún no hay fichas de artista registradas en {ciudad.nombre}. ¿Eres artista o grupo, o conoces a alguien? Registra la ficha.</p>
@@ -198,29 +207,34 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
     <>
       {cabecera}
       {arriba}
+      {arribaDelDirectorio}
       {artistas.length === 0 ? (
         <div className={comun.vacio}>
           <p>{queHacen ? `Todavía no hay fichas de artista registradas en ${queHacen.toLowerCase()}.` : "Todavía no hay fichas de artista registradas."}</p>
         </div>
       ) : (
-        <>
-          <p className={comun.conteo}>{total === 1 ? "1 artista" : `${total} artistas`}</p>
+        <section className={styles.directorio} aria-labelledby="todos-los-artistas">
+          <h2 id="todos-los-artistas" className={styles.titulo}>
+            {queHacen ?? "Todos los artistas"}
+            <span>· {total}</span>
+          </h2>
+          <TiraLetras ref={tiraRef} letras={letras} activa={letraActiva} alTocar={alTocarLetra} />
           {agruparPorLetra(artistas, (a) => a.nombre).map((g) => (
-            <Grupo key={g.letra} id={idGrupo(g.letra)} titulo={g.letra}>
+            <Grupo key={g.letra} id={idGrupo(g.letra)} titulo={g.letra} fijo={false}>
               {g.items.map(renglon)}
             </Grupo>
           ))}
-          {seguir.extras}
           {hrefSiguiente && (
             <div ref={centinelaRef}>
               {cargandoMas && <EsqueletoRenglones cantidad={3} redonda />}
               <Boton href={hrefSiguiente} variante="secundario" className={styles.verMas} scroll={false} replace>
-                Ver más ({quedan} más)
+                Ver más
               </Boton>
             </div>
           )}
-        </>
+        </section>
       )}
+      {seguir.extras}
       {hoja}
     </>
   );

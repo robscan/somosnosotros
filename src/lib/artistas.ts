@@ -3,6 +3,8 @@ import { CIUDAD_INICIAL, ciudadCanonica } from "./ciudad";
 import { esUuid, limpiar } from "./formulario";
 import { enlacesDesdeJson, type Enlace } from "./enlaces";
 import { formatearCuando } from "./fechas";
+import { cuandoDePeriodo } from "./claseEvento";
+import type { Clase } from "./eventos";
 import { imagenPermitida } from "./imagenes";
 import { normalizarNombre } from "./lugares";
 import type { NovedadRecienteArtista } from "./novedadesArtista";
@@ -48,7 +50,8 @@ export type ArtistaResumen = {
 };
 
 /** La fecha más cercana de un artista: qué día y dónde. */
-export type ProximaFecha = { id: string; inicio: string; sitio: string; zona: string };
+/** `fin` y `clase` (OL-528): una exposición ya abierta no es «próxima», dice hasta cuándo. Opcionales: quien no los lee sigue como antes. */
+export type ProximaFecha = { id: string; inicio: string; sitio: string; zona: string; fin?: string | null; clase?: Clase | null };
 
 export type ArtistaLista = ArtistaResumen & { proxima: ProximaFecha | null };
 
@@ -275,6 +278,12 @@ export function artistaIgual<T extends { nombre: string }>(artistas: T[], nombre
 
 /** "Próximo: hoy · 19:30 · Casa Ocho Ventanas", con la hora de la zona del evento. */
 export function textoProximaFecha(f: ProximaFecha, ahora: Date = new Date()): string {
+  // «Próximo:» es solo para lo que no ha empezado (OL-528). Una exposición o un festival ya abiertos dicen hasta cuándo, como en «Con eventos esta
+  // semana» («Hasta el vie 8 de ene»); un evento que ya empezó, su día y su hora, sin «Próximo».
+  if (Date.parse(f.inicio) <= ahora.getTime()) {
+    const enCurso = f.clase === "exposicion" || f.clase === "festival" ? cuandoDePeriodo({ inicio: f.inicio, fin: f.fin ?? null, zona: f.zona, clase: f.clase }, ahora) : formatearCuando(f.inicio, null, ahora, f.zona);
+    return `${enCurso} · ${f.sitio}`;
+  }
   const cuando = formatearCuando(f.inicio, null, ahora, f.zona);
   return `Próximo: ${cuando.charAt(0).toLowerCase()}${cuando.slice(1)} · ${f.sitio}`;
 }
@@ -289,7 +298,7 @@ export type FechaDeArtista = { artista_id: string; evento: ProximaFecha & { titu
  */
 export function conProximaFecha<T extends { id: string }>(artistas: T[], fechas: FechaDeArtista[]): (T & { proxima: ProximaFecha | null })[] {
   const proxima = new Map<string, ProximaFecha>();
-  for (const { artista_id, evento: e } of [...fechas].sort((a, b) => compararEventos(a.evento, b.evento))) if (!proxima.has(artista_id)) proxima.set(artista_id, { id: e.id, inicio: e.inicio, sitio: e.sitio, zona: e.zona });
+  for (const { artista_id, evento: e } of [...fechas].sort((a, b) => compararEventos(a.evento, b.evento))) if (!proxima.has(artista_id)) proxima.set(artista_id, { id: e.id, inicio: e.inicio, sitio: e.sitio, zona: e.zona, fin: e.fin ?? null, clase: e.clase ?? null });
   return artistas.map((a) => ({ ...a, proxima: proxima.get(a.id) ?? null }));
 }
 

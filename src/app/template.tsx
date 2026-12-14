@@ -4,12 +4,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import styles from "./template.module.css";
 
-/** Las secciones raíz de la navegación (`NavSecciones`) que se funden al cambiar, por su ruta exacta (sin filtros ni ciudad). Desde OL-521 la barra
- *  es Inicio · Lugares · Perfil, y `/agenda` cuenta como Inicio (enciende su destino): pasar de una a otra no es cambiar de sección. */
-const SECCION_DE_RUTA: Record<string, string> = { "/": "inicio", "/agenda": "inicio", "/lugares": "lugares" };
+/** Las secciones raíz de la navegación (`NavSecciones`) que se funden al cambiar, por su ruta exacta (sin filtros ni ciudad). Desde OL-528 la barra
+ *  es Inicio · Lugares · Artistas · Perfil, y `/agenda` cuenta como Inicio (enciende su destino): pasar de una a otra no es cambiar de sección. */
+const SECCION_DE_RUTA: Record<string, string> = { "/": "inicio", "/agenda": "inicio", "/lugares": "lugares", "/artistas": "artistas" };
 
 /**
- * Fundido de 200 ms al cambiar de sección en la navegación (Inicio ↔ Lugares), como pidió el
+ * Fundido de 200 ms al cambiar de sección en la navegación (Inicio ↔ Lugares ↔ Artistas), como pidió el
  * founder (L46, docs/rediseno/38-transiciones-cargador.md). Nada más se anima aquí: ni las fichas (tienen su propio
  * `template.tsx`), ni la barra o el scroll repuesto por la memoria de pantalla.
  *

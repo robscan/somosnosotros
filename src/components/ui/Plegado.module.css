@@ -28,6 +28,13 @@
   grid-area: titulo;
   font-size: var(--letra-xl);
 }
+/* La cuenta junto al título (`numero`, OL-528): como la de `ui/Grupo`, en gris y sin partirse. */
+.plegado > summary > h2 > span {
+  margin-left: var(--espacio-2);
+  color: var(--texto-suave);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .plegado > summary > small {
   grid-area: cuenta;
   color: var(--texto-suave);
