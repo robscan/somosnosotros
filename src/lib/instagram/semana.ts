@@ -11,9 +11,11 @@ import { porSenal, type Senal } from "./elegir";
  *   Jueves     «Esta semana»: carrusel con los 3 del fin  9:00 am
  *   Viernes    Artista con fecha el fin                   7:00 pm
  *   Sábado     Evento del día                             9:00 am
- *   Domingo    Descanso (o un lugar, si se pide)
+ *   Domingo    Evento del día                             9:00 am
  *
- * Seis publicaciones, ninguna encima de otra, en la hora de la ciudad. Entra quien tiene la ficha completa (la base lo filtra:
+ * Siete publicaciones, ninguna encima de otra, en la hora de la ciudad. OL-539 (2026-12-14): el domingo deja de descansar («si publica los
+ * domingos»: el fin de semana es lo más fuerte); sale el evento del día y, sin eventos ese domingo, descansa y lo dice, como el martes y el
+ * sábado. El tipo `descanso` sigue: es lo de un día sin nadie y lo de los domingos ya guardados antes de OL-539. Entra quien tiene la ficha completa (la base lo filtra:
  * `instagram_candidatos`); primero quien tiene fecha en los próximos 30 días, luego los de la ciudad, luego quien lleva más tiempo sin salir; nadie
  * que haya salido en los últimos 6 meses ni que haya dicho que no.
  */
@@ -30,7 +32,7 @@ export const REGLA: Record<number, ReglaDia> = {
   4: { tipo: "semana", hora: "09:00", nombre: "Esta semana" },
   5: { tipo: "artista", hora: "19:00", nombre: "Artista con fecha el fin", fin: true },
   6: { tipo: "evento", hora: "09:00", nombre: "Evento del día" },
-  7: { tipo: "descanso", hora: null, nombre: "Descanso" },
+  7: { tipo: "evento", hora: "09:00", nombre: "Evento del día" },
 };
 
 /** «Esta semana» lleva los 3 eventos del fin con más señal. */
@@ -216,15 +218,14 @@ export function armarSemana(o: {
   const casillas: CasillaNueva[] = [];
   const poner = (c: CasillaNueva) => casillas.push(c);
   const descanso = (fecha: string, motivo: string | null): CasillaNueva => ({ fecha, tipo: "descanso", hora: null, motivo });
-  // Primero el viernes (pide fecha el fin), luego el lunes con los que quedan; los eventos del día antes que «Esta semana», que lleva otros.
-  const orden = [5, 1, 3, 2, 6, 4, 7];
+  // Primero el viernes (pide fecha el fin), luego el lunes con los que quedan; los eventos del día (martes, sábado y, desde OL-539, domingo)
+  // antes que «Esta semana», que lleva otros.
+  const orden = [5, 1, 3, 2, 6, 7, 4];
   for (const n of orden) {
     const fecha = dias[n - 1];
     const r = REGLA[n];
     if (!porHacer(fecha, r.hora)) continue;
-    if (r.tipo === "descanso") {
-      poner(descanso(fecha, null));
-    } else if (r.tipo === "artista") {
+    if (r.tipo === "artista") {
       const libres = o.artistas.filter(libre);
       const elegido = (r.fin ? libres.find((c) => conFechaElFin(c, o.lunes)) : undefined) ?? libres[0];
       if (!elegido) poner(descanso(fecha, NADIE_ARTISTA));
@@ -266,11 +267,10 @@ export const NADIE_LUGAR = "No hay lugares con la ficha completa por salir.";
 
 /**
  * OL-488: lo que sugiere la regla para un día que no tiene publicación (no se armó porque su hora ya había pasado, o descansaba porque nadie
- * tenía material), para «Programar» o «Publicar ahora»: la misma `armarSemana`, solo para ese día y aunque su hora haya pasado. Null en domingo.
- * Devuelve un descanso (con su motivo) si sigue sin haber nadie con material.
+ * tenía material), para «Programar» o «Publicar ahora»: la misma `armarSemana`, solo para ese día y aunque su hora haya pasado (OL-539: también
+ * el domingo). Devuelve un descanso (con su motivo) si sigue sin haber nadie con material.
  */
 export function sugerirDia(o: Omit<Parameters<typeof armarSemana>[0], "existentes" | "forzar"> & { fecha: string }): CasillaNueva | null {
-  if (diaIso(o.fecha) === 7) return null;
   const dias = diasDe(o.lunes);
   if (!dias.includes(o.fecha)) return null;
   const [c] = armarSemana({ ...o, existentes: new Set(dias.filter((d) => d !== o.fecha)), forzar: new Set([o.fecha]) });
@@ -398,18 +398,16 @@ export function lineaDelAviso(d: { tipo: TipoDia; cuenta: string | null; aviso_e
   return { texto: `Avisado ${dia} · sin respuesta${en}`, falta: false };
 }
 
-/** El resumen de arriba: «2 publicadas · 4 programadas · el domingo descansa» o «6 programadas · 2 por avisar · el domingo descansa». */
+/** El resumen de arriba: «2 publicadas · 5 programadas» o «7 programadas · 2 por avisar» (OL-539: el domingo ya no descansa por regla). */
 export function resumenSemana(estados: readonly { estado: EstadoDia; fecha: string; falta: boolean }[]): string {
   const n = (e: EstadoDia[]) => estados.filter((x) => e.includes(x.estado)).length;
   const pub = n(["publicado"]);
   const prog = n(["programado", "hoy", "publicando"]);
   const avisar = estados.filter((x) => x.falta).length;
-  const domingo = estados.find((x) => diaIso(x.fecha) === 7)?.estado === "descanso";
   return [
     pub ? `${pub} ${pub === 1 ? "publicada" : "publicadas"}` : null,
     prog ? `${prog} ${prog === 1 ? "programada" : "programadas"}` : null,
     avisar ? `${avisar} por avisar` : null,
-    domingo ? "el domingo descansa" : null,
   ].filter(Boolean).join(" · ") || "Nada programado";
 }
 

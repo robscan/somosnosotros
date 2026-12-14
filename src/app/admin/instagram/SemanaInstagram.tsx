@@ -29,7 +29,7 @@ const unir = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).
 /**
  * La pestaña «Semana» de Administración › Instagram (OL-479; firmada en el prototipo de OL-477, A · R, bitácora 509): en la fila de contexto, el
  * chip de ciudad y los de «Esta semana · La que viene» (filtrar no es navegar: cambian la dirección sin apilar historial); el resumen («2
- * publicadas · 4 programadas · el domingo descansa») y un renglón por día con la tarjeta en pequeño, el nombre, «Lun 5 · 7:00 pm · Artista», cómo
+ * publicadas · 5 programadas»; OL-539: el domingo ya no descansa por regla) y un renglón por día con la tarjeta en pequeño, el nombre, «Lun 5 · 7:00 pm · Artista», cómo
  * va, el aviso pendiente y, si ya salió, lo que dio y «Ver». Tocar un día abre su hoja (`HojaDia`). Mientras algo se publica, la semana se
  * refresca sola cada 20 s y al volver a la app.
  * OL-488 (bitácora 520): los días que ya pasaron sin publicación van en una línea gris («Mié 7 · antes de armar la semana»); de hoy en adelante,
@@ -81,9 +81,9 @@ export default function SemanaInstagram({ ciudad, ciudades, semana, cual, pestan
       onClick={(e) => {
         e.preventDefault();
         if (d.sugerencia) setSugerida(d.fecha);
-        else if (d.nadie) {
-          if (d.nadie.abreFalta) setVerFalta(true);
-        } else if (!d.id.startsWith("sin-")) setDia(d.id);
+        else if (d.nadie?.abreFalta) setVerFalta(true);
+        // OL-539: un día de evento sin eventos (el domingo incluido) abre su hoja, que conserva «Poner un lugar este día».
+        else if (!d.id.startsWith("sin-")) setDia(d.id);
       }}
       accion={
         d.estado === "publicado" && d.permalink ? (

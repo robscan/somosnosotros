@@ -121,7 +121,7 @@ export async function run({ as, check, expectError, query }) {
     check(!(await rpc(ADMIN, "select id from public.instagram_falta_material($1, $2::date)", [CIUDAD, lunes])).some((f) => f.id === SIN_FOTO), "y ya no falta");
 
     // --- 6. «Cambiar» no pone a quien no tiene material.
-    const libre = await dia((await isodow(await dia(1))) === 7 ? 2 : 1);
+    const libre = await dia(1);
     await rpc(ADMIN, "select public.instagram_semana_guardar($1, $2) as n", [CIUDAD, JSON.stringify([{ fecha: libre, tipo: "artista", hora: "19:00", artista_id: COMPLETA, motivo: "x" }])]);
     const casillaLibre = await uno("select id from public.instagram_semana where ciudad = $1 and fecha = $2", [CIUDAD, libre]);
     await as("authenticated", ADMIN, () => expectError(() => query("select public.instagram_semana_cambiar($1, 'artista', $2, 'x')", [casillaLibre.id, AJENO]), "22023", "«Cambiar» por una ficha sin material, no"));
@@ -129,12 +129,14 @@ export async function run({ as, check, expectError, query }) {
     // --- 7. «Programar» y «Publicar ahora» un día sin publicación.
     const programar = (sujeto, casilla, ahora) => rpc(sujeto, "select public.instagram_semana_programar($1, $2::jsonb, $3) as t", [CIUDAD, JSON.stringify(casilla), ahora]);
     const falla = (casilla, ahora, codigo, etiqueta, sujeto = ADMIN) => as("authenticated", sujeto, () => expectError(() => query("select public.instagram_semana_programar($1, $2::jsonb, $3)", [CIUDAD, JSON.stringify(casilla), ahora]), codigo, etiqueta));
-    const hoyEsDomingo = (await isodow(hoy)) === 7;
-    // Un día futuro que no es domingo ni el de la casilla de arriba.
-    let futuro = await dia(2);
-    while ((await isodow(futuro)) === 7 || futuro === libre) futuro = (await uno("select ($1::date + 1)::text as d", [futuro])).d;
-    const domingo = (await uno("select ($1::date + 6)::text as d", [lunes])).d;
-    await falla({ fecha: domingo, tipo: "lugar", hora: "19:00", lugar_id: L_OK }, false, "22023", "el domingo sigue descansando");
+    // Un día futuro que no es el de la casilla de arriba (OL-539: el domingo ya no se salta: se programa como cualquier día).
+    const futuro = await dia(2);
+    // OL-539: un domingo se programa (el de dentro de dos semanas: siempre en el futuro, corra el día que corra; OL-538).
+    const domingo = (await uno("select ($1::date + 13)::text as d", [lunes])).d;
+    check((await isodow(domingo)) === 7, "el día 13 desde el lunes es domingo", domingo);
+    const tDom = (await programar(ADMIN, { fecha: domingo, tipo: "evento", hora: "09:00", evento_id: E1, motivo: "El evento de ese día con más señal." }, false))[0].t;
+    const cDom = await uno("select tipo, estado, trabajo_id, programado_para from public.instagram_semana where ciudad = $1 and fecha = $2", [CIUDAD, domingo]);
+    check(!!tDom && cDom.tipo === "evento" && cDom.estado === "programado" && cDom.trabajo_id === tDom && new Date(cDom.programado_para).getTime() === new Date(await enMx(domingo, "09:00")).getTime(), "OL-539: el domingo ya no descansa: se programa a su hora", cDom);
     await falla({ fecha: await dia(-1), tipo: "lugar", hora: "19:00", lugar_id: L_OK }, true, "22023", "un día que ya pasó no se publica");
     await falla({ fecha: futuro, tipo: "lugar", hora: "19:00", lugar_id: L_OK }, true, "22023", "«Publicar ahora» solo lo de hoy");
     await falla({ fecha: futuro, tipo: "artista", hora: "19:00", artista_id: AJENO }, false, "22023", "un artista con la foto de otra página no se programa");
@@ -148,8 +150,7 @@ export async function run({ as, check, expectError, query }) {
     check(c1.tipo === "lugar" && c1.estado === "programado" && c1.trabajo_id === t1 && c1.motivo === "Lugar con 1 evento esta semana.", "y el día queda guardado como programado", c1);
     await falla({ fecha: futuro, tipo: "lugar", hora: "19:00", lugar_id: L_OK }, false, "23505", "un día que ya tiene su publicación no se pisa");
     // Un día que descansaba porque nadie tenía material: se toma.
-    let otro = (await uno("select ($1::date + 1)::text as d", [futuro])).d;
-    while ((await isodow(otro)) === 7 || otro === libre) otro = (await uno("select ($1::date + 1)::text as d", [otro])).d;
+    const otro = (await uno("select ($1::date + 1)::text as d", [futuro])).d;
     await rpc(ADMIN, "select public.instagram_semana_guardar($1, $2) as n", [CIUDAD, JSON.stringify([{ fecha: otro, tipo: "descanso", motivo: "No hay lugares con la ficha completa por salir." }])]);
     const t2 = (await programar(ADMIN, { fecha: otro, tipo: "artista", hora: "19:00", artista_id: SIN_FOTO, motivo: "Artista con fecha." }, false))[0].t;
     const c2 = await uno("select tipo, estado, artista_id, hora::text, trabajo_id from public.instagram_semana where ciudad = $1 and fecha = $2", [CIUDAD, otro]);
@@ -157,7 +158,7 @@ export async function run({ as, check, expectError, query }) {
     // OL-518: un evento sin cartel ya se programa (sale con el cartel de la app), y «Esta semana» con uno sin cartel también.
     const siguienteLibre = async (desde) => {
       let d = (await uno("select ($1::date + 1)::text as d", [desde])).d;
-      while ((await isodow(d)) === 7 || d === libre) d = (await uno("select ($1::date + 1)::text as d", [d])).d;
+      while (d === libre || d === domingo) d = (await uno("select ($1::date + 1)::text as d", [d])).d;
       return d;
     };
     const diaEvento = await siguienteLibre(otro);
@@ -170,14 +171,11 @@ export async function run({ as, check, expectError, query }) {
     await servicio("update public.eventos set visible = false where id = $1", [E2]);
     await falla({ fecha: await siguienteLibre(diaSemana), tipo: "evento", hora: "09:00", evento_id: E2 }, false, "22023", "un evento que ya no se ve, no");
     await servicio("update public.eventos set visible = true where id = $1", [E2]);
-    if (hoyEsDomingo) {
-      await falla({ fecha: hoy, tipo: "lugar", hora: "00:00", lugar_id: L_OK }, true, "22023", "hoy es domingo: descansa (también con «Publicar ahora»)");
-    } else {
-      await falla({ fecha: hoy, tipo: "evento", hora: "00:00", evento_id: E1 }, false, "22023", "hoy, con su hora ya pasada, no se programa: se publica ahora");
-      const t3 = (await programar(ADMIN, { fecha: hoy, tipo: "semana", hora: "00:00", eventos: [E1], motivo: "Carrusel." }, true))[0].t;
-      const tr3 = await uno("select estado, siguiente_en <= now() as ya, evento_id, pedido from public.redes_trabajos where id = $1", [t3]);
-      check(tr3?.estado === "en_cola" && tr3.ya && tr3.evento_id === E1 && tr3.pedido.tipo === "semana", "«Publicar ahora» hoy: el trabajo sale ya", tr3);
-    }
+    // OL-539: hoy, sea el día que sea (domingo incluido), se publica ahora.
+    await falla({ fecha: hoy, tipo: "evento", hora: "00:00", evento_id: E1 }, false, "22023", "hoy, con su hora ya pasada, no se programa: se publica ahora");
+    const t3 = (await programar(ADMIN, { fecha: hoy, tipo: "semana", hora: "00:00", eventos: [E1], motivo: "Carrusel." }, true))[0].t;
+    const tr3 = await uno("select estado, siguiente_en <= now() as ya, evento_id, pedido from public.redes_trabajos where id = $1", [t3]);
+    check(tr3?.estado === "en_cola" && tr3.ya && tr3.evento_id === E1 && tr3.pedido.tipo === "semana", "«Publicar ahora» hoy: el trabajo sale ya", tr3);
   } finally {
     await query("delete from public.instagram_semana where ciudad = $1", [CIUDAD]);
     await query("delete from public.redes_trabajos where lugar_id = any($1::uuid[]) or artista_id = any($2::uuid[]) or evento_id = any($3::uuid[])", [[L_OK, L_SIN], [COMPLETA, SIN_PORTADA, SIN_FOTO], [E1, E2]]);
