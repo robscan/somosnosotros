@@ -2,7 +2,7 @@ import type { ArtistaLista, ArtistaResumen, FiltroLeido } from "./artistas";
 import { cuandoDeTarjeta, type Tarjeta } from "./destacados";
 import { esExposicion } from "./agendaPorClase";
 import { sumarDiasIso } from "./calendario";
-import { visitaDeEvento } from "./claseEvento";
+import { cuandoDePeriodo, visitaDeEvento } from "./claseEvento";
 import type { Clase } from "./eventos";
 import { diaLocal, formatearCuando } from "./fechas";
 import { compararNombres } from "./lugares";
@@ -58,8 +58,11 @@ export type EventoSemana = {
 };
 export type AparicionSemana = { artista: FichaSemana; evento: EventoSemana };
 
-/** Por qué sale un artista: una fecha esta semana, una exposición en sus últimos días, una nueva, o una que sigue (plegada). */
-export type MotivoCita = "fecha" | "ultimos" | "nueva" | "sigue";
+/**
+ * Por qué sale un artista: una fecha esta semana, una temporada que empezó antes de hoy y sigue en cartelera (OL-528, gestor con datos reales:
+ * «Los monólogos de la vagina» del 22 de oct al 17 de dic), una exposición en sus últimos días, una nueva, o una que sigue (plegada).
+ */
+export type MotivoCita = "fecha" | "temporada" | "ultimos" | "nueva" | "sigue";
 /** Lo que dice el renglón de un artista: cuándo (violeta) y qué y dónde (gris), con el orden en que va. */
 export type Cita = { evento: Pick<EventoSemana, "id" | "titulo" | "sitio">; cuando: string; motivo: MotivoCita; dia: string; hora: number };
 export type RenglonSemana = { artista: FichaSemana; cita: Cita };
@@ -79,8 +82,15 @@ export function citasDe(eventos: readonly EventoSemana[], ahora: Date): Cita[] {
   const vigentes = eventos.filter(publico);
   const citas: Cita[] = [];
   for (const e of vigentes.filter((x) => !esExposicion(x) && eventoEstaSemana(x, ahora))) {
-    const desde = Math.max(Date.parse(e.inicio), ahora.getTime());
-    citas.push({ evento: e, cuando: formatearCuando(e.inicio, null, ahora, e.zona), motivo: "fecha", dia: diaLocal(new Date(desde), e.zona), hora: Date.parse(e.inicio) });
+    const hoy = diaLocal(ahora, e.zona);
+    // Empezó antes de hoy y sigue: no dice su arranque (de hace semanas) sino hasta cuándo sigue, con la regla de todo periodo en curso
+    // (`cuandoDePeriodo`: «Hasta el jue 17 de dic»; una noche que empezó ayer y acaba de madrugada, ese día con sus horas). Va después de todo lo que
+    // tiene fecha propia esta semana: el último día de la semana, tras lo que tiene hora ese día.
+    if (diaLocal(new Date(e.inicio), e.zona) < hoy) {
+      citas.push({ evento: e, cuando: cuandoDePeriodo(e, ahora), motivo: "temporada", dia: sumarDiasIso(hoy, DIAS_DE_LA_SEMANA - 1), hora: Number.POSITIVE_INFINITY });
+      continue;
+    }
+    citas.push({ evento: e, cuando: formatearCuando(e.inicio, null, ahora, e.zona), motivo: "fecha", dia: diaLocal(new Date(e.inicio), e.zona), hora: Date.parse(e.inicio) });
   }
   const expos = exposicionesDeLaPortada(vigentes.filter(esExposicion), ahora);
   for (const { evento: e, motivo } of expos.aLaVista) {
@@ -127,15 +137,24 @@ export function semanaDeArtistas(apariciones: readonly AparicionSemana[], ahora:
 
 /**
  * Los renglones de la semana que se ven sin tocar nada y los que esperan tras «Ver N más». Con `tope` o menos, todos a la vista. Con más, se eligen
- * `tope`: primero los que tienen foto y, entre iguales, los que pasan antes (el orden de fecha en que ya vienen); los elegidos se pintan en ese mismo
- * orden de fecha, y el resto también.
+ * `tope`: primero los que tienen foto; después, un artista por evento antes de repetir evento (por pasadas: el primero de cada evento, luego el
+ * segundo…; el elenco de una sola obra no llena la vista, gestor con datos reales); y entre iguales, los que pasan antes (el orden de fecha en que ya
+ * vienen). Los elegidos se pintan en ese mismo orden de fecha, y el resto también.
  */
-export function topeDeSemana<T extends { artista: Pick<FichaSemana, "foto"> }>(renglones: readonly T[], tope: number = TOPE_SEMANA): { vista: T[]; resto: T[] } {
+export function topeDeSemana<T extends { artista: Pick<FichaSemana, "foto">; cita: { evento: { id: string } } }>(renglones: readonly T[], tope: number = TOPE_SEMANA): { vista: T[]; resto: T[] } {
   if (renglones.length <= tope) return { vista: [...renglones], resto: [] };
+  // La pasada de cada renglón: cuántos del mismo evento (y con foto o sin ella igual que él) van antes en la fecha.
+  const vistos = new Map<string, number>();
+  const pasadas = renglones.map((r) => {
+    const clave = `${r.artista.foto ? 1 : 0}:${r.cita.evento.id}`;
+    const n = vistos.get(clave) ?? 0;
+    vistos.set(clave, n + 1);
+    return n;
+  });
   const elegidos = new Set(
     renglones
-      .map((r, i) => ({ i, foto: r.artista.foto ? 0 : 1 }))
-      .toSorted((a, b) => a.foto - b.foto || a.i - b.i)
+      .map((r, i) => ({ i, foto: r.artista.foto ? 0 : 1, pasada: pasadas[i] }))
+      .toSorted((a, b) => a.foto - b.foto || a.pasada - b.pasada || a.i - b.i)
       .slice(0, tope)
       .map((x) => x.i),
   );

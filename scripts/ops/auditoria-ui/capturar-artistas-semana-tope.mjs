@@ -35,13 +35,13 @@ const servicio = { SUPABASE_SERVICE_ROLE_KEY: "llave-servicio-inventada" };
 const reloj = { RELOJ_FIJO: AHORA, TZ: "America/Mexico_City", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require=${path.join(AQUI, "reloj-fijo.cjs")}` };
 let browser;
 let respaldo;
-const arrancarRespaldo = async (escala, fotos) => {
+const arrancarRespaldo = async (escala, fotos, elenco) => {
   if (respaldo) { respaldo.kill(); await new Promise((r) => setTimeout(r, 600)); }
-  respaldo = lanzar([path.join(AQUI, "respaldo-local/server.mjs"), String(puertoRespaldo)], { ...reloj, RESPALDO_URL: `http://127.0.0.1:${puertoRespaldo}`, RESPALDO_ARTISTAS_ESCALA: String(escala), RESPALDO_ARTISTAS_FOTOS: String(fotos) });
+  respaldo = lanzar([path.join(AQUI, "respaldo-local/server.mjs"), String(puertoRespaldo)], { ...reloj, RESPALDO_URL: `http://127.0.0.1:${puertoRespaldo}`, RESPALDO_ARTISTAS_ESCALA: String(escala), RESPALDO_ARTISTAS_FOTOS: String(fotos), RESPALDO_ARTISTAS_ELENCO: String(elenco) });
   await esperar(`http://127.0.0.1:${puertoRespaldo}/rest/v1/eventos?select=id&limit=1`);
 };
 try {
-  await arrancarRespaldo(177, 2);
+  await arrancarRespaldo(177, 2, 15);
   if (process.env.SIN_COMPILAR !== "1") {
     const r = spawnSync(process.execPath, [NEXT, "build"], { cwd: RAIZ, env: { ...process.env, ...app }, encoding: "utf8", maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(`next build falló\n${(r.stdout + r.stderr).slice(-3000)}`);
@@ -68,10 +68,10 @@ try {
   const cerrar = async (p, nombre) => { comprobar(p.errores.length === 0, `${nombre}: sin errores en la página ${p.errores.join(" | ")}`); await p.context().close(); };
   const grupoSemana = (p) => p.locator("main section", { has: p.getByRole("heading", { name: /^Con eventos esta semana/ }) });
   /** Los renglones de la semana: el número del artista inventado (va por fecha) y si lleva foto. */
-  const renglones = (p) => grupoSemana(p).locator(":scope > ul > li").evaluateAll((lis) => lis.map((li) => ({ n: Number(li.querySelector("b")?.textContent.match(/(\d{3}) \(demo\)/)?.[1] ?? NaN), foto: !/sin-foto/.test(decodeURIComponent(li.querySelector("img")?.getAttribute("src") ?? "sin-foto")) })));
+  const renglones = (p) => grupoSemana(p).locator(":scope > ul > li").evaluateAll((lis) => lis.map((li) => ({ n: Number(li.querySelector("b")?.textContent.match(/(\d{3}) \(demo\)/)?.[1] ?? NaN), foto: !/sin-foto/.test(decodeURIComponent(li.querySelector("img")?.getAttribute("src") ?? "sin-foto")), texto: li.innerText.replace(/\s+/g, " ") })));
   const verMas = (p) => p.locator("main button", { hasText: /^Ver \d+ más$/ });
 
-  async function escala({ total, fotos, prefijo }) {
+  async function escala({ total, fotos, elenco, prefijo }) {
     console.log(`\n${total} artistas, ${fotos} con foto`);
     let p = await abrir("/artistas");
     const titulo = (await grupoSemana(p).locator("h2").first().textContent()).replace(/\s+/g, " ").trim();
@@ -79,6 +79,7 @@ try {
     const primeros = await renglones(p);
     console.log("  a la vista:", primeros.map((r) => `${r.n}${r.foto ? "📷" : ""}`).join(" "));
     comprobar(primeros.length === 8, `a la vista, 8 renglones: ${primeros.length}`);
+    comprobar(primeros.filter((r) => !r.foto && /Temporada en curso/.test(r.texto)).length <= 1, "a la vista, el elenco de la temporada no se repite (un artista por evento antes de repetir)");
     comprobar(primeros.filter((r) => r.foto).length === Math.min(8, fotos), `con foto primero: ${primeros.filter((r) => r.foto).length} con foto de ${Math.min(8, fotos)}`);
     comprobar(primeros.every((r, i) => i === 0 || r.n > primeros[i - 1].n), "los elegidos, en orden de fecha");
     comprobar((await verMas(p).innerText()) === `Ver ${total - 8} más`, `el control dice «Ver ${total - 8} más»: «${await verMas(p).innerText()}»`);
@@ -102,7 +103,10 @@ try {
     await p.waitForTimeout(600);
     const todos = await renglones(p);
     comprobar(todos.length === total, `desplegada: ${todos.length} renglones de ${total} (en ${ms} ms desde el toque)`);
-    comprobar(todos.every((r, i) => i === 0 || r.n > todos[i - 1].n), "desplegada, todo en orden de fecha");
+    comprobar(todos.every((r, i) => i === 0 || r.n > todos[i - 1].n), "desplegada, todo en orden de fecha (la temporada en curso al final)");
+    const deLaTemporada = todos.filter((r) => /Temporada en curso/.test(r.texto));
+    if (deLaTemporada.length) console.log("  la temporada dice:", deLaTemporada[0].texto);
+    comprobar(deLaTemporada.length === elenco && deLaTemporada.every((r) => /Hasta el mar 15 de dic/.test(r.texto) && !/oct|sep|nov/.test(r.texto)), `la temporada en curso (elenco de ${elenco}) dice hasta cuándo sigue, no su arranque`);
     comprobar((await verMas(p).count()) === 0, "sin control tras desplegar");
     comprobar((await p.evaluate(() => history.length)) === historia && p.url() === url, "desplegar no navega ni apila Atrás");
     const yDespues = await p.evaluate(() => scrollY);
@@ -110,6 +114,12 @@ try {
     // el renglón que tenía delante (el anclaje de desplazamiento del navegador): si entran renglones encima de él, la página baja con ellos.
     console.log(`  desplazamiento al desplegar: ${Math.round(yAntes)} → ${Math.round(yDespues)}`);
     await foto(p, `${prefijo}-desplegada.png`);
+
+    // La temporada en curso, al final de lo desplegado: dice hasta cuándo sigue.
+    if (elenco) {
+      await llevarA(p, grupoSemana(p).locator(":scope > ul > li", { hasText: "Temporada en curso" }).first(), 360);
+      await foto(p, `${prefijo}-temporada.png`);
+    }
 
     // Memoria: a una ficha de lo desplegado y Atrás repone lo desplegado y el scroll.
     const ficha = grupoSemana(p).locator(":scope > ul > li").nth(Math.min(total - 1, 20)).locator("a").first();
@@ -127,9 +137,9 @@ try {
     await cerrar(p, `${total} artistas`);
   }
 
-  await escala({ total: 177, fotos: 2, prefijo: "01-cdmx-177" });
-  await arrancarRespaldo(32, 9);
-  await escala({ total: 32, fotos: 9, prefijo: "02-slp-32" });
+  await escala({ total: 177, fotos: 2, elenco: 15, prefijo: "01-cdmx-177" });
+  await arrancarRespaldo(32, 9, 0);
+  await escala({ total: 32, fotos: 9, elenco: 0, prefijo: "02-slp-32" });
 } finally {
   await browser?.close();
   for (const h of hijos) h.kill();

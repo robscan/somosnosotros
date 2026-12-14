@@ -384,7 +384,9 @@ if (CON_ARTISTAS_SEMANA) {
 // uno de cada tres, otro más tarde en la semana (unas 1,4 ligas por artista, como Ciudad de México: 177 artistas y unas 250 ligas el 14 de dic);
 // K de ellos con foto (los carteles públicos de `imagenes.json`), repartidos por la lista y nunca entre los 8 primeros por fecha, para ver que
 // «con foto primero» los sube. Medidos en producción el 14 de diciembre: Ciudad de México 177 (2 con foto), San Luis Potosí 32 (9 con foto). Todo
-// inventado. Solo con esas variables: `npm run medir` no las pone. Sin las ligas de siempre, para que la semana cuente justo N.
+// inventado. Solo con esas variables: `npm run medir` no las pone. Sin las ligas de siempre, para que la semana cuente justo N. Con
+// `RESPALDO_ARTISTAS_ELENCO=<E>` (máximo 15), los últimos E no tienen fecha propia: son el elenco de una temporada de teatro en curso (empezó hace 53 días y termina en 3, `clase` puntual), como «Los monólogos
+// de la vagina» en Ciudad de México (gestor con datos reales).
 const ESCALA = Number(process.env.RESPALDO_ARTISTAS_ESCALA ?? 0);
 if (ESCALA > 0) {
   eventos_artistas.length = 0;
@@ -397,13 +399,21 @@ if (ESCALA > 0) {
   const titulos = ["Noche de", "Tarde con", "Función de", "Presentación de", "Encuentro con"];
   // Las posiciones con foto, repartidas de la 9 en adelante (la lista va por fecha: el artista i tiene su evento en el lugar i).
   const conFoto = new Set(Array.from({ length: FOTOS }, (_, k) => Math.min(ESCALA - 1, 8 + Math.floor(((k + 0.5) * (ESCALA - 8)) / FOTOS))));
+  const ELENCO = Math.min(15, ESCALA, Number(process.env.RESPALDO_ARTISTAS_ELENCO ?? 0));
+  const E_TEMPORADA = "bbbb0571-0002-4000-8000-000000000001";
+  if (ELENCO > 0) eventos.push({ ...evento({ id: E_TEMPORADA, slug: "temporada-en-curso-demo", titulo: "Temporada en curso (demo)", dias: -53, hora: "20:00", lugar_id: L.paz, imagen: null, creadoHace: 60 }), fin: iso(fecha(3, "21:30")), termina: iso(fecha(3, "21:30")) });
   const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
   for (let i = 0; i < ESCALA; i++) {
     const n = String(i + 1).padStart(3, "0");
     const id = `cccc0571-0000-4000-8000-000000000${n}`;
-    const nombre = `${nombres[i % nombres.length]} ${apellidos[Math.floor(i / nombres.length) % apellidos.length]} ${n} (demo)`;
+    const enElenco = i >= ESCALA - ELENCO;
+    const nombre = enElenco ? `Elenco de la temporada ${n} (demo)` : `${nombres[i % nombres.length]} ${apellidos[Math.floor(i / nombres.length) % apellidos.length]} ${n} (demo)`;
     const [disciplina, detalle] = disciplinas[i % disciplinas.length];
     artistas.push(artista(id, `escala-${n}-demo`, nombre, disciplina, detalle, i % 5 === 0 ? "grupo" : "solista", null, [], conFoto.has(i) ? fotos[[...conFoto].indexOf(i) % fotos.length] : null));
+    if (enElenco) {
+      eventos_artistas.push({ evento_id: E_TEMPORADA, artista_id: id, orden: i });
+      continue;
+    }
     // Hora creciente con i: del día 0 a las 13:00 al día 6, en pasos iguales (el orden de fecha es el de i).
     const paso = Math.floor((i * 7 * 8 * 60) / ESCALA);
     const dia = Math.floor(paso / (8 * 60));

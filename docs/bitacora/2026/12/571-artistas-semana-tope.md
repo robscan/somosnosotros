@@ -107,3 +107,54 @@ El árbol de trabajo no traía `node_modules`: se instaló con `npm ci` (solo en
 El iPhone del founder (Safari y la app de la tienda): el toque en «Ver N más», el anclaje al desplegar y el Atrás con el gesto. El tiempo real de
 la lectura de la semana de Ciudad de México contra los 750 ms (no se tocó producción). Todo lo demás, en el Chrome de la Mac a 390×844 contra el
 respaldo local.
+
+## Correcciones del gestor con datos reales (14 de diciembre, mismo día)
+
+Al ver la rama con los datos de producción, Ciudad de México decía «Con eventos esta semana · 162» y los 8 a la vista eran seis del elenco de «Los
+monólogos de la vagina» y uno de «Esquizofrenia», todos con «jue 22 de oct · 8:00 pm», más Grayson Perry. Son temporadas de teatro: `clase`
+«puntual», empezaron el 22 de octubre y siguen hasta el 17 de diciembre. Dos fallos que los datos de prueba no enseñaban; arreglados encima del
+commit anterior, sin deshacerlo:
+
+1. **Una temporada en curso dice hasta cuándo sigue, no su arranque.** En `citasDe`, un evento que no es exposición, empezó **antes de hoy** (en
+   su zona) y sigue vigente tiene la cita nueva `motivo: "temporada"` y dice `cuandoDePeriodo(e)`, la regla que la app ya usa para todo periodo en
+   curso (exposiciones, festivales, el «Hasta el …» del directorio): **«Hasta el jue 17 de dic»** (con el reloj de las pruebas, «Hasta el mar 15 de
+   dic»). Se descartó el texto de los renglones de Inicio para estos eventos (`cuandoVariosDias`: «Del 22 de oct al 17 de dic · 8:00–9:30 pm»)
+   porque sigue diciendo la fecha de arranque. Lo que empezó hoy mismo y sigue esta noche conserva «Hoy · 1:00 pm». Vale también para la tarjeta
+   de un destacado con temporada (lleva la misma cita).
+2. **El orden: lo que tiene fecha propia esta semana va antes que una temporada que solo sigue en cartelera.** Lo más simple que lo cumple: la
+   temporada cuenta como del **último día de la semana** (hoy + 6) y, ese día, después de lo que tiene hora (`hora: Infinity`, como las
+   exposiciones). Entre temporadas, por título y nombre. Quien tiene una temporada y además una fecha esta semana sale con la fecha (`mejorCita`).
+3. **Los 8 a la vista no son el elenco de una sola obra.** `topeDeSemana` elige primero los que tienen foto, como antes; después, **un artista por
+   evento antes de repetir evento** (pasadas: el primero de cada evento por fecha, luego el segundo…; la pasada se cuenta por evento entre los que
+   tienen foto o no la tienen igual); entre iguales, por fecha. Los elegidos se siguen pintando en orden de fecha y el resto tras «Ver N más».
+
+**Pruebas nuevas** (`portadaArtistas.test.ts`, 5 más, 26 en total): temporada que empezó hace 53 días y termina en 3 → «Hasta el mar 15 de dic»,
+sin «oct»; lo que empezó hoy y sigue → «Hoy · 1:00 pm»; el orden entre una función de hoy a las 7:30 pm, una de dentro de 5 días, una temporada y
+quien tiene temporada y fecha (sale con la fecha); 15 artistas de un evento y 6 eventos de un artista → a la vista 7 eventos distintos (los 6 propios
+y dos del elenco), pintados por fecha; con 3 fotos en el elenco, las 3 entran primero y los otros 5 son de eventos distintos.
+
+**Respaldo:** `RESPALDO_ARTISTAS_ELENCO=<E>` (máximo 15) convierte a los últimos E artistas de la escala en el elenco de una «Temporada en curso
+(demo)» en el Teatro de la Paz (empezó hace 53 días a las 8:00 pm, termina en 3 a las 9:30 pm), sin fecha propia: la semana sigue contando N. El
+guion lo pone en 15 para los 177 y en 0 para los 32 (las capturas de 32 no cambian). Comprobaciones nuevas en el guion: entre los 8 sin foto, como
+mucho uno de la temporada; desplegada, los 15 del elenco dicen «Hasta el mar 15 de dic» y ninguno un mes pasado. «Todo bien».
+
+**Capturas rehechas** (todas; las de 32, iguales a las de arriba):
+
+- `01-cdmx-177-plegada.png`: igual que antes: «· 177», Alba Arriaga 001 a Fausto Arriaga 006 («Hoy · 1:00 pm» … «Hoy · 2:30 pm») y asomando
+  Karla Cervantes 051 con foto. Ningún renglón del elenco de la temporada: los 15 van al final por fecha y, sin foto, ninguno gana un hueco a los
+  eventos propios (con 6 + 2 fotos los 8 están llenos con 8 eventos distintos).
+- `01-cdmx-177-temporada.png` (nueva): el final de lo desplegado: Tania Huerta 160, Alba Ibarra 161 y Bruno Ibarra 162 con «vie 18 de dic · 3:10
+  pm»… y después «Elenco de la temporada 163 (demo)» a 166, cada uno con **«Hasta el mar 15 de dic»** en violeta y «Teatro de la Paz · Temporada en
+  cur…»; la temporada va después del último día con fecha propia aunque cierre antes.
+- `01-cdmx-177-ver-mas.png`, `01-cdmx-177-desplegada.png`, `02-slp-32-*`: como arriba.
+
+**Verificación:** `npm run lint` (0 errores, los 2 avisos de siempre), `npm run typecheck`, `npm test` (338 archivos, 5376 pruebas) y el guion de
+capturas («todo bien»).
+
+**Por confirmar:**
+5. Una temporada que cierra **dentro** de la semana (la de los monólogos cierra el 17) va igualmente al final, tras todo lo que tiene fecha propia;
+   no se le puso «Últimos días» (eso es de las exposiciones).
+6. Una temporada no dice su hora («Hasta el jue 17 de dic», sin «· 8:00 pm»): es la regla de todo periodo en curso.
+
+**Lo que no se pudo probar:** los datos reales de Ciudad de México con este cambio (no se tocó producción): la cuenta de 162 y quiénes quedan a la
+vista los tiene que mirar el gestor en la vista previa.

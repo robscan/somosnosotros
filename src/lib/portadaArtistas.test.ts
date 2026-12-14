@@ -239,3 +239,64 @@ describe("Artistas: el tope de «Con eventos esta semana» (OL-528)", () => {
     expect(portada.semanaPrimero).toBe(true);
   });
 });
+
+describe("Artistas: correcciones del gestor con datos reales (OL-528)", () => {
+  /** Una temporada de teatro como las de Ciudad de México: empezó hace 53 días a las 8:00 pm y termina en 3 días a las 9:30 pm, `clase` puntual. */
+  const temporada = (extra: Partial<EventoSemana> = {}) => evento({ titulo: "Los monólogos de la vagina", inicio: local(-53, "20:00"), fin: local(3, "21:30"), termina: local(3, "21:30"), ...extra });
+
+  it("una temporada en curso no dice su arranque sino hasta cuándo sigue", () => {
+    const [cita] = citasDe([temporada()], AHORA);
+    expect(cita.motivo).toBe("temporada");
+    expect(cita.cuando).toBe("Hasta el mar 15 de dic");
+    expect(cita.cuando).not.toMatch(/oct/);
+  });
+
+  it("lo que empezó hoy y sigue esta noche conserva «Hoy · hora»", () => {
+    const ahoraTarde = new Date("2026-12-12T21:00:00Z"); // 3:00 pm local
+    const [cita] = citasDe([evento({ inicio: local(0, "13:00"), fin: local(0, "22:00"), termina: local(0, "22:00") })], ahoraTarde);
+    expect(cita).toMatchObject({ motivo: "fecha", cuando: "Hoy · 1:00 pm" });
+  });
+
+  it("lo que tiene fecha propia esta semana va antes que una temporada que solo sigue en cartelera (y quien tiene las dos sale con su fecha)", () => {
+    const elenco = ficha("elenco");
+    const funcion = ficha("funcion");
+    const jueves = ficha("jueves");
+    const doble = ficha("doble");
+    const { aLaVista } = semanaDeArtistas(
+      [ap(elenco, temporada()), ap(funcion, evento({ inicio: local(0, "19:30") })), ap(jueves, evento({ inicio: local(5, "20:00") })), ap(doble, temporada()), ap(doble, evento({ inicio: local(4, "18:00"), titulo: "Lectura" }))],
+      AHORA,
+    );
+    expect(aLaVista.map((r) => r.artista.id)).toEqual(["funcion", "doble", "jueves", "elenco"]);
+    expect(aLaVista[0].cita.cuando).toBe("Hoy · 7:30 pm");
+    expect(aLaVista[1].cita.evento.titulo).toBe("Lectura");
+  });
+
+  it("el tope: 15 artistas de un evento y 6 eventos de un artista → a la vista, 7 eventos distintos", () => {
+    const obra = temporada({ id: "obra" });
+    const apariciones = [
+      ...Array.from({ length: 15 }, (_, i) => ap(ficha(`elenco${String(i).padStart(2, "0")}`, { foto: null }), obra)),
+      ...Array.from({ length: 6 }, (_, i) => ap(ficha(`solo${i}`, { foto: null }), evento({ id: `solo-e${i}`, inicio: local(1 + (i % 5), "19:00") }))),
+    ];
+    const semana = semanaDeArtistas(apariciones, AHORA).aLaVista;
+    expect(semana).toHaveLength(21);
+    const { vista, resto } = topeDeSemana(semana);
+    expect(vista).toHaveLength(8);
+    expect(new Set(vista.map((r) => r.cita.evento.id)).size).toBe(7);
+    expect(resto).toHaveLength(13);
+    // Pintados en orden de fecha: las 6 fechas propias y después dos del elenco.
+    expect(vista.map((r) => r.cita.evento.id).slice(-2)).toEqual(["obra", "obra"]);
+  });
+
+  it("con fotos, las fotos siguen primero aunque sean del mismo evento", () => {
+    const obra = temporada({ id: "obra" });
+    const apariciones = [
+      ...Array.from({ length: 10 }, (_, i) => ap(ficha(`elenco${i}`, { foto: i < 3 ? `https://img/${i}.jpg` : null }), obra)),
+      ...Array.from({ length: 6 }, (_, i) => ap(ficha(`solo${i}`, { foto: null }), evento({ id: `solo-e${i}`, inicio: local(1 + (i % 5), "19:00") }))),
+    ];
+    const { vista } = topeDeSemana(semanaDeArtistas(apariciones, AHORA).aLaVista);
+    const ids = vista.map((r) => r.artista.id);
+    expect(ids.filter((id) => ["elenco0", "elenco1", "elenco2"].includes(id))).toHaveLength(3);
+    // Los otros 5: un artista por evento, de los que no tienen foto.
+    expect(new Set(vista.filter((r) => !r.artista.foto).map((r) => r.cita.evento.id)).size).toBe(5);
+  });
+});
