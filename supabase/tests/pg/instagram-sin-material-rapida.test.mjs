@@ -82,7 +82,12 @@ export async function run({ check, query }) {
     const hoy = (await uno("select (now() at time zone $1)::date::text as d", [MX])).d;
     const dia = async (base, n) => (await uno("select ($1::date + $2::int)::text as d", [base, n])).d;
     const lunes = (await uno("select date_trunc('week', $1::date)::date::text as d", [hoy])).d;
-    const siguiente = await dia(lunes, 7);
+    // OL-538: la ventana de los bordes es la de dentro de dos semanas, no la de la que viene. Con la que viene, el domingo desde las 04:00 de
+    // México el lunes 00:00 de Kiritimati (+14 h, el domingo a las 10:00 UTC) ya había pasado, `now()` lo recortaba y la prueba fallaba
+    // (CI del domingo 13 de diciembre de 2026). Dos semanas adelante, el borde más temprano queda al menos seis días en el futuro, corra
+    // el día y la hora que corra.
+    const siguiente = await dia(lunes, 14);
+    const queViene = await dia(lunes, 7);
     const anterior = await dia(lunes, -7);
 
     // Lugares.
@@ -95,7 +100,7 @@ export async function run({ check, query }) {
     const L_KIRI = await lugar("Foro Rapida Kiritimati", { zona: KIRI });
     const L_PAGO = await lugar("Foro Rapida Pago Pago", { zona: PAGO });
 
-    // Eventos en la ventana de la semana que viene (todo en el futuro: `now()` no recorta nada).
+    // Eventos en la ventana de dentro de dos semanas (todo en el futuro, cualquier día: `now()` no recorta nada).
     const pronto = await dia(siguiente, 3);
     const E_C = await evento("Rapida En C", L_C, await en(pronto, "20:00", MX));
     const E_C2 = await evento("Rapida En C Despues", L_C, await en(await dia(siguiente, 10), "20:00", MX));
@@ -120,9 +125,11 @@ export async function run({ check, query }) {
     });
     const BK = await borde(L_KIRI, KIRI, "Rapida Kiritimati");
     const BP = await borde(L_PAGO, PAGO, "Rapida Pago Pago");
-    // Lo que ya pasó esta semana (ayer, si la semana ya empezó) y lo de esta semana que viene.
-    const E_AYER = await evento("Rapida Ayer", L_C, await en(await dia(hoy, -1), "20:00", MX));
-    const E_HOY_LUEGO = await evento("Rapida Mas Tarde", L_C, await en(await dia(hoy, 1), "21:00", MX));
+    // Lo que ya pasó (hace una hora) y lo que viene (mañana a esta hora). OL-538: antes era «ayer a las 20:00»; en lunes caía antes de la
+    // ventana y `now()` no llegaba a probarse. Se lee desde el lunes anterior: esa ventana empezó hace al menos siete días, así que lo de
+    // hace una hora siempre está dentro y solo lo saca `now()`.
+    const E_AYER = await evento("Rapida Ayer", L_C, (await uno("select (now() - interval '1 hour')::text as t")).t);
+    const E_HOY_LUEGO = await evento("Rapida Mas Tarde", L_C, (await uno("select (now() + interval '1 day')::text as t")).t);
 
     // Artistas.
     const A_SIN = await artista("Rapida Sin Portada", { autor: GESTORA });
@@ -187,7 +194,7 @@ export async function run({ check, query }) {
     const slugs = (await query("select slug from public.ciudades order by slug")).rows.map((r) => r.slug);
     let comparadas = 0;
     let filas = 0;
-    for (const desde of [anterior, lunes, siguiente]) {
+    for (const desde of [anterior, lunes, queViene, siguiente]) {
       for (const ciudad of slugs) {
         const [a, n] = [await leer("antes", ciudad, desde), await leer("nueva", ciudad, desde)];
         comparadas += 1;
@@ -198,7 +205,7 @@ export async function run({ check, query }) {
         }
       }
     }
-    check(comparadas >= 6 && filas > 100, "se compararon todas las ciudades en tres semanas, con filas de verdad", { comparadas, filas });
+    check(comparadas >= 8 && filas > 100, "se compararon todas las ciudades en cuatro semanas, con filas de verdad", { comparadas, filas });
 
     // ---- Y que el juego propio dice lo que tiene que decir (si las dos se equivocaran igual, aquí se ve) ----
     const n = await leer("nueva", C.slug, siguiente);
@@ -231,9 +238,9 @@ export async function run({ check, query }) {
     const sinFin = await leer("nueva", C.slug, siguiente);
     check(!sinFin.some((f) => f.id === A_KIRI || f.id === A_PAGO), "el día 30 a las 00:00 ya no", sinFin.filter((f) => f.id === A_KIRI || f.id === A_PAGO));
     check(iguales(await leer("antes", C.slug, siguiente), sinFin), "y la de antes tampoco");
-    // Esta semana: lo de ayer ya pasó; cuenta lo que viene.
-    const estaSemana = await leer("nueva", C.slug, lunes);
-    const ayer = estaSemana.find((f) => f.id === A_AYER);
+    // Una ventana que ya empezó: lo de hace una hora ya pasó; cuenta lo que viene.
+    const yaEmpezada = await leer("nueva", C.slug, anterior);
+    const ayer = yaEmpezada.find((f) => f.id === A_AYER);
     check(ayer?.proxima_titulo === "Rapida Mas Tarde", "si la semana ya empezó, lo que ya pasó no es la próxima fecha", ayer);
     // Solo la administración, y con ciudad y lunes.
     check((await leer("nueva", C.slug, siguiente, GESTORA)).length === 0, "una cuenta cualquiera no ve nada");
