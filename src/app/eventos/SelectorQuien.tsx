@@ -14,6 +14,8 @@ import limpiar from "@/components/ui/Limpiar.module.css";
 import sug from "@/components/ui/Sugerencia.module.css";
 import styles from "./SelectorQuien.module.css";
 import renglon from "@/components/ui/Renglon.module.css";
+import type { Nombrada } from "@/lib/fichasNombrables";
+import { artistasNombrados } from "./nombrados";
 
 type Props = {
   valor: QuienItem[];
@@ -24,19 +26,49 @@ type Props = {
    *  ("el contexto ordena, no limita" — la búsqueda no filtra por ciudad, pero sin decirlo dos "Trío Xochitl"
    *  de ciudades distintas se ven iguales). */
   ciudadContexto?: string | null;
+  /** Lo que dice el evento (OL-530): las fichas que nombran su título o su descripción y aún no están aquí se proponen listas para agregar con
+   *  un toque. Nada se liga si la persona no las agrega. */
+  nombrado?: { titulo: string; descripcion?: string };
 };
 
 /** Lo que trae `artistas_con_nombre`: el resumen con su ciudad (la búsqueda no filtra por ciudad, decisión del founder). */
 type Encontrado = ArtistaResumen & { ciudad: string };
 
 const MIN_LETRAS = 2;
+/** Lo que se espera a que la persona deje de escribir el título o la descripción antes de buscar lo que nombran. */
+const ESPERA_NOMBRADOS = 400;
+
+/**
+ * Las fichas que nombra el evento (OL-530): `eventos/nombrados.ts` las busca en el servidor (las ~1000 fichas no viajan al teléfono). Se vuelve a
+ * preguntar cuando cambia el texto, con su espera; una respuesta vieja que llega tarde no pisa a la nueva.
+ */
+function useNombrados(titulo: string, descripcion: string, ciudad: string | null): Nombrada[] {
+  const clave = `${titulo.trim()}\n${descripcion.trim()}\n${ciudad ?? ""}`;
+  const [hallado, setHallado] = useState<{ clave: string; fichas: Nombrada[] }>({ clave: "", fichas: [] });
+  const ultima = useRef("");
+  useEffect(() => {
+    if (!titulo.trim() && !descripcion.trim()) return;
+    const t = setTimeout(async () => {
+      ultima.current = clave;
+      try {
+        const fichas = await artistasNombrados(titulo, descripcion, ciudad);
+        if (ultima.current === clave) setHallado({ clave, fichas });
+      } catch {
+        // Sin red o sin servidor: no se propone nada; el campo sigue igual.
+      }
+    }, ESPERA_NOMBRADOS);
+    return () => clearTimeout(t);
+  }, [clave, titulo, descripcion, ciudad]);
+  // Lo hallado para otro texto (o con el texto vacío) no se enseña.
+  return hallado.clave === clave ? hallado.fichas : [];
+}
 
 /**
  * Quién se presenta (Artistas, decisión 12): los elegidos como fichas con ✕, un campo que sugiere
  * a partir de dos letras (los míos primero, luego por nombre) y, si no coincide exacto, "Crear a «…»".
  * El artista nuevo no se crea aquí: viaja con el nombre y se crea al publicar (sin huérfanos si se abandona).
  */
-export default function SelectorQuien({ valor, onCambio, mios, ciudadContexto = null }: Props) {
+export default function SelectorQuien({ valor, onCambio, mios, ciudadContexto = null, nombrado }: Props) {
   const [texto, setTexto] = useState("");
   // Las fichas encontradas van bajo el campo: con el teclado abierto, desplazarlas lo esconde (OL-421).
   useTecladoSeSueltaAlDesplazar();
@@ -73,6 +105,9 @@ export default function SelectorQuien({ valor, onCambio, mios, ciudadContexto = 
   const exacto = q.length >= MIN_LETRAS && (artistaIgual(sugerencias, texto) || artistaIgual(mios, texto) || elegidosNombres.has(q));
   const ofrecerCrear = q.length >= MIN_LETRAS && !buscando && !exacto;
   const esMio = (id?: string) => !!id && mios.some((m) => m.id === id);
+  // Lo que nombra el evento: solo con el campo vacío (al escribir mandan las encontradas) y sin las que ya están, una vez cada una.
+  const nombrados = useNombrados(nombrado?.titulo ?? "", nombrado?.descripcion ?? "", ciudadContexto);
+  const propuestos = q.length < MIN_LETRAS ? nombrados.filter((a) => !elegidosIds.has(a.id) && !elegidosNombres.has(normalizarNombre(a.nombre))).slice(0, 5) : [];
 
   function elegir(a: ArtistaResumen) {
     onCambio([...valor, { id: a.id, nombre: a.nombre }]);
@@ -157,7 +192,24 @@ export default function SelectorQuien({ valor, onCambio, mios, ciudadContexto = 
           )}
         </ul>
       )}
-      {valor.length === 0 && q.length < MIN_LETRAS && <p className={styles.nota}>Escribe dos letras y te sugerimos las fichas que ya existen. Si no hay, la creamos con el nombre.</p>}
+      {propuestos.length > 0 && (
+        <ul className={renglon.tarjeta} aria-label="Fichas que nombra el evento">
+          {propuestos.map((a) => (
+            <li key={a.id}>
+              <button type="button" className={`${sug.renglon} ${sug.conMini}`} onClick={() => elegir(a)} aria-label={`Agregar a ${a.nombre}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- URL externa de Storage */}
+                <img src={a.foto ?? SIN_FOTO} alt="" className={sug.mini} />
+                <b>{a.nombre}</b>
+                <small>
+                  {a.donde === "titulo" ? "Se nombra en el título" : "Se nombra en la descripción"} · {etiquetaArtista(a)}
+                  {ciudadContexto && a.ciudad && a.ciudad !== ciudadContexto ? ` · ${a.ciudad}` : ""}
+                </small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {valor.length === 0 && q.length < MIN_LETRAS && !propuestos.length && <p className={styles.nota}>Escribe dos letras y te sugerimos las fichas que ya existen. Si no hay, la creamos con el nombre.</p>}
     </div>
   );
 }

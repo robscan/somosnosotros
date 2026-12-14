@@ -31,6 +31,8 @@ const mocks = {
   "./Atras":
     "import React from 'react';import {pedirSalida} from './src/lib/guardiaSalida';export function useVolver(){return (e)=>{e.preventDefault();const ir=()=>window.qa.salio++;if(!pedirSalida(ir))ir();}}export function useTerminar(){return ()=>{}}export default function Atras(){return null}export function AtrasIcono(){return null}",
   "./Navegacion": "export const registrarVolverVisible=()=>()=>{}",
+  // «Quién» (`eventos/SelectorQuien`, que llega por `../evento/Revisa`) pregunta qué fichas nombra el evento a una acción del servidor (OL-530): aquí no hay servidor.
+  "./nombrados": "export async function artistasNombrados(){return []}",
   "@/lib/useAvisosTelefono": "export function usePlataforma(){return null}",
   "./Imagen": "import React from 'react';export default function Imagen({src,alt,className,width,height,loading}){return React.createElement('img',{src,alt,className,width,height,loading})}",
   "./Logotipo": "export default function Logotipo(){return null}",

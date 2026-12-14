@@ -317,13 +317,16 @@ export function PasoQue({ onElegir }: { onElegir: (clase: Clase) => void }) {
   );
 }
 
-type Mas = Pick<Respuestas, "quien" | "descripcion" | "enlace">;
+type Mas = Pick<Respuestas, "nombre" | "quien" | "descripcion" | "enlace">;
 
-/** Lo opcional, con los mismos controles del alta de siempre (Quién, Descripción y Enlace); «Listo» vuelve a «Revisa». */
+/**
+ * Lo opcional, con los mismos controles del alta de siempre (Quién, Descripción y Enlace); «Listo» vuelve a «Revisa». «Quién» propone las fichas
+ * que nombran el título y la descripción (OL-530).
+ */
 export function PasoMas({ r, mios, ciudadContexto, errores, onCambio, onListo }: { r: Mas; mios: ArtistaResumen[]; ciudadContexto: Ciudad | null; errores: ErroresEvento; onCambio: (cambios: Partial<Mas>) => void; onListo: () => void }) {
   return (
     <>
-      <SelectorQuien valor={r.quien} onCambio={(quien) => onCambio({ quien })} mios={mios} ciudadContexto={ciudadContexto?.nombre} />
+      <SelectorQuien valor={r.quien} onCambio={(quien) => onCambio({ quien })} mios={mios} ciudadContexto={ciudadContexto?.nombre} nombrado={{ titulo: r.nombre, descripcion: r.descripcion }} />
       <Campo etiqueta="Descripción" name="descripcion" multilinea value={r.descripcion} onChange={(e) => onCambio({ descripcion: e.target.value })} maxLength={LIMITES_EVENTO.descripcion} error={errores.descripcion} mostrarContador />
       <Campo etiqueta="Enlace" name="enlace" value={r.enlace} onChange={(e) => onCambio({ enlace: e.target.value })} placeholder="Boletos, más información…" inputMode="url" autoCapitalize="none" autoComplete="off" error={errores.enlace} />
       <PiePaso>

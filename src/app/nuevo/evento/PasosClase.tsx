@@ -421,7 +421,7 @@ function HojaActo({ acto, zona, lugares, festival, mios, ciudadContexto, onCambi
           <span className={styles.rotulo}>
             <IconoPersonas width={18} height={18} /> Quién
           </span>
-          <SelectorQuien valor={acto.quien} onCambio={(quien) => onCambio({ quien })} mios={mios} ciudadContexto={ciudadContexto?.nombre} />
+          <SelectorQuien valor={acto.quien} onCambio={(quien) => onCambio({ quien })} mios={mios} ciudadContexto={ciudadContexto?.nombre} nombrado={{ titulo: acto.titulo }} />
         </div>
       </Hoja>
       {otra === "dia" && <SelectorDia titulo="¿Qué día es?" desde={acto.dia} hasta="" zona={zona} onListo={(desde) => (onCambio({ dia: desde }), setOtra(null))} onCerrar={() => setOtra(null)} />}

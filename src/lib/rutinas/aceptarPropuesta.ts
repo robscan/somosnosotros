@@ -143,7 +143,43 @@ export async function aceptarLeida(dep: DepAceptar, p: PropuestaLeida, ciudad: s
     return evento.nota ? { ok: true, href: hrefEvento(creado), nota: evento.nota } : { ok: true, href: hrefEvento(creado) };
   }
   if (!r.ficha_id) return { ok: true, href: null };
-  return { ok: true, href: p.tipo === "lugar" ? hrefLugar({ id: r.ficha_id, slug: r.slug }) : hrefArtista({ id: r.ficha_id, slug: r.slug }) };
+  if (p.tipo === "artista") {
+    // OL-533: los eventos donde se presenta, ligados sin avisos: los de `datos.eventos` los liga la base al aceptar (OL-440, `eventos_ligados`);
+    // los publicados antes desde propuestas que lo nombraban (el evento se aceptó antes que su artista), aquí.
+    const deLaBase = typeof (data as { eventos_ligados?: unknown } | null)?.eventos_ligados === "number" ? (data as { eventos_ligados: number }).eventos_ligados : 0;
+    const ligados = deLaBase + (admin ? await ligarEventosQueLoNombran(admin, p.id, r.ficha_id) : 0);
+    const href = hrefArtista({ id: r.ficha_id, slug: r.slug });
+    return ligados ? { ok: true, href, nota: notaDeEventosLigados(ligados) } : { ok: true, href };
+  }
+  return { ok: true, href: hrefLugar({ id: r.ficha_id, slug: r.slug }) };
+}
+
+/** OL-533: lo que dice la línea de lo hecho al aceptar un artista que nace ligado a sus eventos. */
+export const notaDeEventosLigados = (n: number): string => `se ligó a ${n} evento${n === 1 ? "" : "s"} donde se presenta`;
+
+/**
+ * OL-533 · Un artista propuesto que se acepta DESPUÉS que los eventos que lo nombraban (`datos.artistas` con `{ propuesta: <su id> }`): esos
+ * eventos se publicaron sin él (`publicarEvento` solo liga propuestas ya aceptadas). Al aceptarlo, se ligan a su ficha, cada uno detrás de los que
+ * ya tenía, sin avisos (`eventos_artistas` no tiene disparadores). Lo ya ligado no se repite; un evento que ya no existe se salta. Devuelve
+ * cuántos ligó; si no se puede leer, ninguno (el artista queda aceptado igual).
+ */
+export async function ligarEventosQueLoNombran(admin: SupabaseClient, propuesta: string, ficha: string): Promise<number> {
+  const r = await admin.from("propuestas").select("ficha_id").eq("tipo", "evento").eq("estado", "aceptada").contains("datos", { artistas: [{ propuesta }] }).limit(200);
+  if (r.error) return 0;
+  const eventos = [...new Set(((r.data ?? []) as { ficha_id: string | null }[]).map((x) => x.ficha_id).filter((x): x is string => !!x))];
+  if (!eventos.length) return 0;
+  const ya = await admin.from("eventos_artistas").select("evento_id, artista_id, orden").in("evento_id", eventos);
+  if (ya.error) return 0;
+  const filas = (ya.data ?? []) as { evento_id: string; artista_id: string; orden: number | null }[];
+  let ligados = 0;
+  for (const evento of eventos) {
+    const suyas = filas.filter((x) => x.evento_id === evento);
+    if (suyas.some((x) => x.artista_id === ficha)) continue;
+    const orden = suyas.reduce((m, x) => Math.max(m, (x.orden ?? -1) + 1), 0);
+    const i = await admin.from("eventos_artistas").insert({ evento_id: evento, artista_id: ficha, orden });
+    if (!i.error) ligados++;
+  }
+  return ligados;
 }
 
 /**
