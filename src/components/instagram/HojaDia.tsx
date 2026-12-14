@@ -304,7 +304,7 @@ export default function HojaDia({ id, onCerrar, onCambio }: { id: string; onCerr
         </p>
       ) : listo.tipo === "descanso" ? (
         <>
-          <p className={hoja.nota}>{listo.por ?? "Los domingos la cuenta descansa: así la semana lleva seis publicaciones y ninguna se pisa con otra."}</p>
+          <p className={hoja.nota}>{listo.por ?? "Este día no lleva publicación."}</p>
           <p className={hoja.nota}>Si quieres, ese día puede salir un lugar más (el siguiente de la rotación).</p>
         </>
       ) : (

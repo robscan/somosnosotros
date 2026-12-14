@@ -89,6 +89,7 @@ export async function run({ as, check, expectError, query }) {
       { fecha: await fecha(2), tipo: "lugar", hora: "19:00", lugar_id: L1 },
       { fecha: await fecha(3), tipo: "semana", hora: "09:00", eventos: [E1, E2] },
       { fecha: await fecha(4), tipo: "artista", hora: "19:00", artista_id: A2 },
+      // Un domingo guardado como descanso (como antes de OL-539): el tipo sigue en la tabla y la base lo acepta.
       { fecha: await fecha(6), tipo: "descanso" },
     ];
     await as("authenticated", OTRA, () => expectError(() => query("select public.instagram_semana_guardar($1, '[]'::jsonb)", [CIUDAD]), "42501", "una cuenta cualquiera no arma la semana"));
@@ -106,7 +107,7 @@ export async function run({ as, check, expectError, query }) {
     const tj = await trabajo(jue.trabajo_id);
     check(tj.evento_id === E1 && JSON.stringify(tj.pedido.eventos) === JSON.stringify([E1, E2]), "«Esta semana» va a nombre de su primer evento y lleva todos en el pedido", tj.pedido);
     const dom = await casilla(await fecha(6));
-    check(dom.estado === "descanso" && !dom.trabajo_id && !dom.programado_para, "el domingo descansa: sin hora ni trabajo", dom);
+    check(dom.estado === "descanso" && !dom.trabajo_id && !dom.programado_para, "un descanso (el domingo de antes de OL-539): sin hora ni trabajo", dom);
     const vivos = (await query("select public.redes_vivos() as n")).rows[0].n;
     const nuestros = (await query("select count(*)::int as n from public.redes_trabajos t join public.instagram_semana s on s.trabajo_id = t.id where s.ciudad = $1 and t.siguiente_en <= now()", [CIUDAD])).rows[0].n;
     check(nuestros === 0, "ningún día de la semana que viene le toca todavía al latido", { vivos, nuestros });
@@ -139,10 +140,10 @@ export async function run({ as, check, expectError, query }) {
     check(t2.artista_id === GESTIONADA && t2.pedido.texto === undefined && t2.pedido.casilla === lun.id, "el trabajo cambia de artista y pierde el texto del anterior", t2.pedido);
     await as("authenticated", ADMIN, () => expectError(() => query("select public.instagram_semana_cambiar($1, 'lugar', $2, 'x')", [lun.id, L1]), "22023", "un día de artista no se cambia por un lugar"));
     await as("authenticated", OTRA, () => expectError(() => query("select public.instagram_semana_cambiar($1, 'artista', $2, 'x')", [lun.id, A1]), "42501", "una cuenta cualquiera no cambia nada"));
-    // El domingo que descansa puede llevar un lugar (a las 7:00 pm).
+    // Un día que descansa (aquí, un domingo guardado antes de OL-539) puede llevar un lugar (a las 7:00 pm).
     const domLugar = (await rpc(ADMIN, "select public.instagram_semana_cambiar($1, 'lugar', $2, 'Un lugar más') as r", [dom.id, L1]))[0].r;
     const dom2 = await casilla(await fecha(6));
-    check(dom2.tipo === "lugar" && dom2.estado === "programado" && !!domLugar && dom2.hora === "19:00:00", "«Poner un lugar este domingo»: el descanso pasa a lugar a las 7:00 pm", dom2);
+    check(dom2.tipo === "lugar" && dom2.estado === "programado" && !!domLugar && dom2.hora === "19:00:00", "«Poner un lugar este día»: el descanso pasa a lugar a las 7:00 pm", dom2);
     check((await rpc(ADMIN, "select public.instagram_semana_quitar($1) as r", [dom.id]))[0].r === true, "«Quitar de la semana»");
     const dom3 = await casilla(await fecha(6));
     check(dom3.estado === "quitado" && !dom3.trabajo_id && !(await trabajo(domLugar)), "quitado: su trabajo sale de la cola", dom3);

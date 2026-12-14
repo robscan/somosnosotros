@@ -2057,8 +2057,7 @@ Object.assign(rpcs, {
     if (sub !== ADMIN) return errorSql("42501", "Solo la administración programa la semana de Instagram.");
     const c = p_casilla ?? {};
     if (!["artista", "lugar", "evento", "semana"].includes(c.tipo)) return errorSql("22023", "Ese día no lleva publicación.");
-    const n = (new Date(`${c.fecha}T12:00:00Z`).getUTCDay() + 6) % 7 + 1;
-    if (n === 7) return errorSql("22023", "Los domingos la cuenta descansa.");
+    // OL-539 (migración 20261214100000): el domingo ya no descansa: se programa como cualquier día.
     if (c.fecha < hoyEn(ZONA)) return errorSql("22023", "Ese día ya pasó.");
     if (p_ahora && c.fecha !== hoyEn(ZONA)) return errorSql("22023", "Solo lo de hoy se publica ahora.");
     const hora = `${String(c.hora).slice(0, 5)}:00`;

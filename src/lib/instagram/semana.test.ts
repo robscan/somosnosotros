@@ -49,9 +49,31 @@ describe("armar la semana", () => {
   const semana = armarSemana({ lunes: LUNES_VIENE, zona: ZONA, ahora: AHORA, artistas, lugares, eventos, existentes: new Set() });
   const de = (fecha: string) => semana.find((c) => c.fecha === fecha)!;
 
-  it("siete días con la regla: artista, evento, lugar, «Esta semana», artista con fecha el fin, evento, descanso", () => {
-    expect(semana.map((c) => c.tipo)).toEqual(["artista", "evento", "lugar", "semana", "artista", "evento", "descanso"]);
-    expect(semana.map((c) => c.hora)).toEqual(["19:00", "09:00", "19:00", "09:00", "19:00", "09:00", null]);
+  it("siete días con la regla: artista, evento, lugar, «Esta semana», artista con fecha el fin, evento y, desde OL-539, el evento del domingo", () => {
+    expect(semana.map((c) => c.tipo)).toEqual(["artista", "evento", "lugar", "semana", "artista", "evento", "evento"]);
+    expect(semana.map((c) => c.hora)).toEqual(["19:00", "09:00", "19:00", "09:00", "19:00", "09:00", "09:00"]);
+    expect(semana.some((c) => c.tipo === "descanso")).toBe(false);
+  });
+  it("OL-539: el domingo sale el evento del día (a igual señal, el de cartel), a las 9:00 am en la hora de la ciudad", () => {
+    const dom = de("2026-10-18");
+    expect(dom).toMatchObject({ tipo: "evento", hora: "09:00", evento_id: "e-dom", motivo: "El evento de ese día con más señal." });
+    expect(salePara(dom.fecha, dom.hora!, ZONA)).toBe("2026-10-18T15:00:00.000Z");
+    expect(cuandoDelDia({ fecha: dom.fecha, hora: dom.hora, tipo: dom.tipo }, AHORA, ZONA)).toBe("Dom 18 · 9:00 am · Evento del día");
+  });
+  it("OL-539: un domingo sin eventos descansa y lo dice, como el martes y el sábado", () => {
+    const sinDomingo = armarSemana({ lunes: LUNES_VIENE, zona: ZONA, ahora: AHORA, artistas, lugares, eventos: eventos.filter((e) => !e.id.startsWith("e-dom")), existentes: new Set() });
+    expect(sinDomingo.find((c) => c.fecha === "2026-10-18")).toEqual({ fecha: "2026-10-18", tipo: "descanso", hora: null, motivo: "No hay eventos ese día." });
+    // Un evento ya publicado o un festival no cuentan: el domingo sigue sin candidato.
+    const solo = [ev("dom-pub", "2026-10-18T18:00:00Z", { publicado_en: "2026-10-10T00:00:00Z" }), ev("dom-fest", "2026-10-18T18:00:00Z", { clase: "festival" })];
+    expect(armarSemana({ lunes: LUNES_VIENE, zona: ZONA, ahora: AHORA, artistas, lugares, eventos: solo, existentes: new Set() }).find((c) => c.fecha === "2026-10-18")?.tipo).toBe("descanso");
+  });
+  it("OL-539: el domingo cae en la hora de su ciudad (un evento del domingo en Madrid es de su domingo, no del de San Luis)", () => {
+    const madrid = "Europe/Madrid";
+    // Domingo 18 a las 00:30 en Madrid = sábado 17 a las 16:30 en San Luis.
+    const e = ev("mad", "2026-10-17T22:30:00Z", { zona: madrid });
+    const s = armarSemana({ lunes: LUNES_VIENE, zona: madrid, ahora: AHORA, artistas: [], lugares: [], eventos: [e], existentes: new Set() });
+    expect(s.find((c) => c.fecha === "2026-10-18")).toMatchObject({ tipo: "evento", evento_id: "mad", hora: "09:00" });
+    expect(salePara("2026-10-18", "09:00", madrid)).toBe("2026-10-18T07:00:00.000Z");
   });
   it("el viernes, quien tiene fecha del viernes al domingo; el lunes, el siguiente de la rotación (con fecha antes que sin ella)", () => {
     expect(de("2026-10-16").artista_id).toBe("a-con-fecha-fin");
@@ -70,13 +92,15 @@ describe("armar la semana", () => {
     expect(de("2026-10-17").evento_id).toBe("e-sab");
     expect(de("2026-10-13").motivo).toBe("El evento de ese día con más señal: destacado.");
   });
-  it("«Esta semana»: los tres del fin con más señal que no salen solos ese fin, en orden de fecha", () => {
-    expect(de("2026-10-15").eventos).toEqual(["e-vie", "e-sab-publicado", "e-dom"]);
-    expect(de("2026-10-15").motivo).toBe("Carrusel de 4 imágenes: la portada y los carteles de los 3 eventos con más señal del fin.");
+  it("«Esta semana»: los tres del fin con más señal que no salen solos ese fin (OL-539: tampoco el del domingo), en orden de fecha", () => {
+    expect(de("2026-10-15").eventos).toEqual(["e-vie", "e-sab-publicado", "e-dom-2"]);
+    expect(de("2026-10-15").motivo).toBe("Carrusel de 4 imágenes: la portada y los carteles de los 3 eventos con más señal del fin. Uno no tiene cartel: sale con el cartel de la app.");
   });
   it("los días que ya están no se tocan; los que ya pasaron no se arman", () => {
     const hoy = armarSemana({ lunes: "2026-10-05", zona: ZONA, ahora: AHORA, artistas, lugares, eventos, existentes: new Set(["2026-10-09"]) });
     expect(hoy.map((c) => c.fecha)).toEqual(["2026-10-07", "2026-10-08", "2026-10-10", "2026-10-11"]);
+    // OL-539: el domingo 11 ya no descansa: sale su evento (si lo hay) o descansa porque no hay.
+    expect(hoy.find((c) => c.fecha === "2026-10-11")).toMatchObject({ tipo: "descanso", motivo: "No hay eventos ese día." });
   });
   it("sin nadie para un día, descansa y lo dice", () => {
     const vacia = armarSemana({ lunes: LUNES_VIENE, zona: ZONA, ahora: AHORA, artistas: [], lugares: [], eventos: [], existentes: new Set() });
@@ -114,7 +138,9 @@ describe("lo que dice cada día", () => {
     expect(lineaDelAviso(d, "publicado", AHORA, ZONA)).toBeNull();
   });
   it("el resumen y el porqué", () => {
-    expect(resumenSemana([{ estado: "publicado", fecha: "2026-10-05", falta: false }, { estado: "publicado", fecha: "2026-10-06", falta: false }, { estado: "hoy", fecha: "2026-10-07", falta: false }, { estado: "programado", fecha: "2026-10-08", falta: true }, { estado: "descanso", fecha: "2026-10-11", falta: false }])).toBe("2 publicadas · 2 programadas · 1 por avisar · el domingo descansa");
+    // OL-539: el resumen ya no dice «el domingo descansa» (el domingo se programa; si descansa, su renglón dice por qué).
+    expect(resumenSemana([{ estado: "publicado", fecha: "2026-10-05", falta: false }, { estado: "publicado", fecha: "2026-10-06", falta: false }, { estado: "hoy", fecha: "2026-10-07", falta: false }, { estado: "programado", fecha: "2026-10-08", falta: true }, { estado: "descanso", fecha: "2026-10-11", falta: false }])).toBe("2 publicadas · 2 programadas · 1 por avisar");
+    expect(resumenSemana(diasDe("2026-10-12").map((fecha) => ({ estado: "programado" as const, fecha, falta: false })))).toBe("7 programadas");
     expect(motivoDe(cand("x", { ultima_vez: "2026-02-01T00:00:00Z" }), "artista", "2026-10-12", AHORA)).toBe("Artista sin fecha próxima, de San Luis Potosí, en Instagram hace 8 meses.");
     expect(lineaCandidato(cand("x"), AHORA)).toBe("Sin fecha próxima · nunca en Instagram");
   });
@@ -174,8 +200,8 @@ describe("OL-488: solo con material, y la sugerencia de un día sin publicación
     expect(solo.find((c) => c.fecha === "2026-10-06")).toMatchObject({ tipo: "evento", evento_id: "e-mar", motivo: `El evento de ese día con más señal. No tiene cartel: sale ${CON_CARTEL_DE_LA_APP}.` });
     // Sin ningún evento ese día, descansa como siempre.
     expect(solo.find((c) => c.fecha === "2026-10-10")).toMatchObject({ tipo: "descanso", motivo: "No hay eventos ese día." });
-    // El fin (viernes y domingo, que no son días de evento) solo con eventos sin cartel: «Esta semana» sale igual.
-    const fin = armarSemana({ lunes: LUNES, zona: ZONA, ahora: new Date("2026-10-04T16:00:00Z"), artistas: [], lugares: [], eventos: [ev("e-s", "2026-10-09T20:00:00Z", { imagen: null }), ev("e-d", "2026-10-11T20:00:00Z", { imagen: "https://otra.test/c.jpg" })], existentes: new Set(), conCartel: propio });
+    // El viernes (que no es día de evento; OL-539: el domingo ya lo es) solo con eventos sin cartel: «Esta semana» sale igual.
+    const fin = armarSemana({ lunes: LUNES, zona: ZONA, ahora: new Date("2026-10-04T16:00:00Z"), artistas: [], lugares: [], eventos: [ev("e-s", "2026-10-09T20:00:00Z", { imagen: null }), ev("e-d", "2026-10-09T23:00:00Z", { imagen: "https://otra.test/c.jpg" })], existentes: new Set(), conCartel: propio });
     expect(fin.find((c) => c.fecha === "2026-10-08")).toMatchObject({ tipo: "semana", eventos: ["e-s", "e-d"], motivo: `Carrusel de 3 imágenes: la portada y los carteles de los 2 eventos con más señal del fin. Ninguno tiene cartel: salen ${CON_CARTEL_DE_LA_APP}.` });
   });
 
@@ -202,11 +228,13 @@ describe("OL-488: solo con material, y la sugerencia de un día sin publicación
     expect(motivoDeSemana(3, 0)).toBe("Carrusel de 4 imágenes: la portada y los carteles de los 3 eventos con más señal del fin.");
   });
 
-  it("la sugerencia de hoy aunque su hora ya pasó (para «Publicar ahora»); el domingo y fuera de la semana, nada", () => {
+  it("la sugerencia de hoy aunque su hora ya pasó (para «Publicar ahora»); fuera de la semana, nada; OL-539: el domingo, su evento", () => {
     const hoy = sugerirDia({ fecha: "2026-10-08", lunes: LUNES, zona: ZONA, ahora: JUEVES, artistas: [], lugares: [], eventos, conCartel: propio });
     // Solo ese día (el sábado no está apartado): los tres del fin con más señal; desde OL-518 también los que no tienen cartel propio.
     expect(hoy).toMatchObject({ fecha: "2026-10-08", tipo: "semana", hora: "09:00", eventos: ["e-vie", "e-sab-sin", "e-sab-ajeno"] });
-    expect(sugerirDia({ fecha: "2026-10-11", lunes: LUNES, zona: ZONA, ahora: JUEVES, artistas: [], lugares: [], eventos })).toBeNull();
+    // OL-539: el domingo 11 sin eventos ese día descansa y lo dice; con uno, lo sugiere a las 9:00 am.
+    expect(sugerirDia({ fecha: "2026-10-11", lunes: LUNES, zona: ZONA, ahora: JUEVES, artistas: [], lugares: [], eventos })).toMatchObject({ tipo: "descanso", motivo: "No hay eventos ese día." });
+    expect(sugerirDia({ fecha: "2026-10-11", lunes: LUNES, zona: ZONA, ahora: JUEVES, artistas: [], lugares: [], eventos: [...eventos, ev("e-dom", "2026-10-11T19:00:00Z", { imagen: `${FOTOS}dom.jpg` })], conCartel: propio })).toMatchObject({ fecha: "2026-10-11", tipo: "evento", hora: "09:00", evento_id: "e-dom" });
     expect(sugerirDia({ fecha: "2026-10-14", lunes: LUNES, zona: ZONA, ahora: JUEVES, artistas: [], lugares: [], eventos })).toBeNull();
     // Un día de artista sin nadie con material: descansa con el motivo de la regla.
     expect(sugerirDia({ fecha: "2026-10-09", lunes: LUNES, zona: ZONA, ahora: JUEVES, artistas: [], lugares: [], eventos })).toMatchObject({ tipo: "descanso", motivo: NADIE_ARTISTA });

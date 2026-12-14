@@ -1,0 +1,9 @@
+ok · el domingo 11 queda guardado como descanso, como antes de OL-539
+ok · el resumen ya no dice «el domingo descansa»
+ok · el domingo 18: «OCA Dom 18 · 9:00 am · Evento del día Programado · con el cartel de la app»
+ok · el domingo 18 no descansa por regla
+ok · siete renglones (7)
+ok · el domingo 11 (descansaba): «Íñigo Montalvo: guitarra sola Dom 11 · 9:00 am · Evento del día Sin programar: prográmalo»
+ok · la hoja dice cuándo sale: el domingo a las 9:00 am
+ok · programado: «Íñigo Montalvo: guitarra sola Dom 11 · 9:00 am · Evento del día Programado»
+ok · sin errores de página ni de consola

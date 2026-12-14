@@ -276,7 +276,7 @@ export async function cambiarDia(id: string, fichaId: string): Promise<Hecho> {
   return poner(s, d, d.tipo === "descanso" ? "lugar" : d.tipo, fichaId);
 }
 
-/** «Poner un lugar este domingo»: el siguiente lugar de la rotación. */
+/** «Poner un lugar este día» (un día que descansa: sin nadie, sin eventos o un domingo de antes de OL-539): el siguiente lugar de la rotación. */
 export async function ponerLugarDia(id: string): Promise<Hecho> {
   const s = esUuid(id) ? await sesionAdmin() : null;
   if (!s) return { ok: false, mensaje: "Solo la administración maneja la semana de Instagram." };

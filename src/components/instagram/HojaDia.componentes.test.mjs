@@ -313,7 +313,9 @@ test("ya publicado: los «Ver», la historia, lo que dio y que no aceptó al coa
 
 test("un descanso: por qué y «Poner un lugar este día»", async (t) => {
   const p = await abrir(t, "descanso");
-  assert.match(await texto(hoja(p)), /Los domingos la cuenta descansa/);
+  // OL-539: el domingo ya no descansa por regla; un descanso sin motivo (un domingo guardado antes) lo dice en llano.
+  assert.match(await texto(hoja(p)), /Este día no lleva publicación\./);
+  assert.doesNotMatch(await texto(hoja(p)), /domingo/i);
   await tocar(p, hoja(p).getByRole("button", { name: "Poner un lugar este día" }));
   await p.waitForFunction(() => window.qa.acciones.some((a) => a[0] === "ponerLugarDia"));
 });
