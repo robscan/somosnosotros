@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ArtistaResumen } from "./artistas";
-import { citasDe, cumpleFiltro, destacadoArtistaVigente, eventoEstaSemana, mejorCita, portadaDeArtistas, semanaDeArtistas, type AparicionSemana, type DestacadoArtista, type EventoSemana, type FichaSemana } from "./portadaArtistas";
+import { citasDe, cumpleFiltro, destacadoArtistaVigente, eventoEstaSemana, mejorCita, portadaDeArtistas, semanaDeArtistas, TOPE_SEMANA, topeDeSemana, type AparicionSemana, type DestacadoArtista, type EventoSemana, type FichaSemana } from "./portadaArtistas";
 
 // Sábado 12 de diciembre de 2026, 12:00 en San Luis Potosí (UTC−6).
 const AHORA = new Date("2026-12-12T18:00:00Z");
@@ -164,5 +164,78 @@ describe("Artistas: los filtros valen para los grupos (OL-528)", () => {
     expect(cumpleFiltro({ disciplina: "musica", detalle: "Rock" }, { hace: "musica", que: "rock" })).toBe(true);
     expect(cumpleFiltro({ disciplina: "musica", detalle: "Rock" }, { hace: "musica", que: "jazz" })).toBe(false);
     expect(cumpleFiltro({ disciplina: "musica", detalle: null }, { hace: null, que: null })).toBe(true);
+  });
+});
+
+describe("Artistas: el tope de «Con eventos esta semana» (OL-528)", () => {
+  /**
+   * `total` artistas, cada uno con un evento a su hora (de 10:00 en adelante, un minuto tras otro, repartidos en 6 días), y foto los de `conFoto`
+   * (posiciones en el orden de fecha). Como en producción el 14 de diciembre: Ciudad de México 177 (2 con foto), San Luis Potosí 32 (9 con foto).
+   */
+  const aEscala = (total: number, conFoto: readonly number[]) => {
+    const apariciones = Array.from({ length: total }, (_, i) => {
+      const dia = 1 + Math.floor(i / 30);
+      const minutos = 10 * 60 + (i % 30) * 10;
+      const hora = `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+      const id = `a${String(i).padStart(3, "0")}`;
+      return ap(ficha(id, { foto: conFoto.includes(i) ? `https://img/${id}.jpg` : null }), evento({ inicio: local(dia, hora) }));
+    });
+    return semanaDeArtistas(apariciones, AHORA).aLaVista;
+  };
+  const ids = (rs: readonly { artista: { id: string } }[]) => rs.map((r) => r.artista.id);
+
+  it("el tope es 8", () => {
+    expect(TOPE_SEMANA).toBe(8);
+  });
+
+  it("177 artistas, 2 con foto: se ven 8 (los 2 con foto y los 6 primeros por fecha sin foto), en orden de fecha; 169 tras «Ver más»", () => {
+    const semana = aEscala(177, [40, 150]);
+    expect(semana).toHaveLength(177);
+    const { vista, resto } = topeDeSemana(semana);
+    expect(vista).toHaveLength(8);
+    expect(resto).toHaveLength(169);
+    expect(ids(vista)).toEqual(["a000", "a001", "a002", "a003", "a004", "a005", "a040", "a150"]);
+    // Lo elegido y lo que espera, cada uno en el orden de fecha de la semana, sin repetirse ni perderse.
+    const orden = ids(semana);
+    expect(ids(resto)).toEqual(orden.filter((id) => !ids(vista).includes(id)));
+    expect(new Set([...ids(vista), ...ids(resto)]).size).toBe(177);
+  });
+
+  it("32 artistas, 9 con foto: se ven 8, todos con foto (los 8 primeros con foto por fecha), en orden de fecha", () => {
+    const conFoto = [2, 5, 9, 13, 17, 21, 25, 28, 31];
+    const semana = aEscala(32, conFoto);
+    const { vista, resto } = topeDeSemana(semana);
+    expect(vista).toHaveLength(8);
+    expect(vista.every((r) => r.artista.foto)).toBe(true);
+    expect(ids(vista)).toEqual(conFoto.slice(0, 8).map((i) => `a${String(i).padStart(3, "0")}`));
+    expect(resto).toHaveLength(24);
+    // El noveno con foto espera con los demás, en su lugar por fecha.
+    expect(ids(resto)).toContain("a031");
+    expect(ids(resto)).toEqual(ids(semana).filter((id) => !ids(vista).includes(id)));
+  });
+
+  it("8 exactos: todos a la vista, sin «Ver más»", () => {
+    const semana = aEscala(8, []);
+    expect(topeDeSemana(semana)).toEqual({ vista: semana, resto: [] });
+  });
+
+  it("9: se ven 8 y queda 1 («Ver 1 más»); el que espera es el último por fecha si nadie tiene foto", () => {
+    const { vista, resto } = topeDeSemana(aEscala(9, []));
+    expect(vista).toHaveLength(8);
+    expect(ids(resto)).toEqual(["a008"]);
+  });
+
+  it("con foto primero: el único con foto, aunque sea el último por fecha, entra y se pinta en su lugar (al final)", () => {
+    const { vista, resto } = topeDeSemana(aEscala(9, [8]));
+    expect(ids(vista)).toEqual(["a000", "a001", "a002", "a003", "a004", "a005", "a006", "a008"]);
+    expect(ids(resto)).toEqual(["a007"]);
+  });
+
+  it("la cuenta del título es el total: portadaDeArtistas no recorta la semana", () => {
+    const semana = aEscala(177, [40, 150]);
+    const apariciones = semana.map((r) => ap(r.artista, evento({ inicio: local(1), id: r.cita.evento.id })));
+    const portada = portadaDeArtistas({ tira: [], fichas: [], apariciones, filtro: SIN_FILTRO, ahora: AHORA });
+    expect(portada.semana).toHaveLength(177);
+    expect(portada.semanaPrimero).toBe(true);
   });
 });

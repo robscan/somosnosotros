@@ -57,7 +57,7 @@ type Props = {
 
 /** Lo que se recuerda al volver (OL-528): «Siguen en exposición» abierto. El filtro y la ciudad viven en la URL; el scroll (y con él la letra en
  *  que ibas) lo repone la memoria de siempre. */
-type EstadoArtistas = { siguen: boolean };
+type EstadoArtistas = { siguen: boolean; semana: boolean };
 
 /**
  * Artistas (OL-528, prototipo firmado «Artistas vuelve a la barra», bitácora 562): en ui/Cabecera, la fila de contexto —ciudad, Filtros y, después,
@@ -89,8 +89,8 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
   const tiraRef = useRef<HTMLDivElement>(null);
   const letraActiva = useLetraActiva(letras, tiraRef, letras.length > 0);
   const [filtrando, setFiltrando] = useState(false);
-  const [estado, setEstado] = useState<EstadoArtistas>({ siguen: false });
-  useMemoriaPantalla<EstadoArtistas>("artistas", estado, (r) => setEstado({ siguen: r?.siguen === true }));
+  const [estado, setEstado] = useState<EstadoArtistas>({ siguen: false, semana: false });
+  useMemoriaPantalla<EstadoArtistas>("artistas", estado, (r) => setEstado({ siguen: r?.siguen === true, semana: r?.semana === true }));
   useEffect(() => {
     const letra = pendiente.current;
     if (letra && irAlGrupo(letra)) pendiente.current = null;
@@ -185,7 +185,7 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
     </HojaFiltros>
   );
   const renglon = (a: ArtistaLista) => <RenglonArtista key={a.id} artista={a} boton={seguir.boton(a.id, a.nombre)} />;
-  const arribaDelDirectorio = <PortadaArtistas portada={portada} boton={seguir.boton} siguenAbierto={estado.siguen} onSiguen={(si) => setEstado({ siguen: si })} />;
+  const arribaDelDirectorio = <PortadaArtistas portada={portada} boton={seguir.boton} siguenAbierto={estado.siguen} onSiguen={(si) => setEstado((e) => ({ ...e, siguen: si }))} semanaAbierta={estado.semana} onSemana={() => setEstado((e) => ({ ...e, semana: true }))} />;
 
   if (totalCiudad === 0) {
     return (

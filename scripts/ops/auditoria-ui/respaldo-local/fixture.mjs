@@ -379,6 +379,46 @@ if (CON_ARTISTAS_SEMANA) {
   );
 }
 
+// OL-528 (bitácora 571): la semana a escala real, para ver el tope de «Con eventos esta semana». Con `RESPALDO_ARTISTAS_ESCALA=<N>` y
+// `RESPALDO_ARTISTAS_FOTOS=<K>`, N artistas inventados con un evento cada uno esta semana en San Luis (del día 0 al 6, de 1:00 pm a 9:00 pm) y,
+// uno de cada tres, otro más tarde en la semana (unas 1,4 ligas por artista, como Ciudad de México: 177 artistas y unas 250 ligas el 14 de dic);
+// K de ellos con foto (los carteles públicos de `imagenes.json`), repartidos por la lista y nunca entre los 8 primeros por fecha, para ver que
+// «con foto primero» los sube. Medidos en producción el 14 de diciembre: Ciudad de México 177 (2 con foto), San Luis Potosí 32 (9 con foto). Todo
+// inventado. Solo con esas variables: `npm run medir` no las pone. Sin las ligas de siempre, para que la semana cuente justo N.
+const ESCALA = Number(process.env.RESPALDO_ARTISTAS_ESCALA ?? 0);
+if (ESCALA > 0) {
+  eventos_artistas.length = 0;
+  const FOTOS = Math.min(Number(process.env.RESPALDO_ARTISTAS_FOTOS ?? 0), ESCALA);
+  const fotos = [...Object.values(imagenes.eventos), ...Object.values(imagenes.lugares)].filter(Boolean);
+  const nombres = ["Alba", "Bruno", "Carmen", "Dante", "Elena", "Fausto", "Gala", "Héctor", "Irene", "Julián", "Karla", "León", "Mónica", "Nico", "Olga", "Pável", "Quetzal", "Rita", "Saúl", "Tania"];
+  const apellidos = ["Arriaga", "Benítez", "Cervantes", "Durán", "Escobedo", "Flores", "Guerrero", "Huerta", "Ibarra", "Juárez", "Lara", "Montoya", "Nava", "Ocampo", "Pineda"];
+  const disciplinas = [["musica", "Rock"], ["musica", "Son huasteco"], ["teatro", "Clown"], ["danza", "Contemporánea"], ["artes_visuales", "Pintura"], ["letras", "Poesía"], ["musica", "Jazz"], ["cine", "Documental"]];
+  const sedes = [L.miguelito, L.paz, L.ferro, L.muni, L.ache, L.ccub, L.aether, L.poeta, L.mascara];
+  const titulos = ["Noche de", "Tarde con", "Función de", "Presentación de", "Encuentro con"];
+  // Las posiciones con foto, repartidas de la 9 en adelante (la lista va por fecha: el artista i tiene su evento en el lugar i).
+  const conFoto = new Set(Array.from({ length: FOTOS }, (_, k) => Math.min(ESCALA - 1, 8 + Math.floor(((k + 0.5) * (ESCALA - 8)) / FOTOS))));
+  const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  for (let i = 0; i < ESCALA; i++) {
+    const n = String(i + 1).padStart(3, "0");
+    const id = `cccc0571-0000-4000-8000-000000000${n}`;
+    const nombre = `${nombres[i % nombres.length]} ${apellidos[Math.floor(i / nombres.length) % apellidos.length]} ${n} (demo)`;
+    const [disciplina, detalle] = disciplinas[i % disciplinas.length];
+    artistas.push(artista(id, `escala-${n}-demo`, nombre, disciplina, detalle, i % 5 === 0 ? "grupo" : "solista", null, [], conFoto.has(i) ? fotos[[...conFoto].indexOf(i) % fotos.length] : null));
+    // Hora creciente con i: del día 0 a las 13:00 al día 6, en pasos iguales (el orden de fecha es el de i).
+    const paso = Math.floor((i * 7 * 8 * 60) / ESCALA);
+    const dia = Math.floor(paso / (8 * 60));
+    const hora = hhmm(13 * 60 + Math.floor((paso % (8 * 60)) / 10) * 10);
+    const ev = `bbbb0571-0000-4000-8000-000000000${n}`;
+    eventos.push(evento({ id: ev, slug: `escala-${n}-demo`, titulo: `${titulos[i % titulos.length]} ${nombre}`, dias: dia, hora, lugar_id: sedes[i % sedes.length], imagen: null, creadoHace: 10 }));
+    eventos_artistas.push({ evento_id: ev, artista_id: id, orden: 1 });
+    if (i % 3 === 0) {
+      const otro = `bbbb0571-0001-4000-8000-000000000${n}`;
+      eventos.push(evento({ id: otro, slug: `escala-${n}-otra-demo`, titulo: `Otra fecha de ${nombre}`, dias: Math.min(6, dia + 2), hora: "21:00", lugar_id: sedes[(i + 4) % sedes.length], imagen: null, creadoHace: 10 }));
+      eventos_artistas.push({ evento_id: otro, artista_id: id, orden: 1 });
+    }
+  }
+}
+
 // OL-413 (bitácora 444): los dos lugares de los carteles del founder y un festival de una noche sin programa, para ver el alta con lectura del cartel
 // (Cumbiachella en Lunaria; Trayectos Interactivos por la dirección del Laboratorio Centro Histórico) y el festival sin programa en su ficha, en la
 // ficha de su lugar, en Agenda y en Inicio. Todo inventado salvo los nombres y las direcciones de los dos lugares. Solo con `RESPALDO_CARTELES=1`:

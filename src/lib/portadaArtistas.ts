@@ -33,6 +33,11 @@ export const MINIMO_VAN_DESTACADO = 3;
 export const DIAS_NOVEDAD = 7;
 const DIA_MS = 86400000;
 
+/**
+ * «Con eventos esta semana» enseña como mucho 8 renglones; el resto espera tras «Ver N más» (OL-528, founder 2026-12-14: «Sí, retira las imágenes y
+ * encarga el tope»). Con datos reales la semana trae 177 artistas en Ciudad de México y 32 en San Luis Potosí, casi todos sin foto.
+ */
+export const TOPE_SEMANA = 8;
 /** Un artista ligado a un evento, como lo lee `cargarPortadaArtistas` (de esta ciudad o de otra). */
 export type FichaSemana = Pick<ArtistaResumen, "id" | "slug" | "nombre" | "disciplina" | "detalle" | "tipo" | "foto"> & { visible: boolean; novedad?: NovedadRecienteArtista | null };
 /** El evento de esa liga, en la ciudad elegida, con el nombre del sitio ya resuelto (`sitioEnLista`). */
@@ -118,6 +123,23 @@ export function semanaDeArtistas(apariciones: readonly AparicionSemana[], ahora:
   }
   const orden = (a: RenglonSemana, b: RenglonSemana) => compararCitas(a.cita, b.cita) || compararNombres(a.artista.nombre, b.artista.nombre) || a.artista.id.localeCompare(b.artista.id);
   return { aLaVista: renglones.filter((r) => r.cita.motivo !== "sigue").toSorted(orden), siguen: renglones.filter((r) => r.cita.motivo === "sigue").toSorted(orden) };
+}
+
+/**
+ * Los renglones de la semana que se ven sin tocar nada y los que esperan tras «Ver N más». Con `tope` o menos, todos a la vista. Con más, se eligen
+ * `tope`: primero los que tienen foto y, entre iguales, los que pasan antes (el orden de fecha en que ya vienen); los elegidos se pintan en ese mismo
+ * orden de fecha, y el resto también.
+ */
+export function topeDeSemana<T extends { artista: Pick<FichaSemana, "foto"> }>(renglones: readonly T[], tope: number = TOPE_SEMANA): { vista: T[]; resto: T[] } {
+  if (renglones.length <= tope) return { vista: [...renglones], resto: [] };
+  const elegidos = new Set(
+    renglones
+      .map((r, i) => ({ i, foto: r.artista.foto ? 0 : 1 }))
+      .toSorted((a, b) => a.foto - b.foto || a.i - b.i)
+      .slice(0, tope)
+      .map((x) => x.i),
+  );
+  return { vista: renglones.filter((_, i) => elegidos.has(i)), resto: renglones.filter((_, i) => !elegidos.has(i)) };
 }
 
 /** Una fila de `artistas_destacados_novedades`, con cuándo se eligió (`desde`) si es un elegido y se pudo leer. */
