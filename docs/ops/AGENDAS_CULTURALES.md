@@ -33,7 +33,7 @@
 | Teatro El Rinoceronte Enamorado | https://www.elrino.mx/ (cartelera por temporada) | Sí |
 | ACHE Galería | https://www.achegaleria.com/ (exposiciones, sin horario) | Sí |
 | Foros independientes (La Carrilla, La Guarida del Coyote, Vértika, ARTERIA, Aurora Co-Lab, Laboratorio Centro Histórico) | Solo Instagram o Facebook | No |
-| Foros de conciertos (Estación Wadley, Multiforo Sónica, Búnker 57, Deppa, Doppler). Son negocios: no entran al directorio (decisión del founder, 2026-09-14) | Songkick y boleteras (Passline, Ticketmania, Boletia) | En parte |
+| Foros de conciertos (Estación Wadley, Multiforo Sónica, Búnker 57, Deppa, Doppler). Son negocios y sí entran al directorio, con su tipo (decisión del founder, 2026-10-06) | Boleteras y agregadores: ver «Boleteras y agregadores de conciertos» más abajo | En parte |
 
 ## Festivales por seguir (sin horario publicado al 14 sep 2026)
 
@@ -49,7 +49,36 @@
 
 - Los agregadores (San Luis Way y parecidos) mezclan ediciones pasadas: el "Estupendulo Fest del 3 de octubre" y el desfile de Xantolo "sábado 25 de octubre" eran de 2025. El año se confirma en la fuente oficial.
 - En Songkick la hora es la de apertura de puertas, no la de inicio.
+- The Hype SLP (thehypeslp.mx) sirve para enterarse, no para copiar: el 21 de diciembre de 2026 tres de sus fechas u horas no coincidían con la boletera (Costel el 11 y no el 12 de febrero; El Cigala a las 20:00 y no 20:30). Manda la boletera.
+- `proponer` le pone a cada artista nuevo la ciudad de la corrida (no lee `municipio`): los artistas de gira quedarían como potosinos. Antes de `aceptar-corrida` se corrige `datos.ciudad` de sus propuestas pendientes, con respaldo.
+- Una exposición cargada con `clase: exposicion`, `hora` y `fecha_fin` nace en dos filas: la inauguración (con el cartel, el texto y el artista) y la exposición (sin imagen, sin texto y sin artista, con el mismo título). Tras aceptar hay que completar la fila de la exposición y titular la otra «Inauguración: …», como lo hace el alta de la app.
 - El Sol de San Luis, Código San Luis, CultivArte y LíderLife bloquean la lectura automática; Facebook e Instagram no se leen sin sesión.
+
+## Boleteras y agregadores de conciertos (2026-12-21)
+
+Pedido del founder: «agregar mas fuentes como bands in town y otras que sean accesibles». Probadas el 21 de diciembre de 2026 para San Luis Potosí. Son la fuente de los conciertos y espectáculos de gira (Teatro de la Paz, Teatro de la Ciudad del Parque Tangamanga I, Cineteca Alameda, La Lonja, Estación Wadley, Búnker 57, Teatro del IMSS), que la Agenda de la Secretaría no trae.
+
+| Fuente | Dónde | Cómo se lee | Qué da |
+|---|---|---|---|
+| Ticketmania | https://www.ticketmania.mx (ficha `/events/<nombre>`) | Lectura directa; cada ficha trae sus datos estructurados (JSON-LD) | Fecha, hora, recinto con coordenadas, precios y cartel (la miniatura; la imagen grande da 403) |
+| Arema | https://arema.mx (cuenta @eventosslp; ficha `/e/<número>`) | Solo con navegador (la página se arma en el teléfono) | Fecha, hora, recinto, precios por zona, cartel en `cdn.arema.dev/t3/events/<número>/800.webp` |
+| Superboletos | https://www.superboletos.com/landing-evento/<clave> | Solo con navegador: la lectura directa topa con un captcha; la ficha de un evento abre sin él. El listado por ciudad pide elegir la ciudad a mano | Fecha, hora, recinto y precios. La clave de cada evento sale de The Hype SLP o de la búsqueda del sitio |
+| Fever (Candlelight) | https://feverup.com/es/san-luis-potosi (ficha `/m/<número>`) | Lectura directa | Fechas y horas de cada función, precio «desde» y cartel |
+| Eventbrite | https://www.eventbrite.com.mx/d/mexico--san-luis-potosi/events/ | Lectura directa; JSON-LD | Congresos, talleres y ferias; mucho no es cultural |
+| Bandsintown | https://www.bandsintown.com/c/san-luis-potosi-mexico | Solo con navegador (la lectura directa da 403); JSON-LD en la página | Fechas que publica el propio artista, muchas veces antes que la boletera; sin precio |
+| Songkick | https://www.songkick.com/metro-areas/69136-mexico-san-luis-potosi | Solo con navegador (406); JSON-LD | Lo mismo que Bandsintown; la hora es la de puertas |
+| The Hype SLP | https://thehypeslp.mx/eventos-en-san-luis-potosi | Lectura directa | Lista local de conciertos con enlace a la boletera; sus fechas y horas se confirman en la boletera |
+| boletohub | https://boletohub.com/evento/<clave> | Lectura directa | Boletera de algunos eventos de la Cineteca Alameda |
+
+Sin nada útil ese día: Ticketmaster (ningún evento en San Luis), Wegow, eticket, Boletia («No existe la cartelera»), Passline (403).
+
+Reglas de uso:
+
+- Un evento entra con boletera o institución que lo confirme, o con dos agregadores que coincidan (Bandsintown y Songkick). Con una sola fuente sin boletera, o con datos que chocan, espera.
+- El recinto tiene que estar ya en el directorio con la dirección comprobada. Si no, primero el lugar (carpeta aparte) y luego el evento.
+- El precio se copia de la boletera, con cargos, como rango («$600 a $900»). Sin precio publicado va «Por confirmar»: un evento suelto con el costo vacío sale «Gratis».
+- Los artistas de gira llevan su ciudad real (ver «Trampas conocidas») y nacen sin foto: la foto solo de su cuenta o con licencia.
+- Las descripciones se escriben, no se copian de la boletera.
 
 ## Cada mes
 
