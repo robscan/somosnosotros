@@ -38,7 +38,15 @@ las más viejas se van primero). Nadie más lo ve: no sale en el perfil ni en «
 interesa». Solo lo ves tú: no sale en tu perfil ni en «quién va». Con cuenta se guarda en ella y se borra con ella; sin cuenta se queda en tu
 teléfono.» La frase de qué se borra con la cuenta lo incluye y la fecha de actualización pasa al 22 de diciembre de 2026.
 
-## La migración: sin aplicar
+## La migración: aplicada el 22 de diciembre (nota del gestor)
+
+**Aplicada a producción el 2026-12-22 por el gestor**, con el «Aplícala» del founder (a «¿Aplico la migración `20261222100000_respuestas_evento.sql`
+a la base de producción para que puedas probar "Ya fui" con tu cuenta en la vista previa?»), antes de unir el código. Con `npm run db:push` desde
+esta rama: el ensayo (`--dry-run`) listó solo esta migración. Comprobado después, con pruebas dentro de transacciones que se deshacen: la tabla
+existe con sus reglas por fila y 0 filas; una persona con sesión guarda y ve su respuesta; no puede guardar a nombre de otra; otra cuenta no la ve;
+sin sesión no hay permiso. Producción siguió respondiendo 200 (el código publicado no usa la tabla). Lo que sigue en esta sección se escribió antes
+de aplicarla.
+
 
 `supabase/migrations/20261222100000_respuestas_evento.sql`. **No se aplicó a producción** (este chat no escribe en la base real ni corre
 `db:push`). Solo se aplicó a la base de pruebas local que crea y borra `npm run test:db`.
