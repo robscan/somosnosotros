@@ -1,6 +1,6 @@
 import { FIN_DEL_DIA } from "./calendario";
 import type { Clase } from "./eventos";
-import { diaConMesDe, diaLocal, esDeVariosDias, esUnaNoche, eventoPaso, fechaCortaChip, horaDeReloj, horasDelEvento, localAIso, rangoCorto, rangoDeReloj, terminaDe, textoDePeriodo, ZONA_INICIAL } from "./fechas";
+import { diaConMesDe, diaLocal, esDeVariosDias, esUnaNoche, eventoPaso, fechaCortaDeFicha, horaDeReloj, horasDelEvento, localAIso, rangoCorto, rangoDeReloj, terminaDe, textoDePeriodo, ZONA_INICIAL } from "./fechas";
 import { estructurar, textoRangos, type Dia, type Franja, type Rango } from "./horarioLugar";
 import type { HorarioDia } from "./sesionesEvento";
 
@@ -95,12 +95,12 @@ export function lineaDeExposicion(evento: { inicio: string; fin: string | null; 
 }
 
 /** Los números de la ficha de una exposición (`ui/Kpi`): «Hasta» con su día y «Hoy» con sus horas («10:00 am–6:00 pm», `rangoDeReloj`, OL-418),
- *  «Cerrado» o «Por confirmar»; fuera del periodo, sus días. */
+ *  «Cerrado» o «Por confirmar»; fuera del periodo, sus días. Los días llevan su año si no es el actual (OL-541). */
 export function kpisDeExposicion(evento: { inicio: string; fin: string | null; zona: string }, franjas: readonly Franja[], ahora: Date = new Date()): { hasta: string; hoy: { etiqueta: string; valor: string } } {
   const visita = visitaDeEvento(evento.inicio, evento.fin, evento.zona);
   const hoy = diaLocal(ahora, evento.zona);
-  const hasta = fechaCortaChip(localAIso(`${visita.hasta}T12:00`, evento.zona) ?? evento.inicio, evento.zona);
-  if (hoy < visita.desde) return { hasta, hoy: { etiqueta: "Abre", valor: fechaCortaChip(evento.inicio, evento.zona) } };
+  const hasta = fechaCortaDeFicha(localAIso(`${visita.hasta}T12:00`, evento.zona) ?? evento.inicio, ahora, evento.zona);
+  if (hoy < visita.desde) return { hasta, hoy: { etiqueta: "Abre", valor: fechaCortaDeFicha(evento.inicio, ahora, evento.zona) } };
   if (!franjas.some((f) => f.dias.length)) return { hasta, hoy: { etiqueta: "Horario", valor: "Por confirmar" } };
   const rangos = rangosDelDia(franjas, diaDeSemana(hoy));
   return { hasta, hoy: { etiqueta: "Hoy", valor: rangos.length ? rangoDeReloj(rangos[0].abre, rangos[rangos.length - 1].cierra) : "Cerrado" } };
