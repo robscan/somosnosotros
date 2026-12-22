@@ -159,16 +159,27 @@ export function partirDia<T>(piezas: readonly T[]): { vista: T[]; resto: T[] } {
 
 type Expo = Pick<EventoAgenda, "id" | "titulo" | "inicio" | "fin" | "zona" | "clase" | "creado_en" | "horario">;
 
-/** Por qué una exposición se ve sin abrir nada: cierra pronto, es nueva, la marcaste o está destacada. */
-export type MotivoALaVista = "ultimos" | "nueva" | "marcada" | "destacada";
+/**
+ * Por qué una exposición se ve sin abrir nada: cierra pronto, es nueva, la marcaste o está destacada. «cierraAntes» es la que sube para completar
+ * el mínimo a la vista, sin cumplir nada de lo anterior (OL-542).
+ */
+export type MotivoALaVista = "ultimos" | "nueva" | "marcada" | "destacada" | "cierraAntes";
+/** Inicio enseña siempre al menos 3 exposiciones a la vista (OL-542; founder, 2026-12-22: «Mínimo fijo de tres»). */
+export const MINIMO_EXPOSICIONES_A_LA_VISTA = 3;
 
 /**
  * Las exposiciones de la portada (el bloque «Exposiciones · N»; founder, 2026-12-07: «Dices para visitar. Me gustaría que aclararas que son galerías»).
  * N son todas las vigentes de la ciudad (`exposicionesVigentes`: abiertas o que abren en los próximos 7 días). A la vista, solo las que cierran en 7
  * días o menos («Últimos días»), las que abrieron o se publicaron en los últimos 7 («Nueva»), las que la persona marcó (Voy o Me interesa) y las
  * destacadas vigentes; la que cierra antes primero. Las demás, plegadas en «Siguen abiertas», también la que cierra antes primero.
+ *
+ * `minimo` (OL-542; founder, 2026-12-22: «para las exposiciones no tiene sentido que aparezca plegado, debemos mostrar aun que sea un poco de
+ * contenido […] no es util de cara al usuario poner un elemento plegado»; y, entre subir tres solo cuando ninguna cumple o tener siempre tres:
+ * «Mínimo fijo de tres»): si las que cumplen la regla son menos que `minimo`, suben a la vista las que faltan de entre las que siguen abiertas (las
+ * que cierran antes), con el motivo «cierraAntes» y sin nota; a la vista siguen en orden de cierre. Inicio pide `MINIMO_EXPOSICIONES_A_LA_VISTA`;
+ * con 0 (lo que usa Artistas) no sube ninguna.
  */
-export function exposicionesDeLaPortada<T extends Expo>(eventos: readonly T[], ahora: Date, marcada: (id: string) => boolean = () => false, destacadas: ReadonlySet<string> = new Set()): { total: number; aLaVista: { evento: T; motivo: MotivoALaVista }[]; plegadas: T[] } {
+export function exposicionesDeLaPortada<T extends Expo>(eventos: readonly T[], ahora: Date, marcada: (id: string) => boolean = () => false, destacadas: ReadonlySet<string> = new Set(), minimo = 0): { total: number; aLaVista: { evento: T; motivo: MotivoALaVista }[]; plegadas: T[] } {
   const vigentes = exposicionesVigentes(eventos, ahora).toSorted(porCierre);
   const aLaVista: { evento: T; motivo: MotivoALaVista }[] = [];
   const plegadas: T[] = [];
@@ -183,10 +194,14 @@ export function exposicionesDeLaPortada<T extends Expo>(eventos: readonly T[], a
     if (motivo) aLaVista.push({ evento: e, motivo });
     else plegadas.push(e);
   }
-  return { total: vigentes.length, aLaVista, plegadas };
+  const suben = plegadas.splice(0, Math.max(0, minimo - aLaVista.length)).map((evento) => ({ evento, motivo: "cierraAntes" as const }));
+  return { total: vigentes.length, aLaVista: suben.length > 0 ? [...aLaVista, ...suben].toSorted((a, b) => porCierre(a.evento, b.evento)) : aLaVista, plegadas };
 }
 
-/** La línea de cuándo de una exposición a la vista: «Últimos días · hasta el mié 9 de dic», «Nueva · hasta el jue 31 de dic»; null en las demás. */
+/**
+ * La línea de cuándo de una exposición a la vista: «Últimos días · hasta el mié 9 de dic», «Nueva · hasta el jue 31 de dic»; null en las demás (su
+ * renglón dice «Hasta el …», como en «Siguen abiertas»).
+ */
 export function cuandoDeExposicion(e: Pick<EventoAgenda, "inicio" | "fin" | "zona">, motivo: MotivoALaVista, ahora: Date): string | null {
   if (motivo !== "ultimos" && motivo !== "nueva") return null;
   const hasta = `hasta el ${diaConMesDe(visitaDeEvento(e.inicio, e.fin, e.zona).hasta, ahora, e.zona)}`;

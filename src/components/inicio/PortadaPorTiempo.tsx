@@ -14,6 +14,7 @@ import {
   destacadosVigentes,
   diaAbierto,
   diasDeLaPortada,
+  MINIMO_EXPOSICIONES_A_LA_VISTA,
   exposicionesDeLaPortada,
   MINIMO_HOY_CARRIL,
   partirDia,
@@ -63,12 +64,15 @@ type Props = { agenda: Promise<Agenda>; ciudad: Ciudad; hoy: string; zona: strin
  * 1. **Hoy**: lo de hoy que no ha terminado, agrupado como en Agenda. Con 2 piezas o más, un carril de tarjetas grandes con su sello, cada una un
  *    solo enlace a su ficha, sin botón encima del cartel (founder, 2026-12-07, OL-525: «no se entiende y tapa el espacio del cartel»; «Voy» queda en
  *    la ficha); con 1, el grupo «Hoy · 1» con su renglón y su «Voy», como en Agenda.
- * 2. El banner para compartir la app o, en una ciudad sin eventos, el llamado a publicar (OL-454).
+ * 2. Solo en una ciudad sin eventos, el llamado a publicar (OL-454).
  * 3. **Exposiciones · N** (founder, 2026-12-07: el bloque se titula por lo que contiene): a la vista, las de sus últimos días, las nuevas, las marcadas
- *    y las destacadas; el resto en «Siguen abiertas» (`ui/Plegado` vigente).
+ *    y las destacadas; el resto en «Siguen abiertas» (`ui/Plegado` vigente). A la vista hay siempre al menos tres: si cumplen menos, suben las que
+ *    cierran antes (OL-542; founder, 2026-12-22: «no es util de cara al usuario poner un elemento plegado»; «Mínimo fijo de tres»).
  * 4. **Recién anunciado**: lo nuevo que pasa después de la semana que se ve (`CarrilNuevos`, con 2 o más).
  * 5. El día siguiente con eventos abierto (y de jueves a domingo, el fin de semana), con «Ver N más» si trae más de 5 piezas; el resto de la semana,
  *    un `Plegado` por día con «9 eventos · 4:00–8:00 pm»; «Ver más días» suma siete más, plegados.
+ * 6. Al final, bajo «Ver más días», el banner para compartir la app (OL-542; founder, 2026-12-22: «Hay que bajar ese banner hasta abajo, se ve como
+ *    spam»). Iba tras Hoy (OL-387): en un día sin eventos era lo primero de la pantalla, antes de cualquier cosa útil.
  * Lo destacado vigente va primero dentro de su día (`destacadosVigentes`: elegido hace 7 días o menos).
  */
 export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, estado, onEstado }: Props) {
@@ -82,7 +86,7 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
   const lista = listarAgenda(datos, SIN_FILTROS, undefined, ahora);
   const dias = diasDeLaPortada(lista, hoy, ahora);
   const ventana = ventanaDeDias(dias.siguientes.map((g) => g.clave), hoy, estado.semanas);
-  const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados);
+  const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados, MINIMO_EXPOSICIONES_A_LA_VISTA);
   const recien = tarjetasRecien(recienAnunciado(datos.eventos, ventana.primerBloque, ahora), datos.eventos, ahora);
   const botonDe = (e: EventoAgenda) => (soloInteres(e.clase, festivalComoEvento(e)) ? undefined : asistencia.boton(e));
 
@@ -159,14 +163,16 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
     });
   }
 
+  const sinEventos = datos.eventos.length === 0;
   return (
     <>
       {bloqueHoy()}
-      {datos.eventos.length === 0 ? <PublicarAqui ciudad={ciudad} /> : <BannerCompartir zona={zona} />}
+      {sinEventos && <PublicarAqui ciudad={ciudad} />}
       {bloqueExposiciones()}
       <CarrilNuevos ciudad={ciudad.slug} tarjetas={recien.tarjetas} festivales={recien.festivales} titulo="Recién anunciado" tamano="mediana" memoria="inicio-recien" asistencias={datos.asistencias} avisos={avisos} />
       {bloqueDias()}
       <CargarMas hayMas={ventana.hayMas} esqueleto={false} texto="Ver más días" onVerMas={() => onEstado({ ...estado, semanas: estado.semanas + 1 })} />
+      {!sinEventos && <BannerCompartir zona={zona} />}
       {asistencia.extras}
     </>
   );

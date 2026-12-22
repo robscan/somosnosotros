@@ -8,6 +8,7 @@ import {
   diaAbierto,
   diasDeLaPortada,
   diasEntre,
+  MINIMO_EXPOSICIONES_A_LA_VISTA,
   exposicionesDeLaPortada,
   partirDia,
   piezasDelDia,
@@ -73,6 +74,53 @@ describe("portada: exposiciones", () => {
   it("el conteo del plegado: «14 exposiciones», «1 exposición»", () => {
     expect(textoExposiciones(14)).toBe("14 exposiciones");
     expect(textoExposiciones(1)).toBe("1 exposición");
+  });
+  // OL-542 (founder, 2026-12-22: «para las exposiciones no tiene sentido que aparezca plegado, debemos mostrar aun que sea un poco de contenido»;
+  // «Mínimo fijo de tres»).
+  describe("mínimo a la vista (OL-542)", () => {
+    const lejos = (id: string, hasta: string) => expo(id, "2026-09-01", hasta);
+    const cinco = [lejos("e", "2027-03-01"), lejos("b", "2026-12-20"), lejos("d", "2027-02-01"), lejos("a", "2026-12-15"), lejos("c", "2027-01-10")];
+    const conMinimo = (eventos: EventoAgenda[]) => exposicionesDeLaPortada(eventos, ahora, (id) => id === "marcada", new Set(["destacada"]), MINIMO_EXPOSICIONES_A_LA_VISTA);
+
+    it("Inicio pide tres", () => {
+      expect(MINIMO_EXPOSICIONES_A_LA_VISTA).toBe(3);
+    });
+    it("si ninguna cumple la regla, se ven las tres que cierran antes, sin nota, y el resto se pliega", () => {
+      const x = conMinimo(cinco);
+      expect(x.total).toBe(5);
+      expect(x.aLaVista.map((v) => [v.evento.id, v.motivo])).toEqual([["a", "cierraAntes"], ["b", "cierraAntes"], ["c", "cierraAntes"]]);
+      expect(x.plegadas.map((e) => e.id)).toEqual(["d", "e"]);
+      expect(cuandoDeExposicion(x.aLaVista[0].evento, "cierraAntes", ahora)).toBeNull();
+    });
+    it("si cumple una sola, suben dos más: siempre hay tres", () => {
+      const x = conMinimo([...cinco, cierra]);
+      expect(x.aLaVista.map((v) => [v.evento.id, v.motivo])).toEqual([["cierra", "ultimos"], ["a", "cierraAntes"], ["b", "cierraAntes"]]);
+      expect(x.plegadas.map((e) => e.id)).toEqual(["c", "d", "e"]);
+    });
+    it("las que suben se ordenan por cierre con las que cumplen, aunque una marcada cierre después", () => {
+      // «marcada» cierra el 30 de enero; «a» y «b» cierran antes y van primero.
+      const x = conMinimo([...cinco, marcada]);
+      expect(x.aLaVista.map((v) => [v.evento.id, v.motivo])).toEqual([["a", "cierraAntes"], ["b", "cierraAntes"], ["marcada", "marcada"]]);
+      expect(x.plegadas.map((e) => e.id)).toEqual(["c", "d", "e"]);
+    });
+    it("si ya cumplen tres o más, no sube ninguna", () => {
+      const x = conMinimo(todas);
+      expect(x.aLaVista.map((v) => v.evento.id)).toEqual(r.aLaVista.map((v) => v.evento.id));
+      expect(x.plegadas.map((e) => e.id)).toEqual(["sigue", "sigue-tarde"]);
+    });
+    it("con tres o menos se ven todas y no queda nada plegado", () => {
+      const x = conMinimo(cinco.slice(0, 2));
+      expect(x.aLaVista.map((v) => v.evento.id)).toEqual(["b", "e"]);
+      expect(x.plegadas).toEqual([]);
+    });
+    it("sin pedirlo (Artistas), todo sigue plegado", () => {
+      const x = exposicionesDeLaPortada(cinco, ahora);
+      expect(x.aLaVista).toEqual([]);
+      expect(x.plegadas.map((e) => e.id)).toEqual(["a", "b", "c", "d", "e"]);
+    });
+    it("sin exposiciones sigue sin haber bloque", () => {
+      expect(conMinimo([concierto, cerrada])).toEqual({ total: 0, aLaVista: [], plegadas: [] });
+    });
   });
   it("una exposición que cierra justo a los 7 días está en sus últimos días; a los 8, no", () => {
     const siete = expo("siete", "2026-09-01", "2026-12-14");

@@ -1,5 +1,5 @@
-/* El banner para compartir la app (OL-387; prototipo firmado `inicio-propuestas.html`, B1 «tras Destacados» y B2 «con el símbolo SN», bitácora
-   417): a lo ancho con el aire de los carriles (20 a los lados, 32 arriba, como entre carriles), una sola rejilla plana: el símbolo a la
+/* El banner para compartir la app (OL-387; prototipo firmado `inicio-propuestas.html`, B2 «con el símbolo SN», bitácora 417; desde OL-542 va al
+   final de la portada, no «tras Destacados»): a lo ancho con el aire de los carriles (20 a los lados, 32 arriba, como entre carriles), una sola rejilla plana: el símbolo a la
    izquierda en dos filas, el título y el texto, la × arriba a la derecha y el botón abajo a lo ancho. */
 .banner {
   display: grid;
@@ -10,7 +10,9 @@
     "boton boton boton";
   column-gap: var(--espacio-3);
   row-gap: 2px;
-  margin: var(--espacio-7) var(--gutter) 0;
+  /* Abajo, el alto del botón de volver arriba (`ui/Cabecera`, fijo abajo a la izquierda): al final de la página ese botón flota justo ahí y, sin
+     este aire, tapaba «Compartir» (OL-542). Con él queda debajo del banner, a 8 de distancia. */
+  margin: var(--espacio-7) var(--gutter) var(--boton-icono);
   padding: var(--espacio-4);
   border-radius: var(--radio-grande);
   background: var(--primario-suave);

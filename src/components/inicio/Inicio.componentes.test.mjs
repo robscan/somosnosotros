@@ -1,7 +1,7 @@
 /**
  * Prueba de componente de Inicio por tiempo (OL-521, prototipo firmado «Inicio que responde»): `Inicio` real, con su `Cabecera`, la portada y sus
- * estilos, el reloj fijo el lunes 7 de diciembre de 2026 a las 12:00 en la ciudad. Cubre el orden de la portada (Hoy, el banner, Exposiciones, Recién
- * anunciado, el día siguiente abierto y el resto plegado), que no queda ningún carril viejo, las tarjetas de Hoy sin ningún botón encima del cartel (OL-525),
+ * estilos, el reloj fijo el lunes 7 de diciembre de 2026 a las 12:00 en la ciudad. Cubre el orden de la portada (Hoy, Exposiciones, Recién
+ * anunciado, el día siguiente abierto, el resto plegado y, al final, el banner para compartir: OL-542), que no queda ningún carril viejo, las tarjetas de Hoy sin ningún botón encima del cartel (OL-525),
  * también con sesión y un evento de hoy ya marcado «Voy», las notas de las exposiciones y «Siguen abiertas», el festival que se abre en su sitio, «Ver N más», un día plegado con su resumen, «Ver más
  * días», Cuándo filtrando la misma pantalla y la ciudad sin eventos (OL-454). Todos los toques, de verdad: clic por coordenadas en el centro del control.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
@@ -79,7 +79,7 @@ before(async () => {
       const q = new URLSearchParams(location.search);
       const vacia = q.get('modo') === 'vacia';
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 4, zona: '${ZONA}' };
-      const agenda = Promise.resolve({ eventos: vacia ? [] : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: q.get('modo') === 'voy' ? { h1: 'voy' } : null, destacados: [] });
+      const agenda = Promise.resolve({ eventos: vacia ? [] : q.get('modo') === 'expos-lejanas' ? ${JSON.stringify(EVENTOS_EXPOS_LEJANAS)} : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: q.get('modo') === 'voy' ? { h1: 'voy' } : null, destacados: [] });
       const filtros = filtrosDeUrl({ desde: q.get('desde') ?? undefined, hasta: q.get('hasta') ?? undefined });
       createRoot(document.getElementById('root')).render(<Inicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-12-07" zona={ciudad.zona} conSesion={false} avisos={null} filtrosIniciales={filtros} />);
     `,
@@ -133,6 +133,15 @@ async function tocar(p, l) {
   const c = await l.boundingBox();
   await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
 }
+// OL-542: la misma agenda sin las dos exposiciones que cumplen la regla (la que cierra el miércoles y la nueva) y con tres más que siguen abiertas:
+// cinco exposiciones, ninguna en sus últimos días ni nueva.
+const EVENTOS_EXPOS_LEJANAS = [
+  ...EVENTOS.filter((e) => e.id !== "cierra" && e.id !== "nueva"),
+  expo("sigue3", "Tinta y sal", "2026-09-01", "2026-12-20"),
+  expo("sigue4", "Jardín de vidrio", "2026-09-01", "2027-03-15"),
+  expo("sigue5", "Mapas del cerro", "2026-09-01", "2027-01-05"),
+];
+
 const titulos = (p) => p.locator("main h2, h2").evaluateAll((hs) => [...new Set(hs.map((h) => h.firstChild?.textContent?.trim() ?? ""))].filter(Boolean));
 
 test("el orden de la portada y ningún carril viejo", async (t) => {
@@ -143,11 +152,37 @@ test("el orden de la portada y ningún carril viejo", async (t) => {
   for (const x of ["Hoy", "Exposiciones", "Siguen abiertas", "Recién anunciado", "Mañana", "mié 9 de dic"]) assert.ok(pos(x) >= 0, `falta «${x}»: ${orden.join(" | ")}`);
   assert.ok(pos("Hoy") < pos("Exposiciones") && pos("Exposiciones") < pos("Siguen abiertas") && pos("Siguen abiertas") < pos("Recién anunciado") && pos("Recién anunciado") < pos("Mañana") && pos("Mañana") < pos("mié 9 de dic"), orden.join(" | "));
   for (const viejo of ["Ahora", "Destacados", "Tus planes", "Esta semana", "Festivales y expos", "Más adelante", "Lugares de la semana", "Artistas destacadxs", "Artistas de la semana", "Para visitar"]) assert.equal(pos(viejo), -1, `«${viejo}» ya no está en Inicio`);
-  // El banner para compartir, tras Hoy (OL-387); con eventos, sin el llamado a publicar.
-  await p.getByRole("region", { name: "Comparte la app" }).waitFor();
+  // El banner para compartir, al final de la portada: después de todos los bloques y de «Ver más días» (OL-542; founder, 2026-12-22: «Hay que bajar
+  // ese banner hasta abajo, se ve como spam»; antes iba tras Hoy, OL-387). Con eventos, sin el llamado a publicar.
+  const banner = p.getByRole("region", { name: "Comparte la app" });
+  await banner.waitFor();
+  const antesDelBanner = await banner.evaluate((b) => {
+    const va = (x) => !!x && !!(x.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const titulos = [...document.querySelectorAll("h2")].filter((h) => !b.contains(h));
+    const verMas = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Ver más días");
+    return { titulos: titulos.length > 0 && titulos.every(va), verMas: va(verMas) };
+  });
+  assert.deepEqual(antesDelBanner, { titulos: true, verMas: true }, "el banner va después de todos los títulos y de «Ver más días»");
   assert.equal(await p.getByRole("heading", { name: /^¿Sabes de algo/ }).count(), 0);
   // Lo que está lejos de la semana espera tras «Ver más días».
   assert.equal(await p.getByText("El del domingo 20", { exact: true }).count(), 0);
+});
+
+// OL-542 (founder, 2026-12-22: «para las exposiciones no tiene sentido que aparezca plegado, debemos mostrar aun que sea un poco de contenido»):
+// «Mínimo fijo de tres»): si ninguna cumple la regla, el bloque enseña las tres que cierran antes, con su «Hasta el …» y sin nota, y pliega el resto.
+test("Exposiciones: si ninguna está en sus últimos días ni es nueva, se ven las tres que cierran antes (OL-542)", async (t) => {
+  const p = await abrir(t, "?modo=expos-lejanas");
+  const bloque = p.locator("section", { has: p.getByRole("heading", { name: /^Exposiciones/ }) });
+  await bloque.waitFor();
+  assert.match(await bloque.getByRole("heading").innerText(), /^Exposiciones\s*·\s*5$/);
+  const texto = await bloque.innerText();
+  assert.match(texto, /Tinta y sal[\s\S]*Mapas del cerro[\s\S]*Fotovisión/, "las tres que cierran antes, en ese orden");
+  assert.match(texto, /Tinta y sal[\s\S]*Hasta el dom 20 de dic/);
+  assert.doesNotMatch(texto, /Últimos días|Nueva|Barro y fuego|Jardín de vidrio/);
+  assert.equal(await bloque.getByRole("link").count(), 3);
+  const siguen = p.locator("details", { has: p.getByRole("heading", { name: "Siguen abiertas" }) });
+  assert.equal(await siguen.locator("summary small").innerText(), "2 exposiciones");
+  assert.equal(await siguen.getAttribute("open"), null);
 });
 
 // OL-525 (founder, 2026-12-07: «Quita el botón de vas […] de la ficha de los elementos listados en hoy. No se entiende y tapa el espacio del
@@ -181,12 +216,16 @@ test("Exposiciones: las notas a la vista y «Siguen abiertas» se abre con un to
   const texto = await bloque.innerText();
   assert.match(texto, /Ecos de papel[\s\S]*Últimos días · hasta el mié 9 de dic/);
   assert.match(texto, /Grabado potosino[\s\S]*Nueva · hasta el jue 31 de dic/);
-  assert.doesNotMatch(texto, /Fotovisión/);
+  // Mínimo fijo de tres (OL-542; founder, 2026-12-22): cumplen dos, así que sube la que cierra antes de las que siguen abiertas, sin nota y al final
+  // (cierra después que las otras dos); la cuarta queda plegada.
+  assert.match(texto, /Ecos de papel[\s\S]*Grabado potosino[\s\S]*Fotovisión[\s\S]*Hasta el dom 10 de ene de 2027/);
+  assert.equal(await bloque.getByRole("link").count(), 3);
+  assert.doesNotMatch(texto, /Barro y fuego/);
   const siguen = p.locator("details", { has: p.getByRole("heading", { name: "Siguen abiertas" }) });
-  assert.equal(await siguen.locator("summary small").innerText(), "2 exposiciones");
+  assert.equal(await siguen.locator("summary small").innerText(), "1 exposición");
   assert.equal(await siguen.getAttribute("open"), null);
   await tocar(p, siguen.locator("summary"));
-  await siguen.getByText("Fotovisión", { exact: true }).waitFor();
+  await siguen.getByText("Barro y fuego", { exact: true }).waitFor();
   assert.notEqual(await siguen.getAttribute("open"), null);
 });
 
