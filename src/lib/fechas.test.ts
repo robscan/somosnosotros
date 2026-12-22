@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aFechaIcs, articuloDeHora, conMayuscula, cuandoCorto, horaDeAviso, combinarFechaHora, cuandoPorDia, cuandoVariosDias, diaConMes, diaConMesDe, diaCorto, diaLargo, diaPin, esDeVariosDias, esUnaNoche, eventoPaso, fechaCortaChip, filtroSinPasar, formatearCuando, formatearLargo, fraseCuando, horaCorta, horaDeReloj, horasDelEvento, inicioDelDia, isoALocal, localAIso, proximosDias, rangoCorto, rangoDeReloj, reloj24, sumarHoras, terminaDe, tramo, yaPaso, ZONA_INICIAL, zonaSegura } from "./fechas";
+import { aFechaIcs, articuloDeHora, conMayuscula, cuandoCorto, horaDeAviso, combinarFechaHora, cuandoPorDia, cuandoVariosDias, diaConMes, diaConMesDe, diaCorto, diaLargo, diaPin, esDeVariosDias, esUnaNoche, eventoPaso, fechaCortaChip, fechaCortaDeFicha, filtroSinPasar, formatearCuando, formatearLargo, fraseCuando, horaCorta, horaDeReloj, horasDelEvento, inicioDelDia, isoALocal, localAIso, proximosDias, rangoCorto, rangoDeReloj, reloj24, sumarHoras, terminaDe, tramo, yaPaso, ZONA_INICIAL, zonaSegura } from "./fechas";
 
 // "ahora": sábado 19 sep 2026, 10:00 hora de la ciudad (16:00Z)
 const AHORA = new Date("2026-09-19T16:00:00Z");
@@ -173,6 +173,27 @@ describe("fechaCortaChip", () => {
   it("en la zona pedida (America/Mexico_City por defecto)", () => {
     expect(fechaCortaChip("2026-09-19T20:00:00Z", "Europe/Madrid")).toBe("sáb 19 sep"); // 22:00 en Madrid, mismo día
     expect(fechaCortaChip("2026-09-19T22:30:00Z", "Europe/Madrid")).toBe("dom 20 sep"); // 00:30 del día siguiente en Madrid
+  });
+});
+
+describe("fechaCortaDeFicha (OL-541: el día de la ficha, con su año si no es el actual)", () => {
+  const DICIEMBRE = new Date("2026-12-21T18:00:00Z");
+  it("este año, igual que el chip: «mié 30 sep», sin año", () => {
+    expect(fechaCortaDeFicha("2026-09-30T18:00:00Z", new Date("2026-09-19T16:00:00Z"))).toBe("mié 30 sep");
+    expect(fechaCortaDeFicha("2026-12-27T23:00:00Z", DICIEMBRE)).toBe("dom 27 dic");
+  });
+  it("otro año, con el año al final y sin «de»: «vie 29 oct 2027»", () => {
+    // El concierto del 29 de octubre de 2027 a las 9:00 pm, visto el 21 de diciembre de 2026.
+    expect(fechaCortaDeFicha("2027-10-30T03:00:00Z", DICIEMBRE)).toBe("vie\u00a029\u00a0oct 2027");
+    expect(fechaCortaDeFicha("2027-01-03T18:00:00Z", DICIEMBRE)).toBe("dom\u00a03\u00a0ene 2027");
+  });
+  it("también hacia atrás: lo que abrió el año pasado dice su año", () => {
+    expect(fechaCortaDeFicha("2026-11-06T18:00:00Z", new Date("2027-01-10T18:00:00Z"))).toBe("vie\u00a06\u00a0nov 2026");
+  });
+  it("el año se mira en la zona del evento, no en UTC", () => {
+    // 31 de diciembre a las 11:30 pm de la Ciudad de México ya es 1 de enero en UTC: visto ese mismo día allá, es este año.
+    expect(fechaCortaDeFicha("2027-01-01T05:30:00Z", new Date("2026-12-31T18:00:00Z"), "America/Mexico_City")).toBe("jue 31 dic");
+    expect(fechaCortaDeFicha("2027-01-01T05:30:00Z", new Date("2026-12-31T18:00:00Z"), "Europe/Madrid")).toBe("vie\u00a01\u00a0ene 2027");
   });
 });
 

@@ -135,6 +135,9 @@ describe("el horario de una exposición: propio → del lugar → por confirmar"
     expect(kpisDeExposicion(EXPO, MUSEO, en("2026-11-08T12:00"))).toEqual({ hasta: "lun 30 nov", hoy: { etiqueta: "Hoy", valor: "10:00 am–6:00 pm" } });
     expect(kpisDeExposicion(EXPO, MUSEO, en("2026-11-09T12:00")).hoy).toEqual({ etiqueta: "Hoy", valor: "Cerrado" });
     expect(kpisDeExposicion(EXPO, [], en("2026-11-08T12:00")).hoy).toEqual({ etiqueta: "Horario", valor: "Por confirmar" });
+    // Una que abre y cierra el año que viene dice su año (OL-541): sin él, «mar 27 abr» en diciembre parece una fecha pasada.
+    const de2027 = { inicio: localAIso("2027-01-27T00:00", ZONA)!, fin: localAIso("2027-04-27T23:59", ZONA)!, zona: ZONA };
+    expect(kpisDeExposicion(de2027, MUSEO, en("2026-12-21T12:00"))).toEqual({ hasta: "mar\u00a027\u00a0abr 2027", hoy: { etiqueta: "Abre", valor: "mié\u00a027\u00a0ene 2027" } });
   });
 
   it("«Me interesa» sin «Voy» para la exposición y el festival; el taller y el evento, «Voy»", () => {

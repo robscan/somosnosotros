@@ -133,6 +133,22 @@ export function fechaCortaChip(iso: string, zona: string = ZONA_INICIAL): string
     .replace(/\bde\s+/, "");
 }
 
+/**
+ * «vie 29 oct» y, si no es de este año, «vie 29 oct 2027»: el día en los números de una ficha de evento (OL-541). Es el formato del chip
+ * (`fechaCortaChip`) con la regla del año del resto de la app (`conAnio`: solo se escribe cuando no es el actual). Founder, 21 de diciembre
+ * de 2026, ante un concierto de octubre de 2027 que la ficha decía «vie 29 oct»: «como el año no se ve, parece un error». El chip Cuándo no
+ * cambia: ahí la fecha la eligió quien mira.
+ *
+ * Con año no cabe en una línea del número de la ficha (un tercio de ancho): el día va unido con espacios que no parten y solo el año baja
+ * («vie 29 oct» / «2027»), nunca «vie 29» / «oct 2027». Por esos espacios es un texto de pantalla: lo que viaja a compartir, avisos y correos
+ * sigue saliendo de `formatearCuando` y `diaConMes`, que no los llevan.
+ */
+export function fechaCortaDeFicha(iso: string, ahora: Date = new Date(), zona: string = ZONA_INICIAL): string {
+  const d = new Date(iso);
+  const dia = fechaCortaChip(iso, zona);
+  return conAnio(d, ahora, zona).year ? `${dia.replace(/ /g, "\u00a0")} ${partes(d, zona).year}` : dia;
+}
+
 /** "sábado 19 de septiembre" (con año si no es el actual) a partir de un día YYYY-MM-DD de la zona. */
 export function diaLargo(fecha: string, ahora: Date = new Date(), zona: string = ZONA_INICIAL): string {
   const iso = localAIso(`${fecha}T12:00`, zona);
