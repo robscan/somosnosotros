@@ -5,6 +5,7 @@ import type { Ciudad } from "./ciudad";
 import type { EventoAgenda } from "./agenda";
 import { type Destacado } from "./destacados";
 import { horarioEfectivo } from "./claseEvento";
+import { esRespuesta, type RespuestaEvento } from "./respuestasEvento";
 import { cargarActosDeMarcos } from "./cargarSedes";
 import { actoDePortada, sedesDeFestival, sedesParaLista } from "./sedesFestival";
 import { filtroSinPasar } from "./fechas";
@@ -31,6 +32,11 @@ export type Agenda = {
   artistasSeguidos: string[] | null;
   /** Lo que la persona decidió en los eventos cargados; null = sin sesión. */
   asistencias: Record<string, Exclude<Asistencia, null>> | null;
+  /**
+   * «Ya fui» y «No me interesa» de la persona en los eventos cargados (OL-543); null = sin sesión (ahí lo contestado vive en el teléfono). Opcional
+   * en la lectura: si no se pudo leer (o la tabla aún no existe en la base), vacío, y la portada sale como si no hubiera contestado nada.
+   */
+  respuestas?: Record<string, RespuestaEvento> | null;
   /** La tira de destacados de la ciudad (`tira_destacados`); en Inicio, con cuándo se eligió cada uno (`desde`, `conFechaDeDestacados`). */
   destacados: (Destacado & { desde?: string | null })[];
 };
@@ -136,10 +142,16 @@ export async function cargarAgenda(ciudad: Ciudad, usuarioId: string | null, sup
   if ((e?.length ?? 0) >= TOPE_AGENDA * 0.9) console.warn("[agenda] capacidad: lectura al 90% del tope");
   const ids = (e ?? []).map((x) => x.id as string);
   // Cuántos van, lo de cada clase (`completarEventos`) y, con sesión, qué decidió la persona en esos eventos (se ve en el renglón y cambia al deslizar).
-  const [eventos, m] = await Promise.all([
+  const [eventos, m, r] = await Promise.all([
     completarEventos(supabase, (e ?? []) as unknown as FilaEvento[]),
     usuarioId && ids.length ? leer(supabase.from("asistencias").select("evento_id, estado").eq("usuario_id", usuarioId).in("evento_id", ids).limit(1000), "asistencias propias", true) : Promise.resolve([]),
+    // Lo que contestó («Ya fui», «No me interesa», OL-543): opcional, nunca tumba la agenda.
+    usuarioId && ids.length ? leer<{ evento_id: string; respuesta: string }>(supabase.from("respuestas_evento").select("evento_id, respuesta").eq("usuario_id", usuarioId).in("evento_id", ids).limit(1000), "respuestas propias") : Promise.resolve([]),
   ]);
+  const respuestas: Record<string, RespuestaEvento> | null = usuarioId ? {} : null;
+  for (const fila of r ?? []) {
+    if (respuestas && esRespuesta(fila.respuesta)) respuestas[fila.evento_id] = fila.respuesta;
+  }
   const asistencias: Record<string, Exclude<Asistencia, null>> | null = usuarioId ? {} : null;
   for (const fila of (m ?? []) as { evento_id: string; estado: string }[]) {
     if (asistencias && (fila.estado === "voy" || fila.estado === "me_interesa")) asistencias[fila.evento_id] = fila.estado;
@@ -151,7 +163,7 @@ export async function cargarAgenda(ciudad: Ciudad, usuarioId: string | null, sup
   const ea = artistasSeguidos.length ? await leer(supabase.from("eventos_artistas").select("evento_id").in("artista_id", artistasSeguidos).limit(1000), "eventos de artistas seguidos", true) : [];
   const eventosSeguidos = [...new Set((ea ?? []).map((x) => x.evento_id as string))];
   const seguidos = usuarioId ? seguimientos.map((x) => x.lugar_id).filter((x): x is string => !!x) : null;
-  return { eventos, seguidos, eventosSeguidos, artistasSeguidos: usuarioId ? artistasSeguidos : null, asistencias, destacados: destacados ?? [] };
+  return { eventos, seguidos, eventosSeguidos, artistasSeguidos: usuarioId ? artistasSeguidos : null, asistencias, respuestas, destacados: destacados ?? [] };
 }
 
 /**

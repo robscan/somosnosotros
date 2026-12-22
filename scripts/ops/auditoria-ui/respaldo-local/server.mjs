@@ -552,6 +552,33 @@ const servidor = http.createServer(async (req, res) => {
     if (quiereObjeto(req)) return salida.length === 1 ? responder(res, 200, salida[0]) : responder(res, 406, { code: "PGRST116", message: `${salida.length} filas` });
     return responder(res, req.method === "POST" ? 201 : 200, salida);
   }
+  // OL-543: lo que la persona contesta a un evento («Ya fui», «No me interesa») se guarda en memoria (otro arranque empieza limpio), para recorrer
+  // con toques reales contestar → volver a cargar Inicio → verlo fuera, y «Ya fui» en la ficha. Una fila por persona y evento, como la base. Los
+  // permisos reales (cada quien solo lo suyo), en PostgreSQL (`supabase/tests/pg/respuestas-evento.test.mjs`).
+  if (tabla === "respuestas_evento" && (req.method === "POST" || req.method === "DELETE")) {
+    tablas.respuestas_evento ??= [];
+    if (req.method === "POST") {
+      const nuevas = (Array.isArray(cuerpo) ? cuerpo : [cuerpo]).filter(Boolean).map((f) => ({ creado_en: new Date().toISOString(), ...f }));
+      tablas.respuestas_evento = tablas.respuestas_evento.filter((x) => !nuevas.some((n) => n.usuario_id === x.usuario_id && n.evento_id === x.evento_id));
+      tablas.respuestas_evento.push(...nuevas);
+      return responder(res, 201, quiereObjeto(req) ? nuevas[0] : nuevas);
+    }
+    const { propios } = parseFiltros(url.searchParams);
+    tablas.respuestas_evento = tablas.respuestas_evento.filter((fila) => !propios.every((c) => cumple(fila, c)));
+    return responder(res, 200, []);
+  }
+  // Y lo que `responderEvento` hace con el «Me interesa» de quien contesta, solo en sus dos formas (ninguna otra escritura de asistencias cambia el
+  // respaldo): al contestar lo quita (DELETE filtrado por `estado=eq.me_interesa`) y al deshacer lo repone si no hay nada (`ignore-duplicates`).
+  if (tabla === "asistencias" && req.method === "DELETE" && url.searchParams.get("estado") === "eq.me_interesa") {
+    const { propios } = parseFiltros(url.searchParams);
+    tablas.asistencias = tablas.asistencias.filter((fila) => !propios.every((c) => cumple(fila, c)));
+    return responder(res, 200, []);
+  }
+  if (tabla === "asistencias" && req.method === "POST" && /ignore-duplicates/.test(String(req.headers.prefer ?? ""))) {
+    const nuevas = (Array.isArray(cuerpo) ? cuerpo : [cuerpo]).filter((n) => n && !tablas.asistencias.some((x) => x.usuario_id === n.usuario_id && x.evento_id === n.evento_id));
+    tablas.asistencias.push(...nuevas.map((n) => ({ id: crypto.randomUUID(), creado_en: new Date().toISOString(), ...n })));
+    return responder(res, 201, []);
+  }
   const filas = Array.isArray(cuerpo) ? cuerpo : cuerpo ? [cuerpo] : [];
   const conId = filas.map((f) => ({ id: crypto.randomUUID(), ...f }));
   if (quiereObjeto(req)) return responder(res, req.method === "POST" ? 201 : 200, conId[0] || {});

@@ -33,7 +33,7 @@ const mocks = {
   "@/app/avisos/acciones": "export async function elegirAvisos(){return true}",
   "@/app/perfil/acciones": "export async function guardarSuscripcionPush(){return true}",
   "./HojaInstalar": "export default function HojaInstalar(){return null}",
-  "../acciones": "export async function cambiarAsistencia(id, estado){ await new Promise((r) => setTimeout(r, 300)); if (window.qa.falla) return false; window.qa.alGuardar(estado); return true }",
+  "../acciones": "export async function cambiarAsistencia(id, estado){ await new Promise((r) => setTimeout(r, 300)); if (window.qa.falla) return false; window.qa.alGuardar(estado); return true } export async function responderEvento(){ return true }",
   "@/app/eventos/acciones": `${accion} export async function cambiarAsistencia(){ return lento() }`,
   "@/app/lugares/acciones": `${accion} export async function cambiarSeguimiento(){ return lento() }`,
   "@/app/artistas/acciones": `${accion} export async function cambiarSeguimientoArtista(){ return lento() }`,

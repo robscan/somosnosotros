@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   borrarDecisionesVisita,
   corregirAsistencias,
+  corregirRespuestas,
   corregirSeguidos,
   crudoDecisionesVisita,
   guardarDecisionAsistencia,
+  guardarDecisionRespuesta,
   guardarDecisionSeguir,
   limpiarAsistenciasResueltas,
+  limpiarRespuestasResueltas,
   limpiarSeguidosResueltos,
   limpiarTarjetasTusPlanesResueltas,
   suscribirseDecisionesVisita,
@@ -364,5 +367,73 @@ describe("decisiones de visita — una decisión con tarjeta sobrevive a OTRA pa
     expect(() => limpiarTarjetasTusPlanesResueltas(null, [], almacen())).not.toThrow();
     expect(() => limpiarTarjetasTusPlanesResueltas("cuenta-1", null, almacen())).not.toThrow();
     expect(() => limpiarTarjetasTusPlanesResueltas("cuenta-1", [], almacenRoto())).not.toThrow();
+  });
+});
+
+// OL-543: «Ya fui» y «No me interesa». Lo que la persona quitó de su Inicio no vuelve al regresar de una ficha con una página vieja.
+describe("decisiones de visita — lo contestado (OL-543)", () => {
+  it("sin nada contestado en la visita, devuelve el servidor tal cual (misma referencia)", () => {
+    const servidor = { e1: "fui" } as const;
+    expect(corregirRespuestas("cuenta", servidor, almacen())).toBe(servidor);
+  });
+  it("lo contestado que el servidor no refleja todavía manda: se añade, se cambia y se quita", () => {
+    const tel = almacen();
+    guardarDecisionRespuesta("cuenta", "nuevo", "fui", tel);
+    guardarDecisionRespuesta("cuenta", "cambiado", "no_me_interesa", tel);
+    guardarDecisionRespuesta("cuenta", "deshecho", null, tel);
+    expect(corregirRespuestas("cuenta", { cambiado: "fui", deshecho: "fui", otro: "no_me_interesa" }, tel)).toEqual({ nuevo: "fui", cambiado: "no_me_interesa", otro: "no_me_interesa" });
+  });
+  it("cuando el servidor ya lo refleja (página fresca), no toca nada y lo limpia", () => {
+    const tel = almacen();
+    guardarDecisionRespuesta("cuenta", "e1", "fui", tel);
+    guardarDecisionRespuesta("cuenta", "e2", null, tel);
+    const fresco = { e1: "fui" } as const;
+    expect(corregirRespuestas("cuenta", fresco, tel)).toBe(fresco);
+    limpiarRespuestasResueltas("cuenta", fresco, tel);
+    // Una página vieja posterior ya no se corrige con lo que quedó resuelto.
+    expect(corregirRespuestas("cuenta", { e2: "fui" }, tel)).toEqual({ e2: "fui" });
+  });
+  it("limpiar no borra lo que el servidor todavía no trae", () => {
+    const tel = almacen();
+    guardarDecisionRespuesta("cuenta", "e1", "fui", tel);
+    limpiarRespuestasResueltas("cuenta", {}, tel);
+    expect(corregirRespuestas("cuenta", {}, tel)).toEqual({ e1: "fui" });
+  });
+  it("no se mezcla con «Voy»: contestar no cambia las asistencias guardadas, ni al revés", () => {
+    const tel = almacen();
+    guardarDecisionAsistencia("cuenta", "e1", "voy", tel);
+    guardarDecisionRespuesta("cuenta", "e1", "fui", tel);
+    expect(corregirAsistencias("cuenta", {}, tel)).toEqual({ e1: "voy" });
+    expect(corregirRespuestas("cuenta", {}, tel)).toEqual({ e1: "fui" });
+  });
+  it("lo de una cuenta no aplica a otra; sin cuenta o sin servidor, nada se corrige", () => {
+    const tel = almacen();
+    guardarDecisionRespuesta("cuenta", "e1", "fui", tel);
+    expect(corregirRespuestas("otra", {}, tel)).toEqual({});
+    expect(corregirRespuestas(null, {}, tel)).toEqual({});
+    expect(corregirRespuestas("cuenta", null, tel)).toBeNull();
+    guardarDecisionRespuesta("", "e2", "fui", tel);
+    expect(corregirRespuestas("cuenta", {}, tel)).toEqual({ e1: "fui" });
+  });
+  it("lo guardado por una versión anterior (sin lo contestado) se lee sin romper", () => {
+    const tel = almacen();
+    guardarDecisionAsistencia("cuenta", "e1", "voy", tel);
+    for (const [k, v] of tel.datos) {
+      const d = JSON.parse(v) as Record<string, unknown>;
+      delete d.respuesta;
+      tel.datos.set(k, JSON.stringify(d));
+    }
+    expect(corregirRespuestas("cuenta", {}, tel)).toEqual({});
+    guardarDecisionRespuesta("cuenta", "e2", "fui", tel);
+    expect(corregirRespuestas("cuenta", {}, tel)).toEqual({ e2: "fui" });
+    expect(corregirAsistencias("cuenta", {}, tel)).toEqual({ e1: "voy" });
+  });
+  it("almacenamiento roto o ausente no rompe", () => {
+    const servidor = { e1: "fui" } as const;
+    for (const tel of [null, almacenRoto()]) {
+      expect(() => guardarDecisionRespuesta("cuenta", "e1", "fui", tel)).not.toThrow();
+      expect(corregirRespuestas("cuenta", servidor, tel)).toBe(servidor);
+      expect(() => limpiarRespuestasResueltas("cuenta", servidor, tel)).not.toThrow();
+    }
   });
 });

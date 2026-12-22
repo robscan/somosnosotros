@@ -26,7 +26,10 @@ const mocks = {
   "@/app/perfil/acciones": "export async function guardarSuscripcionPush(){return true}",
   "./HojaInstalar": "export default function HojaInstalar(){return null}",
   // La acción del servidor: apunta lo que recibió y se lo dice a la página, que la imita reenviando «miEstado» ya al día.
-  "../acciones": "export async function cambiarAsistencia(id, estado){ window.qa.acciones.push(estado); window.qa.alGuardar(estado); return true }",
+  // `responderEvento` (OL-543: «Ya fui»): lo mismo, y como la base, al contestar quita el «Me interesa» y al deshacer con `reponerInteres` lo repone.
+  // Con `?falla=1` dice que no se pudo guardar.
+  "../acciones": `export async function cambiarAsistencia(id, estado){ window.qa.acciones.push(estado); window.qa.alGuardar(estado); return true }
+    export async function responderEvento(id, respuesta, opciones){ window.qa.respuestas.push([respuesta, opciones ?? null]); if (new URLSearchParams(location.search).has('falla')) return false; window.qa.alResponder(respuesta, opciones ?? {}); return true }`,
 };
 
 before(async () => {
@@ -41,12 +44,21 @@ before(async () => {
       contents: `
       import React, {useState} from 'react';import {createRoot} from 'react-dom/client';
       import Asistencia from './src/app/eventos/[id]/Asistencia';import './src/app/globals.css';
-      window.qa = { acciones: [], alGuardar: () => {} };
+      window.qa = { acciones: [], respuestas: [], alGuardar: () => {}, alResponder: () => {} };
+      const q = new URLSearchParams(location.search);
       function App(){
         const [miEstado, setMiEstado] = useState(null);
+        const [miRespuesta, setMiRespuesta] = useState(q.get('previa'));
         window.qa.alGuardar = setMiEstado;
-        return React.createElement('main', { style: { minHeight: '100dvh' } },
-          React.createElement(Asistencia, { eventoId: 'e1', eventoSlug: 'concierto', titulo: 'Concierto', miEstado, conSesion: new URLSearchParams(location.search).get('sesion') !== '0', cuenta: 'c1', avisosPreguntado: true, correo: 'p...@example.com', llavePush: '' }));
+        window.qa.alResponder = (respuesta, opciones) => {
+          setMiRespuesta(respuesta);
+          if (respuesta) setMiEstado((e) => (e === 'me_interesa' ? null : e));
+          else if (opciones.reponerInteres) setMiEstado((e) => e ?? 'me_interesa');
+        };
+        // \`yafui\`: la ficha de una exposición que ya abrió (con \`solo\`, sin «Voy») o de un taller que ya empezó.
+        // Las pastillas, al pie de la pantalla como en la ficha (el aviso se coloca sobre ellas: \`useSobreLaPastilla\`).
+        return React.createElement('main', { style: { minHeight: '100dvh', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateAreas: '"flotantes"', paddingBottom: 24, boxSizing: 'border-box' } },
+          React.createElement(Asistencia, { eventoId: 'e1', eventoSlug: 'concierto', titulo: 'Concierto', miEstado, conSesion: q.get('sesion') !== '0', cuenta: 'c1', avisosPreguntado: true, correo: 'p...@example.com', llavePush: '', yaFui: q.has('yafui'), soloInteres: q.has('solo'), miRespuesta }));
       }
       createRoot(document.getElementById('root')).render(React.createElement(App));
     `,
@@ -82,8 +94,8 @@ after(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-async function pagina(t, consulta = "") {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+async function pagina(t, consulta = "", ancho = 390) {
+  const context = await browser.newContext({ viewport: { width: ancho, height: 844 }, reducedMotion: "reduce" });
   t.after(() => context.close());
   const p = await context.newPage();
   p.setDefaultTimeout(5000);
@@ -121,6 +133,7 @@ test("sin decidir: «Me interesa» y «Voy», en una línea, de lo que mide un t
   assert.ok(b.x > a.x + a.width - 1, "«Voy» a la derecha de «Me interesa»");
   const centro = (a.x + b.x + b.width) / 2;
   assert.ok(Math.abs(centro - 195) < 2, `las dos, centradas en la pantalla (centro en ${centro})`);
+  assert.equal(await p.getByRole("button", { name: /^Ya fui/ }).count(), 0, "«Ya fui» solo sale donde la ficha lo ofrece");
 });
 
 test("«Voy» pasa a «Vas» en verde con su palomita; tocarlo otra vez lo quita", async (t) => {
@@ -160,4 +173,120 @@ test("sin sesión, las dos pastillas son enlaces a entrar con la decisión por d
   const p = await pagina(t, "?sesion=0");
   const hrefs = await p.locator("[data-flotantes] a").evaluateAll((as) => as.map((a) => decodeURIComponent(a.getAttribute("href"))));
   assert.deepEqual(hrefs, ["/entrar?siguiente=/eventos/concierto?accion=me_interesa", "/entrar?siguiente=/eventos/concierto?accion=voy"]);
+});
+
+// OL-543 (founder, 2026-12-22: «retoma el pedido de hacer que el usuario diga "Ya fui" a una exposición o taller»; Y1, firmado el 2026-10-12:
+// «Ya fui», con su palomita, a la izquierda de «Te interesa»). Los toques, por coordenadas en el centro de la pastilla.
+async function tocar(p, l) {
+  const c = await l.boundingBox();
+  await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+}
+const pastillas = (p) => p.locator("[data-flotantes] > *").evaluateAll((xs) => xs.map((x) => ({ texto: x.innerText.trim(), ...Object.fromEntries(["x", "y", "width", "height"].map((k) => [k, Math.round(x.getBoundingClientRect()[k])])) })));
+
+test("exposición que ya abrió: «Ya fui» a la izquierda de «Me interesa», en una línea; al tocarla dice «Ya fuiste», quita el «Te interesa» y «Deshacer» repone las dos cosas", async (t) => {
+  const p = await pagina(t, "?yafui=1&solo=1");
+  const antes = await pastillas(p);
+  assert.deepEqual(antes.map((x) => x.texto), ["Ya fui", "Me interesa"]);
+  assert.ok(antes.every((x) => x.height === 48 && x.y === antes[0].y) && antes[0].x + antes[0].width <= antes[1].x, JSON.stringify(antes));
+  assert.ok(Math.abs((antes[0].x + antes[1].x + antes[1].width) / 2 - 195) < 2, "las dos, centradas");
+  await tocar(p, p.getByRole("button", { name: "Me interesa", exact: true }));
+  await p.getByRole("button", { name: "Te interesa", exact: true }).waitFor();
+  const yaFui = p.getByRole("button", { name: "Ya fui", exact: true });
+  assert.equal(await yaFui.getAttribute("aria-pressed"), "false");
+  assert.ok((await yaFui.locator("path").evaluateAll((ps) => ps.map((x) => x.getAttribute("d")))).includes("M5 12.5l4.5 4.5L19 7.5"), "con la palomita");
+  await tocar(p, yaFui);
+  const fuiste = p.getByRole("button", { name: "Ya fuiste", exact: true });
+  await fuiste.waitFor();
+  assert.equal(await fuiste.getAttribute("aria-pressed"), "true");
+  await colorLlega(p, fuiste, "color", VIOLETA, "marcada, del color de acción");
+  await p.getByRole("button", { name: "Me interesa", exact: true }).waitFor();
+  const aviso = p.getByRole("status").filter({ hasText: "Ya fuiste a «Concierto»" });
+  await aviso.waitFor();
+  // El aviso flota sobre las pastillas, sin taparlas.
+  const cajaAviso = await aviso.boundingBox();
+  assert.ok(cajaAviso.y + cajaAviso.height <= (await fuiste.boundingBox()).y, "el aviso no tapa las pastillas");
+  await tocar(p, aviso.getByRole("button", { name: "Deshacer" }));
+  await p.getByRole("button", { name: "Ya fui", exact: true }).waitFor();
+  await p.getByRole("button", { name: "Te interesa", exact: true }).waitFor();
+  assert.deepEqual(await p.evaluate(() => window.qa.respuestas), [["fui", { reponerInteres: false }], [null, { reponerInteres: true }]]);
+});
+
+test("«Ya fuiste» se quita con otro toque, sin aviso; y un «Voy» no se toca al decir «Ya fui»", async (t) => {
+  const p = await pagina(t, "?yafui=1");
+  await tocar(p, p.getByRole("button", { name: "Voy", exact: true }));
+  await p.getByRole("button", { name: "Vas", exact: true }).waitFor();
+  await tocar(p, p.getByRole("button", { name: "Ya fui", exact: true }));
+  await p.getByRole("button", { name: "Ya fuiste", exact: true }).waitFor();
+  assert.equal(await p.getByRole("button", { name: "Vas", exact: true }).getAttribute("aria-pressed"), "true", "su «Voy» sigue");
+  await p.getByRole("status").filter({ hasText: "Ya fuiste a «Concierto»" }).waitFor();
+  await tocar(p, p.getByRole("button", { name: "Ya fuiste", exact: true }));
+  await p.getByRole("button", { name: "Ya fui", exact: true }).waitFor();
+  assert.equal(await p.getByRole("status").count(), 0, "al quitarla, la pastilla ya lo dice");
+  assert.deepEqual(await p.evaluate(() => window.qa.respuestas), [["fui", { reponerInteres: false }], [null, { reponerInteres: false }]]);
+  assert.deepEqual(await p.evaluate(() => window.qa.acciones), ["voy"]);
+});
+
+for (const ancho of [390, 320]) {
+  test(`taller que ya empezó: tres pastillas («Ya fui», «Me interesa», «Voy») que caben a ${ancho} sin salirse ni encimarse`, async (t) => {
+    const p = await pagina(t, "?yafui=1", ancho);
+    const lineas = [];
+    for (const marcar of [false, true]) {
+      if (marcar) {
+        // El estado más ancho que cabe a la vez: «Ya fuiste» y «Vas».
+        await tocar(p, p.getByRole("button", { name: "Voy", exact: true }));
+        await p.getByRole("button", { name: "Vas", exact: true }).waitFor();
+        await tocar(p, p.getByRole("button", { name: "Ya fui", exact: true }));
+        await p.getByRole("button", { name: "Ya fuiste", exact: true }).waitFor();
+      }
+      const cajas = await pastillas(p);
+      assert.deepEqual(cajas.map((x) => x.texto), marcar ? ["Ya fuiste", "Me interesa", "Vas"] : ["Ya fui", "Me interesa", "Voy"]);
+      for (const c of cajas) assert.ok(c.x >= 0 && c.x + c.width <= ancho && c.height >= 44, `${ancho}: ${JSON.stringify(c)}`);
+      for (let i = 1; i < cajas.length; i++) {
+        const [a, b] = [cajas[i - 1], cajas[i]];
+        assert.ok(a.x + a.width <= b.x || a.y + a.height <= b.y, `${ancho}: se enciman ${JSON.stringify([a, b])}`);
+      }
+      // A 390 caben en una línea, marcadas o no, con aire a los lados: marcar no las hace saltar a dos.
+      lineas.push(new Set(cajas.map((c) => c.y)).size);
+      if (ancho === 390) assert.ok(cajas[0].x >= 12 && cajas[2].x + cajas[2].width <= ancho - 12, `a 390, con aire a los lados: ${JSON.stringify(cajas)}`);
+    }
+    // (Con la letra de la app caben en una línea también a 320; aquí la letra es Arial, más ancha, y a 320 van en dos.)
+    assert.deepEqual(lineas, ancho === 390 ? [1, 1] : [2, 2]);
+    // «Ya fui» va sin palomita junto a «Voy», que lleva la suya.
+    assert.equal(await p.getByRole("button", { name: "Ya fuiste", exact: true }).locator("svg").count(), 0);
+  });
+}
+
+test("sin sesión, «Ya fui» no pide entrar: se guarda en el teléfono, con «Deshacer», y sigue al volver a abrir la ficha", async (t) => {
+  const p = await pagina(t, "?sesion=0&yafui=1&solo=1");
+  assert.deepEqual((await pastillas(p)).map((x) => x.texto), ["Ya fui", "Me interesa"]);
+  assert.equal(await p.locator("[data-flotantes] a").count(), 1, "solo «Me interesa» lleva a entrar");
+  await tocar(p, p.getByRole("button", { name: "Ya fui", exact: true }));
+  await p.getByRole("button", { name: "Ya fuiste", exact: true }).waitFor();
+  await p.getByRole("status").filter({ hasText: "Ya fuiste a «Concierto»" }).waitFor();
+  assert.deepEqual(Object.keys(JSON.parse(await p.evaluate(() => localStorage.getItem("somosnosotros:respuestas-evento")))), ["e1"]);
+  await p.reload();
+  await p.getByRole("button", { name: "Ya fuiste", exact: true }).waitFor();
+  await tocar(p, p.getByRole("button", { name: "Ya fuiste", exact: true }));
+  await p.getByRole("button", { name: "Ya fui", exact: true }).waitFor();
+  assert.equal(await p.evaluate(() => localStorage.getItem("somosnosotros:respuestas-evento")), null);
+  assert.deepEqual(await p.evaluate(() => window.qa.respuestas), [], "sin sesión nada va al servidor");
+});
+
+test("si no se pudo guardar, «Ya fui» vuelve a como estaba y el aviso ofrece Reintentar", async (t) => {
+  const p = await pagina(t, "?yafui=1&solo=1&falla=1");
+  await tocar(p, p.getByRole("button", { name: "Ya fui", exact: true }));
+  const fallo = p.getByRole("alert").filter({ hasText: "No se pudo guardar" });
+  await fallo.waitFor();
+  assert.equal(await p.getByRole("button", { name: "Ya fui", exact: true }).getAttribute("aria-pressed"), "false");
+  await tocar(p, fallo.getByRole("button", { name: "Reintentar" }));
+  await p.waitForFunction(() => window.qa.respuestas.length === 2);
+});
+
+test("decir «Me interesa» a algo quitado con «No me interesa» borra ese «No me interesa»", async (t) => {
+  const p = await pagina(t, "?yafui=1&solo=1&previa=no_me_interesa");
+  assert.equal(await p.getByRole("button", { name: "Ya fui", exact: true }).getAttribute("aria-pressed"), "false", "«No me interesa» no es «Ya fui»");
+  await tocar(p, p.getByRole("button", { name: "Me interesa", exact: true }));
+  await p.getByRole("button", { name: "Te interesa", exact: true }).waitFor();
+  await p.waitForFunction(() => window.qa.respuestas.length === 1);
+  assert.deepEqual(await p.evaluate(() => [window.qa.acciones, window.qa.respuestas]), [["me_interesa"], [[null, null]]]);
 });

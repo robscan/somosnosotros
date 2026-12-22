@@ -20,7 +20,7 @@ export default function Privacidad() {
       <Barra volver={{ href: "/", texto: "Volver" }} />
       <div className={styles.texto}>
         <h1 className="titulo">Aviso de privacidad</h1>
-        <p className="subtitulo">Última actualización: 29 de octubre de 2026.</p>
+        <p className="subtitulo">Última actualización: 22 de diciembre de 2026.</p>
 
         <h2>Quién responde por tus datos</h2>
         <p>
@@ -32,6 +32,7 @@ export default function Privacidad() {
           <li>Al entrar: tu correo. Con él te mandamos el código de acceso y, cuando exista, el boletín. Si entras con Apple o con Google, ellos nos dan tu correo y tu nombre (Google, también tu foto de perfil); los cambias en «Mi perfil». Si en Apple eliges ocultar tu correo, guardamos la dirección que Apple te da y nuestros correos te llegan a través de Apple.</li>
           <li>Tu perfil, si lo llenas: nombre, foto, colonia y una línea sobre ti. El nombre y la foto son públicos: aparecen en «quién va» a un evento.</li>
           <li>Lo que haces en la app: a qué eventos dices «Voy» o «Me interesa», y qué lugares y artistas sigues. Quien abre tu perfil puede ver los eventos próximos a los que vas.</li>
+          <li>Lo que contestas para ordenar tu Inicio: a qué exposición o taller dices «Ya fui» y qué quitas con «No me interesa». Solo lo ves tú: no sale en tu perfil ni en «quién va». Con cuenta se guarda en ella y se borra con ella; sin cuenta se queda en tu teléfono.</li>
           <li>Si activas avisos en el teléfono: la suscripción que nos da tu navegador para mandarte notificaciones. No es tu número.</li>
           <li>El último día que abriste la app: solo el día, no la hora ni qué miraste. Lo ve solo la administración, para saber si la gente vuelve.</li>
           <li>Tu ubicación, solo cuando la pides con un toque (por ejemplo «Cerca de mí» o al buscar una dirección al publicar un lugar o evento): sirve para ordenar la lista, centrar el mapa o acercar la búsqueda de direcciones. Vive en tu teléfono, aproximada y por poco tiempo; puede viajar a Mapbox para esa búsqueda, pero nunca se guarda en nuestra base ni queda asociada a tu cuenta.</li>
@@ -66,7 +67,7 @@ export default function Privacidad() {
 
         <h2>Tus derechos</h2>
         <p>
-          Puedes ver y cambiar tus datos en «Mi perfil», apagar los avisos ahí mismo o desde cualquier correo, y borrar tu cuenta con un toque: se borra tu correo, tu perfil con su foto, lo que sigues y a qué vas. Lo que publicaste (lugares, eventos) se queda para la comunidad, sin tu nombre. Para acceder, rectificar, cancelar u oponerte al uso de tus datos (derechos ARCO), escríbenos a {RESPONSABLE.contacto} y te respondemos en un máximo de 20 días hábiles.
+          Puedes ver y cambiar tus datos en «Mi perfil», apagar los avisos ahí mismo o desde cualquier correo, y borrar tu cuenta con un toque: se borra tu correo, tu perfil con su foto, lo que sigues, a qué vas y lo que contestaste («Ya fui», «No me interesa»). Lo que publicaste (lugares, eventos) se queda para la comunidad, sin tu nombre. Para acceder, rectificar, cancelar u oponerte al uso de tus datos (derechos ARCO), escríbenos a {RESPONSABLE.contacto} y te respondemos en un máximo de 20 días hábiles.
         </p>
 
         <h2>Cookies</h2>

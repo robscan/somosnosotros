@@ -39,6 +39,7 @@ import { compararEventos } from "./agenda";
 import type { Asistencia } from "./deslizar";
 import type { TarjetaConFecha } from "./destacados";
 import { eventoPaso } from "./fechas";
+import type { RespuestaEvento } from "./respuestasEvento";
 
 export type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -51,12 +52,14 @@ type Datos = {
   asistencia: Record<string, DecididoAsistencia>;
   seguirLugar: Record<string, Decidido<boolean>>;
   seguirArtista: Record<string, Decidido<boolean>>;
+  /** «Ya fui» y «No me interesa» (OL-543) contestados en esta visita; `null`, deshecho. */
+  respuesta: Record<string, Decidido<RespuestaEvento | null>>;
 };
 
 const CLAVE = "somosnosotros:visita";
 
 function vacio(cuenta: string): Datos {
-  return { cuenta, asistencia: {}, seguirLugar: {}, seguirArtista: {} };
+  return { cuenta, asistencia: {}, seguirLugar: {}, seguirArtista: {}, respuesta: {} };
 }
 
 function almacenDelNavegador(): Almacen | null {
@@ -75,7 +78,7 @@ function leer(cuenta: string, almacen: Almacen | null): Datos {
     if (!crudo) return vacio(cuenta);
     const d = JSON.parse(crudo) as Partial<Datos> | null;
     if (!d || typeof d !== "object" || d.cuenta !== cuenta) return vacio(cuenta);
-    return { cuenta, asistencia: d.asistencia ?? {}, seguirLugar: d.seguirLugar ?? {}, seguirArtista: d.seguirArtista ?? {} };
+    return { cuenta, asistencia: d.asistencia ?? {}, seguirLugar: d.seguirLugar ?? {}, seguirArtista: d.seguirArtista ?? {}, respuesta: d.respuesta ?? {} };
   } catch {
     return vacio(cuenta);
   }
@@ -183,6 +186,45 @@ export function limpiarSeguidosResueltos(cuenta: string | null, que: "lugar" | "
   for (const [id, decidido] of Object.entries(mapa)) {
     if (conjunto.has(id) === decidido.valor) {
       delete mapa[id];
+      cambio = true;
+    }
+  }
+  if (cambio) escribir(datos, almacen);
+}
+
+/** «Ya fui», «No me interesa» o deshecho (`null`) en un evento, contestado ahora mismo (OL-543). */
+export function guardarDecisionRespuesta(cuenta: string, eventoId: string, valor: RespuestaEvento | null, almacen: Almacen | null = almacenDelNavegador()): void {
+  if (!cuenta) return;
+  const datos = leer(cuenta, almacen);
+  datos.respuesta[eventoId] = { valor, hora: Date.now() };
+  escribir(datos, almacen);
+}
+
+/**
+ * Lo mismo que `corregirAsistencias`, para lo contestado (OL-543): lo que dio el servidor, corregido con lo contestado en esta visita que una
+ * página vieja todavía no refleje (sin esto, lo que la persona acaba de quitar de su Inicio volvería al regresar de una ficha). Puro.
+ */
+export function corregirRespuestas(cuenta: string | null, servidor: Readonly<Record<string, RespuestaEvento>> | null, almacen: Almacen | null = almacenDelNavegador()): Readonly<Record<string, RespuestaEvento>> | null {
+  if (!cuenta || !servidor) return servidor;
+  const datos = leer(cuenta, almacen);
+  let corregido: Record<string, RespuestaEvento> | null = null;
+  for (const [id, decidido] of Object.entries(datos.respuesta)) {
+    if ((servidor[id] ?? null) === decidido.valor) continue; // el servidor ya lo refleja
+    corregido ??= { ...servidor };
+    if (decidido.valor) corregido[id] = decidido.valor;
+    else delete corregido[id];
+  }
+  return corregido ?? servidor;
+}
+
+/** Lo mismo que `limpiarAsistenciasResueltas`, para lo contestado: lo que el servidor ya trae igual deja de corregirse. */
+export function limpiarRespuestasResueltas(cuenta: string | null, servidor: Readonly<Record<string, RespuestaEvento>> | null, almacen: Almacen | null = almacenDelNavegador()): void {
+  if (!cuenta || !servidor) return;
+  const datos = leer(cuenta, almacen);
+  let cambio = false;
+  for (const [id, decidido] of Object.entries(datos.respuesta)) {
+    if ((servidor[id] ?? null) === decidido.valor) {
+      delete datos.respuesta[id];
       cambio = true;
     }
   }

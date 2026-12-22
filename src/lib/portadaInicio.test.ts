@@ -8,6 +8,7 @@ import {
   diaAbierto,
   diasDeLaPortada,
   diasEntre,
+  diasSinLoContestado,
   MINIMO_EXPOSICIONES_A_LA_VISTA,
   exposicionesDeLaPortada,
   partirDia,
@@ -63,7 +64,7 @@ describe("portada: exposiciones", () => {
     expect(r.plegadas.map((e) => e.id)).toEqual(["sigue", "sigue-tarde"]);
   });
   it("sin exposiciones no hay bloque", () => {
-    expect(exposicionesDeLaPortada([concierto, cerrada], ahora)).toEqual({ total: 0, aLaVista: [], plegadas: [] });
+    expect(exposicionesDeLaPortada([concierto, cerrada], ahora)).toEqual({ total: 0, aLaVista: [], plegadas: [], contestadas: [] });
   });
   it("la nota: «Últimos días · hasta el …» y «Nueva · hasta el …»; nada para marcadas y destacadas", () => {
     expect(cuandoDeExposicion(cierra, "ultimos", ahora)).toBe("Últimos días · hasta el mié 9 de dic");
@@ -119,7 +120,49 @@ describe("portada: exposiciones", () => {
       expect(x.plegadas.map((e) => e.id)).toEqual(["a", "b", "c", "d", "e"]);
     });
     it("sin exposiciones sigue sin haber bloque", () => {
-      expect(conMinimo([concierto, cerrada])).toEqual({ total: 0, aLaVista: [], plegadas: [] });
+      expect(conMinimo([concierto, cerrada])).toEqual({ total: 0, aLaVista: [], plegadas: [], contestadas: [] });
+    });
+  });
+  // OL-543 (founder, 2026-12-07: «No puedo declarar que ya las visité o quitarlas de ahí»; 2026-12-22: «retoma el pedido de hacer que el usuario
+  // diga "Ya fui" a una exposición o taller»). Lo contestado sale antes de aplicar el mínimo: en su lugar sube otra.
+  describe("lo contestado: «Ya fui» y «No me interesa» (OL-543)", () => {
+    const lejos = (id: string, hasta: string) => expo(id, "2026-09-01", hasta);
+    const cinco = [lejos("e", "2027-03-01"), lejos("b", "2026-12-20"), lejos("d", "2027-02-01"), lejos("a", "2026-12-15"), lejos("c", "2027-01-10")];
+    const con = (eventos: EventoAgenda[], respuestas: Record<string, "fui" | "no_me_interesa">) =>
+      exposicionesDeLaPortada(eventos, ahora, (id) => id === "marcada", new Set(["destacada"]), MINIMO_EXPOSICIONES_A_LA_VISTA, respuestas);
+
+    it("la contestada sale del bloque, el total baja y sube otra para que sigan tres a la vista", () => {
+      const x = con(cinco, { a: "fui" });
+      expect(x.total).toBe(4);
+      expect(x.aLaVista.map((v) => v.evento.id)).toEqual(["b", "c", "d"]);
+      expect(x.plegadas.map((e) => e.id)).toEqual(["e"]);
+      expect(x.contestadas.map((c) => [c.evento.id, c.respuesta])).toEqual([["a", "fui"]]);
+    });
+    it("«No me interesa» quita igual que «Ya fui»; las contestadas salen por cierre", () => {
+      const x = con(cinco, { d: "no_me_interesa", a: "fui" });
+      expect(x.total).toBe(3);
+      expect(x.aLaVista.map((v) => v.evento.id)).toEqual(["b", "c", "e"]);
+      expect(x.plegadas).toEqual([]);
+      expect(x.contestadas.map((c) => [c.evento.id, c.respuesta])).toEqual([["a", "fui"], ["d", "no_me_interesa"]]);
+    });
+    it("también sale la que estaba a la vista por su regla: en últimos días, nueva, marcada o destacada", () => {
+      const x = con(todas, { cierra: "fui", marcada: "no_me_interesa", destacada: "fui", abrio: "no_me_interesa" });
+      expect(x.total).toBe(3);
+      expect(x.aLaVista.map((v) => [v.evento.id, v.motivo])).toEqual([["sigue", "cierraAntes"], ["publicada", "nueva"], ["sigue-tarde", "cierraAntes"]]);
+      expect(x.contestadas.map((c) => c.evento.id)).toEqual(["cierra", "abrio", "destacada", "marcada"]);
+    });
+    it("contestadas todas, el bloque queda sin renglones pero con lo contestado (para poder deshacer)", () => {
+      const x = con(cinco.slice(0, 2), { e: "fui", b: "no_me_interesa" });
+      expect(x).toMatchObject({ total: 0, aLaVista: [], plegadas: [] });
+      expect(x.contestadas).toHaveLength(2);
+    });
+    it("lo contestado de una exposición que ya cerró, o de lo que no es exposición, no cuenta en el pie", () => {
+      const x = con([...cinco, cerrada, concierto], { cerrada: "fui", concierto: "no_me_interesa", "no-existe": "fui" });
+      expect(x.total).toBe(5);
+      expect(x.contestadas).toEqual([]);
+    });
+    it("sin respuestas (el parámetro por omisión), nada cambia", () => {
+      expect(con(cinco, {})).toEqual({ ...exposicionesDeLaPortada(cinco, ahora, (id) => id === "marcada", new Set(["destacada"]), MINIMO_EXPOSICIONES_A_LA_VISTA), contestadas: [] });
     });
   });
   it("una exposición que cierra justo a los 7 días está en sus últimos días; a los 8, no", () => {
@@ -141,6 +184,30 @@ describe("portada: los días", () => {
     const { hoy, siguientes } = diasDeLaPortada(lista, HOY, ahora);
     expect(hoy?.eventos.map((e) => e.id)).toEqual(["hoy"]);
     expect(siguientes.map((g) => g.clave)).toEqual(["2026-12-08", "2026-12-10"]);
+  });
+  describe("los días sin lo contestado (OL-543: «···» en los renglones de un taller)", () => {
+    // Un taller con sesiones el miércoles 9 y el jueves 10 (una entrada por sesión, como las da la agenda), un concierto el 9 y otro taller el 12.
+    const sesion = (id: string, dia: string) => evento(id, { clase: "taller", inicio: a(dia, "17:00"), fin: a(dia, "19:00") });
+    const lista = [evento("concierto", { inicio: a("2026-12-09", "20:00") }), sesion("grabado", "2026-12-09"), sesion("grabado", "2026-12-10"), sesion("barro", "2026-12-12")];
+
+    it("el taller contestado sale con todas sus sesiones y se devuelve una sola vez, con su respuesta", () => {
+      const x = diasSinLoContestado(lista, { grabado: "fui" });
+      expect(x.lista.map((e) => e.id)).toEqual(["concierto", "barro"]);
+      expect(x.contestadas.map((c) => [c.evento.id, c.respuesta])).toEqual([["grabado", "fui"]]);
+    });
+    it("el día que solo tenía ese taller deja de salir en la portada", () => {
+      const { siguientes } = diasDeLaPortada(diasSinLoContestado(lista, { grabado: "no_me_interesa" }).lista, HOY, ahora);
+      expect(siguientes.map((g) => [g.clave, g.eventos.map((e) => e.id)])).toEqual([["2026-12-09", ["concierto"]], ["2026-12-12", ["barro"]]]);
+    });
+    it("varios contestados, en el orden en que salían", () => {
+      const x = diasSinLoContestado(lista, { barro: "no_me_interesa", grabado: "fui" });
+      expect(x.lista.map((e) => e.id)).toEqual(["concierto"]);
+      expect(x.contestadas.map((c) => [c.evento.id, c.respuesta])).toEqual([["grabado", "fui"], ["barro", "no_me_interesa"]]);
+    });
+    it("lo contestado que ya no sale (terminó, o es de otra ciudad) no cuenta; sin respuestas, la lista entera", () => {
+      expect(diasSinLoContestado(lista, { "ya-termino": "fui" })).toEqual({ lista, contestadas: [] });
+      expect(diasSinLoContestado(lista)).toEqual({ lista, contestadas: [] });
+    });
   });
   it("de entrada, de mañana a hoy + 6, solo días con eventos; «Ver más días» suma 7 a partir del siguiente con eventos", () => {
     const claves = ["2026-12-07", "2026-12-08", "2026-12-10", "2026-12-13", "2026-12-14", "2026-12-20", "2027-01-15"];

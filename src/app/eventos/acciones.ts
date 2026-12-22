@@ -23,6 +23,7 @@ import { esUuid } from "@/lib/formulario";
 import type { LugarResumen } from "@/lib/lugares";
 import { preguntaSiHayParecidos, type EventoParecido } from "@/lib/eventosParecidos";
 import { conPermisoDeCambiar } from "@/lib/cartelExistenteServidor";
+import { esRespuesta, type RespuestaEvento } from "@/lib/respuestasEvento";
 import { validarSesiones, type SesionEvento } from "@/lib/sesionesEvento";
 import { clienteAdmin } from "@/lib/supabase/admin";
 import { sesionOEntrar } from "@/lib/supabase/sesion";
@@ -625,6 +626,40 @@ export async function cambiarAsistencia(eventoId: string, estado: EstadoAsistenc
     revalidatePath(`/personas/${user.id}`);
   };
   if (diferir) after(revalidar);
+  else revalidar();
+  return true;
+}
+
+/**
+ * «Ya fui» o «No me interesa» a un evento, o quitar lo contestado con `null` (OL-543, bitácora 578; prototipo firmado «Inicio que responde» e Y1).
+ * Solo con sesión: sin cuenta la respuesta vive en el teléfono (`lib/respuestasEvento`) y nunca llega aquí. Se guarda en `respuestas_evento`
+ * (privada: cada quien solo lo suyo), no en `asistencias`: no cuenta como «va» ni como «le interesa» ni se ve desde fuera.
+ *
+ * Al contestar se quita su «Me interesa», si lo tenía (Y1, firmado el 2026-10-12: «al tocarlo sale de “Tus planes”»): ya fue o no le interesa, deja
+ * de estar entre lo pendiente. Su «Voy» no se toca (cuenta en «Quién va»). `reponerInteres` es para «Deshacer»: vuelve a poner el «Me interesa»
+ * que se quitó, sin pisar lo que la persona haya decidido entre tanto. Lo de `asistencias` es de mejor esfuerzo: si falla, la respuesta ya quedó.
+ *
+ * Devuelve si la respuesta quedó guardada (o quitada); `diferir`, como en `cambiarAsistencia`: desde Inicio la pantalla ya se ve al día sola.
+ */
+export async function responderEvento(eventoId: string, respuesta: RespuestaEvento | null, opciones: { diferir?: boolean; reponerInteres?: boolean } = {}): Promise<boolean> {
+  if (typeof eventoId !== "string" || !eventoId || (respuesta !== null && !esRespuesta(respuesta))) return false;
+  const { supabase, user } = await sesionOEntrar(`/eventos/${eventoId}`);
+  if (respuesta) {
+    const { error } = await supabase.from("respuestas_evento").upsert({ usuario_id: user.id, evento_id: eventoId, respuesta });
+    if (error) return false;
+    await supabase.from("asistencias").delete().eq("usuario_id", user.id).eq("evento_id", eventoId).eq("estado", "me_interesa");
+  } else {
+    const { error } = await supabase.from("respuestas_evento").delete().eq("usuario_id", user.id).eq("evento_id", eventoId);
+    if (error) return false;
+    if (opciones.reponerInteres === true) await supabase.from("asistencias").upsert({ usuario_id: user.id, evento_id: eventoId, estado: "me_interesa" }, { onConflict: "usuario_id,evento_id", ignoreDuplicates: true });
+  }
+  const revalidar = () => {
+    revalidatePath(`/eventos/${eventoId}`);
+    revalidatePath("/");
+    revalidatePath("/perfil");
+    revalidatePath(`/personas/${user.id}`);
+  };
+  if (opciones.diferir === true) after(revalidar);
   else revalidar();
   return true;
 }

@@ -66,6 +66,12 @@ de Ciudad de México: el bloque era un título y un renglón plegado.
   (de 179/183 a 185/189 en teléfono), sin tocar el de las otras pantallas.
 - Con toque real en Ciudad de México, al fondo de la página, a 390 y 320: el centro de «Compartir» responde al botón y no al de volver arriba.
 
+**Corrección del gestor (2026-12-22, tarde):** esos «2 fallos que ya están en `main`» no existen. Salían solo porque la medición se corrió en la
+carpeta principal, que tiene el archivo `.env` con las llaves reales: la app se compila con esas variables y `s09-novedades` y
+`s15-alta-evento-pasos` pintan unos nodos más. En una copia sin `.env`, como corre la CI, la medición da «sin novedades» (comprobado sobre la rama
+`ya-fui`, que contiene esta pieza), y la CI de `main` la pasa en cada unión. Lo mismo vale para la nota de la bitácora 576. La medición se corre
+siempre en una copia sin `.env`.
+
 ## Capturas (`docs/rediseno/capturas-577/`)
 
 Chrome de la Mac (playwright-core), teléfono a 390×844 y 320×693. «Antes» es producción; «después» es esta rama en local con los mismos datos.
