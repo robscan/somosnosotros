@@ -7,7 +7,8 @@ sin agentes, sin council). **Estado:** código y pruebas, sin migración. Commit
 hoy, luego hay exposiciones abiertas pero aparece plegado y además lo primero que se ve es el banner de compartir. Hay que bajar ese banner hasta
 abajo, se ve como spam. Entonces el usuario no ve nada util hasta recien publicados». Y, a la propuesta del gestor de enseñar las tres
 exposiciones que cierran antes cuando ninguna cumpla la regla: «para las exposiciones no tiene sentido que aparezca plegado, debemos mostrar aun
-que sea un poco de contenido, entiendo que es criterio de antiguedad, pero no es util de cara al usuario poner un elemento plegado».
+que sea un poco de contenido, entiendo que es criterio de antiguedad, pero no es util de cara al usuario poner un elemento plegado». Y, a la
+pregunta de si subir tres solo cuando ninguna cumple o tener siempre al menos tres: «Mínimo fijo de tres».
 
 ## Qué pasaba
 
@@ -29,13 +30,15 @@ La regla firmada (OL-521) enseña a la vista solo las exposiciones en sus últim
 en «Siguen abiertas». El 22 de diciembre ninguna de las 14 de San Luis cumplía (la que cierra antes lo hace el 30, a 8 días), ni ninguna de las 54
 de Ciudad de México: el bloque era un título y un renglón plegado.
 
-- `src/lib/portadaInicio.ts`: `exposicionesDeLaPortada` recibe `siNinguna`. Si ninguna cumple la regla, suben a la vista las primeras de las que
-  siguen abiertas (las que cierran antes), con el motivo nuevo «cierraAntes» y sin nota: su renglón dice «Hasta el …», como dentro del plegado. El
-  resto sigue en «Siguen abiertas». Inicio pide tres (`EXPOSICIONES_SI_NINGUNA`).
-- Si alguna cumple, la regla de siempre, sin cambios: no sube ninguna más. (Consecuencia: un día pueden verse tres y al siguiente una sola, la que
-  entra en sus últimos días. Si el founder prefiere un mínimo fijo de tres, es cambiar una condición.)
-- Con tres exposiciones o menos se ven todas y no hay plegado.
-- La pantalla de Artistas usa la misma función sin pedirlo: ahí no cambia nada.
+- `src/lib/portadaInicio.ts`: `exposicionesDeLaPortada` recibe `minimo`. Si las que cumplen la regla son menos, suben a la vista las que faltan
+  de entre las que siguen abiertas (las que cierran antes), con el motivo nuevo «cierraAntes» y sin nota: su renglón dice «Hasta el …», como dentro
+  del plegado. A la vista van todas en orden de cierre. El resto sigue en «Siguen abiertas». Inicio pide tres (`MINIMO_EXPOSICIONES_A_LA_VISTA`).
+- Primera versión (segundo commit de la rama): subían tres solo cuando ninguna cumplía; un día se veían tres y al siguiente una. El founder eligió
+  el mínimo fijo (tercer commit).
+- Si ya cumplen tres o más, la regla de OL-521 sin cambios.
+- Con tres exposiciones o menos se ven todas y no hay plegado. Puede quedar un plegado con una sola («Siguen abiertas · 1 exposición»), como ya
+  podía pasar antes.
+- La pantalla de Artistas usa la misma función sin pedir mínimo: ahí no cambia nada.
 
 ## Lo que no se tocó
 
@@ -46,18 +49,21 @@ de Ciudad de México: el bloque era un título y un renglón plegado.
 
 - `Inicio.componentes.test.mjs`, «el orden de la portada»: ahora exige que el banner vaya después de todos los títulos y de «Ver más días».
   Comprobado que falla sin el cambio y pasa con él.
-- `portadaInicio.test.ts`: cinco pruebas nuevas de la regla (suben las tres que cierran antes; con tres o menos, todas; si alguna cumple, nada
-  cambia; sin pedirlo, todo plegado; sin exposiciones, sin bloque).
-- `Inicio.componentes.test.mjs`: una prueba nueva sobre la pantalla real con cinco exposiciones lejanas: se ven tres, en orden de cierre, con su
-  «Hasta el …» y sin nota, y «Siguen abiertas» dice «2 exposiciones».
+- `portadaInicio.test.ts`: ocho pruebas nuevas de la regla (ninguna cumple: suben tres; cumple una: suben dos; el orden por cierre al mezclar; ya
+  cumplen tres o más: ninguna; con tres o menos, todas; sin pedirlo, todo plegado; sin exposiciones, sin bloque).
+- `Inicio.componentes.test.mjs`: una prueba nueva sobre la pantalla real con cinco exposiciones lejanas (se ven tres, en orden de cierre, con su
+  «Hasta el …» y sin nota, y «Siguen abiertas» dice «2 exposiciones»), y la que ya había cambia: con dos que cumplen, sube una tercera
+  («Fotovisión · Hasta el dom 10 de ene de 2027») y «Siguen abiertas» dice «1 exposición».
 
 ## Verificación
 
-- `npm run lint`: 0 errores (2 avisos que ya estaban). `npm run typecheck`: bien. `npm test`: 338 archivos, 5 384 pruebas pasan.
+- `npm run lint`: 0 errores (2 avisos que ya estaban). `npm run typecheck`: bien. `npm test`: 338 archivos, 5 387 pruebas pasan.
 - Pruebas de componente de Inicio, del banner y de Artistas: 18 de 18.
 - `npm run inventario`: sin novedades.
 - `npm run medir`: 65 pantallas × 4 anchos; los mismos 2 fallos que ya están en `main` (`s09-novedades` y `s15-alta-evento-pasos`, presupuesto
-  de nodos; ver bitácora 576). La pantalla del banner (`s28-inicio-banner-compartir`) pasa.
+  de nodos; ver bitácora 576). Las tres pantallas de Inicio de la medición (`01-inicio`, `s01-inicio-sesion`, `s28-inicio-banner-compartir`)
+  crecieron 6 nodos cada una, porque con el mínimo fijo se ve una exposición más: su presupuesto se anotó a mano en `medidas.aceptadas.json`
+  (de 179/183 a 185/189 en teléfono), sin tocar el de las otras pantallas.
 - Con toque real en Ciudad de México, al fondo de la página, a 390 y 320: el centro de «Compartir» responde al botón y no al de volver arriba.
 
 ## Capturas (`docs/rediseno/capturas-577/`)
@@ -74,6 +80,10 @@ Cada una abierta y revisada.
 - `04-despues-cdmx-abajo-390.png`: Ciudad de México al fondo con la barra a la vista: el botón de volver arriba queda debajo del banner, sin tocarlo.
 - `05-despues-cdmx-abajo-barra-recogida-390.png` y `06-…-320.png`: lo mismo con la barra recogida (tras desplazar con el dedo): el botón baja y
   queda lejos del banner.
+
+Con los datos del 22 de diciembre ninguna exposición de San Luis ni de Ciudad de México cumple la regla, así que la pantalla es la misma con «tres
+si ninguna cumple» y con «mínimo fijo de tres»: las capturas valen para las dos. El caso mezclado (cumplen una o dos y suben las que faltan) está
+cubierto por las pruebas, no por una captura con datos reales; se verá en producción desde el día 23, cuando una entra en sus últimos días.
 
 ## Lo que no se pudo probar
 

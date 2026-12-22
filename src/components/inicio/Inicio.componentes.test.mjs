@@ -169,7 +169,7 @@ test("el orden de la portada y ningún carril viejo", async (t) => {
 });
 
 // OL-542 (founder, 2026-12-22: «para las exposiciones no tiene sentido que aparezca plegado, debemos mostrar aun que sea un poco de contenido»):
-// si ninguna cumple la regla, el bloque enseña las tres que cierran antes, con su «Hasta el …» y sin nota, y pliega el resto.
+// «Mínimo fijo de tres»): si ninguna cumple la regla, el bloque enseña las tres que cierran antes, con su «Hasta el …» y sin nota, y pliega el resto.
 test("Exposiciones: si ninguna está en sus últimos días ni es nueva, se ven las tres que cierran antes (OL-542)", async (t) => {
   const p = await abrir(t, "?modo=expos-lejanas");
   const bloque = p.locator("section", { has: p.getByRole("heading", { name: /^Exposiciones/ }) });
@@ -216,12 +216,16 @@ test("Exposiciones: las notas a la vista y «Siguen abiertas» se abre con un to
   const texto = await bloque.innerText();
   assert.match(texto, /Ecos de papel[\s\S]*Últimos días · hasta el mié 9 de dic/);
   assert.match(texto, /Grabado potosino[\s\S]*Nueva · hasta el jue 31 de dic/);
-  assert.doesNotMatch(texto, /Fotovisión/);
+  // Mínimo fijo de tres (OL-542; founder, 2026-12-22): cumplen dos, así que sube la que cierra antes de las que siguen abiertas, sin nota y al final
+  // (cierra después que las otras dos); la cuarta queda plegada.
+  assert.match(texto, /Ecos de papel[\s\S]*Grabado potosino[\s\S]*Fotovisión[\s\S]*Hasta el dom 10 de ene de 2027/);
+  assert.equal(await bloque.getByRole("link").count(), 3);
+  assert.doesNotMatch(texto, /Barro y fuego/);
   const siguen = p.locator("details", { has: p.getByRole("heading", { name: "Siguen abiertas" }) });
-  assert.equal(await siguen.locator("summary small").innerText(), "2 exposiciones");
+  assert.equal(await siguen.locator("summary small").innerText(), "1 exposición");
   assert.equal(await siguen.getAttribute("open"), null);
   await tocar(p, siguen.locator("summary"));
-  await siguen.getByText("Fotovisión", { exact: true }).waitFor();
+  await siguen.getByText("Barro y fuego", { exact: true }).waitFor();
   assert.notEqual(await siguen.getAttribute("open"), null);
 });
 
