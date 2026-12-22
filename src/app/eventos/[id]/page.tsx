@@ -53,7 +53,7 @@ import { calleCorta, hrefLugar } from "@/lib/lugares";
 import type { SedeMapa } from "@/lib/mapaSedes";
 import { etiquetaArtista, hrefArtista } from "@/lib/artistas";
 import { SIN_FOTO } from "@/lib/imagen";
-import { diaLocal, eventoPaso, fechaCortaChip, filtroSinPasar, formatearLargo } from "@/lib/fechas";
+import { diaLocal, eventoPaso, fechaCortaDeFicha, filtroSinPasar, formatearLargo } from "@/lib/fechas";
 import { renglonLigado } from "@/lib/ligado";
 import { programaDeFestival, textoActividades, textoProgramaConPasados, vistaDeFicha } from "@/lib/programaFestival";
 import { conPrimerDia, listaDeSesiones, sesionesVigentes, type SesionGuardada } from "@/lib/sesionesEvento";
@@ -549,10 +549,10 @@ export default async function FichaEvento({ params, searchParams }: Params) {
   // Sin imagen propia, un festival lleva el cartel de su próximo acto publicado (OL-346), de los actos ya cargados; si no, la portada de su lugar.
   const portadaActo = clase === "festival" && !e.imagen ? (portadaDeFestival(actosPublicados, ahora) ?? undefined) : undefined;
   const portada = fotoDeEvento({ imagen: e.imagen, portadaActo, lugar: e.lugar });
-  const cuando = e.fin && sesiones.length > 0 ? kpiCuandoPorDia(e.inicio, e.fin, e.zona) : kpiCuando(e.inicio, e.fin, e.zona);
+  const cuando = e.fin && sesiones.length > 0 ? kpiCuandoPorDia(e.inicio, e.fin, e.zona, ahora) : kpiCuando(e.inicio, e.fin, e.zona, ahora);
   const kpiExpo = clase === "exposicion" ? kpisDeExposicion(e, horario.franjas, ahora) : null;
   // En pasado (OL-383) una exposición dice cuándo cerró y cuándo abrió, no el horario de hoy.
-  if (kpiExpo && consultaTrasFin) kpiExpo.hoy = { etiqueta: "Abrió", valor: fechaCortaChip(e.inicio, e.zona) };
+  if (kpiExpo && consultaTrasFin) kpiExpo.hoy = { etiqueta: "Abrió", valor: fechaCortaDeFicha(e.inicio, ahora, e.zona) };
   // La cabecera oscura (OL-351, prototipo firmado `cabecera-clases.html`, variante A): una exposición, un taller o un festival llevan su clase en la
   // etiqueta, sus tres números en la banda y su línea bajo el título: el festival, su periodo y su programa; el taller, cuándo y dónde (el sitio
   // sin su dirección, como en las listas: la dirección está en «Dónde»); la exposición ninguna (repetía lo que dicen «Hasta» y «Horario»). Sin

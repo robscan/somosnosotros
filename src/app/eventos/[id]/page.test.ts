@@ -442,7 +442,8 @@ describe("la cabecera oscura de exposición, taller y festival (OL-351)", () => 
     // Una noche (8:00 pm a 2:00 am) se dice de una sola manera (OL-418): un día; la línea con su rango y el número con su hora de inicio.
     expect(heroe.props.meta).toBe("mié 31 de dic de 2098 · 8:00 pm–2:00 am · Foro de prueba");
     expect(enBanda[0]).toBe("8:00 pm");
-    expect([...recorrer(heroe.props.banda)].find((e) => e.type === Kpi)?.props.valor).toBe("mié 31 dic");
+    // El número dice el año cuando no es el actual, como la línea de arriba (OL-541: «vie 29 oct» de 2027 parecía un error).
+    expect([...recorrer(heroe.props.banda)].find((e) => e.type === Kpi)?.props.valor).toBe("mié\u00a031\u00a0dic 2098");
     expect(enBanda).toHaveLength(2);
     expect(enBanda[1]).toBe("Costo");
     expect([...recorrer(heroe.props.banda)].some((e) => e.type === Suspense)).toBe(true);
