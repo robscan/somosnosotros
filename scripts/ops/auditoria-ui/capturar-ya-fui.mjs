@@ -298,6 +298,75 @@ try {
     await cerrar(p, `ficha de taller ${ancho}`);
   }
 
+  // ---------- Un taller en los días de Inicio ----------
+  // Founder, 2026-12-22, a cómo se dice «Ya fui» a un taller dentro de Inicio: «“···” en sus renglones». El viernes 9 a las 19:00 el taller ya
+  // empezó: su renglón de cada día lleva «···» a la izquierda de «Voy», la hoja trae las dos respuestas y al contestar salen todas sus sesiones.
+  const TALLER = "Taller de grabado en linóleo";
+  const enlacesTaller = (p) => p.locator('main a[href*="taller-de-grabado-en-linoleo"]');
+  // Abre los días plegados que traen el taller, para que sus renglones se vean.
+  async function abrirDiasDelTaller(p) {
+    // (Por atributo y no por rol: lo que hay dentro de un día plegado está oculto y la búsqueda por rol no lo ve.)
+    const plegados = p.locator("main details:not([open])").filter({ has: p.locator(`button[aria-label="Más acciones — ${TALLER}"]`) });
+    for (let n = await plegados.count(); n > 0; n = await plegados.count()) await tocar(p, plegados.first().locator("summary"));
+  }
+  for (const ancho of [390, 320]) {
+    console.log(`\nInicio con un taller que ya empezó, sin cuenta, ${ancho}`);
+    p = await abrir("/", { ancho, viernes: true });
+    await abrirDiasDelTaller(p);
+    const cuantos = await masDe(p, TALLER).count();
+    const antes = await enlacesTaller(p).count();
+    comprobar(cuantos >= 1 && antes >= cuantos, `el taller sale ${antes} veces en Inicio y ${cuantos} de sus renglones llevan «···»`);
+    const fila = p.locator("main li").filter({ has: masDe(p, TALLER) }).first();
+    await llevarA(p, fila, 300);
+    const medida = await fila.evaluate((li) => {
+      const caja = (x) => x.getBoundingClientRect();
+      const botones = [...li.querySelectorAll(":scope > button")].map((b) => ({ nombre: b.getAttribute("aria-label"), izq: Math.round(caja(b).left), der: Math.round(caja(b).right), ancho: Math.round(caja(b).width), alto: Math.round(caja(b).height) }));
+      const titulo = li.querySelector("a b");
+      return { botones, enlaceDer: Math.round(caja(li.querySelector("a")).right), tituloAncho: Math.round(caja(titulo).width), tituloEntero: titulo.scrollHeight <= titulo.clientHeight + 1, meta: li.querySelector("a small").innerText.replace(/\s+/g, " ").trim() };
+    });
+    console.log("  ", JSON.stringify(medida));
+    comprobar(medida.botones.length === 2 && medida.botones[0].nombre === `Más acciones — ${TALLER}` && /^Voy/.test(medida.botones[1].nombre), "«···» y «Voy», en ese orden");
+    comprobar(medida.botones.every((b) => b.ancho >= 44 && b.alto >= 44) && medida.botones[0].der === medida.botones[1].izq, "de 44 cada uno y pegados");
+    comprobar(medida.botones[1].der === ancho - 20 && medida.enlaceDer <= medida.botones[0].izq, `«Voy» sigue en el borde (termina en ${medida.botones[1].der}) y el enlace no pisa los botones`);
+    // A 320 el título de este taller no cabe en sus dos líneas y termina en «…» (lo que cuesta el segundo botón); a 390, entero.
+    if (ancho === 390) comprobar(medida.tituloEntero, `el título cabe en sus dos líneas (${medida.tituloAncho} px de ancho)`);
+    else console.log(`   a ${ancho} al título le quedan ${medida.tituloAncho} px: ${medida.tituloEntero ? "cabe" : "se corta con «…»"}`);
+    const lineas = await fila.locator("a small > span").evaluateAll((ss) => ss.map((x) => ({ texto: x.innerText.replace(/\s+/g, " ").trim(), cortada: [...x.children].some((h) => h.scrollWidth > h.clientWidth + 1) })));
+    console.log("  ", JSON.stringify(lineas));
+    comprobar(lineas.length === 3 && /^Sesión \d de \d/.test(lineas[1].texto) && (ancho === 320 || !lineas[1].cortada), `la sesión va en su línea, entera: «${lineas[1]?.texto}»`);
+    const toque = await medidaToque(masDe(p, TALLER).first());
+    comprobar(toque.arriba && toque.abajo && toque.izquierda && toque.derecha, "todo el «···» responde al toque");
+    await foto(p, "15-taller-con-mas");
+    await tocar(p, masDe(p, TALLER).first(), { centrar: false });
+    await hojaMas(p).waitFor();
+    comprobar((await hojaMas(p).locator("ul button b").allInnerTexts()).join("|") === "Ya fui|No me interesa" && (await hojaMas(p).getByRole("heading").innerText()) === TALLER, "la hoja lleva el título del taller y las dos respuestas");
+    await foto(p, "16-hoja-de-taller");
+    await tocar(p, hojaMas(p).getByRole("button", { name: /^Ya fui/ }), { centrar: false });
+    await hojaMas(p).waitFor({ state: "detached" });
+    await p.waitForTimeout(400);
+    comprobar((await enlacesTaller(p).count()) === 0, "tras «Ya fui» el taller ya no sale en Inicio: ni en Hoy ni en ningún día");
+    comprobar((await textoPie(p)) === "Ya fuiste a 1 · Ver", `el pie lo cuenta: ${await textoPie(p)}`);
+    const aviso = p.getByRole("status").filter({ hasText: "Ya fuiste a" });
+    comprobar((await aviso.count()) === 1, "aviso con «Deshacer»");
+    await llevarA(p, pie(p), 420);
+    await foto(p, "17-taller-tras-ya-fui");
+    await tocar(p, aviso.getByRole("button", { name: "Deshacer" }), { centrar: false });
+    await p.waitForTimeout(400);
+    await abrirDiasDelTaller(p);
+    comprobar((await enlacesTaller(p).count()) === antes && (await textoPie(p)) === null, "«Deshacer» devuelve todas sus sesiones y quita el pie");
+    await cerrar(p, `taller en Inicio ${ancho}`);
+  }
+  // El miércoles 7 el taller todavía no empieza: no se puede haber ido. La hoja ofrece solo «No me interesa».
+  console.log("\nInicio con un taller que no ha empezado, 390");
+  p = await abrir("/");
+  await abrirDiasDelTaller(p);
+  comprobar((await masDe(p, TALLER).count()) >= 1, "su renglón lleva «···»");
+  await tocar(p, masDe(p, TALLER).first());
+  await hojaMas(p).waitFor();
+  comprobar((await hojaMas(p).locator("ul button b").allInnerTexts()).join("|") === "No me interesa", "la hoja trae solo «No me interesa»");
+  await foto(p, "18-hoja-de-taller-sin-empezar");
+  await cerrar(p, "taller sin empezar");
+
   // ---------- Con la letra del iPhone ----------
   // En iPhone la letra de fábrica es de 17 (aquí, 16): todo el texto sale un 6 % más grande y el «···» le quita sitio al cuándo. La nota larga
   // («Últimos días · hasta el sáb 10 de oct») no se recorta: parte renglón. A 390 y a 375 (el iPhone más angosto).

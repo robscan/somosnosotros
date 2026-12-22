@@ -13,8 +13,11 @@ import estilos from "./RespuestasExposicion.module.css";
  * —en el sitio de «Voy», que una exposición no lleva— abre una hoja con el título de la exposición y dos respuestas, cada una en una fila que se
  * toca entera: «Ya fui» y «No me interesa». Al contestar la hoja se cierra y quien la usa saca la exposición de la lista y avisa con «Deshacer».
  * Botón a la vista, sin deslizar (OL-104). Hermano del enlace del renglón, nunca dentro de él.
+ *
+ * También es el «···» de un taller en los días de Inicio, a la izquierda de su «Voy» (founder, 2026-12-22: «“···” en sus renglones»). `yaFui`
+ * en falso quita la primera respuesta: a un taller que todavía no empieza no se puede haber ido, y la hoja ofrece solo «No me interesa».
  */
-export function MenuExposicion({ titulo, onResponder }: { titulo: string; onResponder: (respuesta: RespuestaEvento) => void }) {
+export function MenuExposicion({ titulo, yaFui = true, onResponder }: { titulo: string; yaFui?: boolean; onResponder: (respuesta: RespuestaEvento) => void }) {
   const [abierto, setAbierto] = useState(false);
   const elegir = (respuesta: RespuestaEvento) => {
     setAbierto(false);
@@ -28,13 +31,15 @@ export function MenuExposicion({ titulo, onResponder }: { titulo: string; onResp
       {abierto && (
         <Hoja etiqueta="Más acciones" titulo={titulo} onCerrar={() => setAbierto(false)}>
           <ul className={renglon.tarjeta}>
-            <li>
-              <button type="button" className={renglon.ajuste} onClick={() => elegir("fui")}>
-                <IconoOk />
-                <b>Ya fui</b>
-                <small>Sale de tu Inicio y queda en tu historial.</small>
-              </button>
-            </li>
+            {yaFui && (
+              <li>
+                <button type="button" className={renglon.ajuste} onClick={() => elegir("fui")}>
+                  <IconoOk />
+                  <b>Ya fui</b>
+                  <small>Sale de tu Inicio y queda en tu historial.</small>
+                </button>
+              </li>
+            )}
             <li>
               <button type="button" className={renglon.ajuste} onClick={() => elegir("no_me_interesa")}>
                 <IconoOjoTachado />
@@ -53,7 +58,7 @@ type Contestada = { evento: { id: string; titulo: string }; respuesta: Respuesta
 
 /**
  * El pie bajo «Exposiciones» (prototipo firmado, capturas 11 y 17): «Ya fuiste a 1 · quitaste 2 · Ver». Cuenta lo contestado que seguiría saliendo
- * en el bloque (las exposiciones vigentes de la ciudad que la persona sacó de su Inicio). Sin nada contestado, no pinta nada.
+ * en Inicio: las exposiciones vigentes de la ciudad y los talleres con sesiones por delante que la persona sacó. Sin nada contestado, no pinta nada.
  *
  * «Ver» no estaba diseñado (en el prototipo no navega): por confirmar con el founder. Aquí abre una hoja en el mismo Inicio, sin pantalla nueva,
  * con cada exposición contestada, qué contestó y «Deshacer», que la devuelve al bloque. Al deshacer la última, la hoja se va con el pie.

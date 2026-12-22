@@ -8,6 +8,7 @@ import {
   diaAbierto,
   diasDeLaPortada,
   diasEntre,
+  diasSinLoContestado,
   MINIMO_EXPOSICIONES_A_LA_VISTA,
   exposicionesDeLaPortada,
   partirDia,
@@ -183,6 +184,30 @@ describe("portada: los días", () => {
     const { hoy, siguientes } = diasDeLaPortada(lista, HOY, ahora);
     expect(hoy?.eventos.map((e) => e.id)).toEqual(["hoy"]);
     expect(siguientes.map((g) => g.clave)).toEqual(["2026-12-08", "2026-12-10"]);
+  });
+  describe("los días sin lo contestado (OL-543: «···» en los renglones de un taller)", () => {
+    // Un taller con sesiones el miércoles 9 y el jueves 10 (una entrada por sesión, como las da la agenda), un concierto el 9 y otro taller el 12.
+    const sesion = (id: string, dia: string) => evento(id, { clase: "taller", inicio: a(dia, "17:00"), fin: a(dia, "19:00") });
+    const lista = [evento("concierto", { inicio: a("2026-12-09", "20:00") }), sesion("grabado", "2026-12-09"), sesion("grabado", "2026-12-10"), sesion("barro", "2026-12-12")];
+
+    it("el taller contestado sale con todas sus sesiones y se devuelve una sola vez, con su respuesta", () => {
+      const x = diasSinLoContestado(lista, { grabado: "fui" });
+      expect(x.lista.map((e) => e.id)).toEqual(["concierto", "barro"]);
+      expect(x.contestadas.map((c) => [c.evento.id, c.respuesta])).toEqual([["grabado", "fui"]]);
+    });
+    it("el día que solo tenía ese taller deja de salir en la portada", () => {
+      const { siguientes } = diasDeLaPortada(diasSinLoContestado(lista, { grabado: "no_me_interesa" }).lista, HOY, ahora);
+      expect(siguientes.map((g) => [g.clave, g.eventos.map((e) => e.id)])).toEqual([["2026-12-09", ["concierto"]], ["2026-12-12", ["barro"]]]);
+    });
+    it("varios contestados, en el orden en que salían", () => {
+      const x = diasSinLoContestado(lista, { barro: "no_me_interesa", grabado: "fui" });
+      expect(x.lista.map((e) => e.id)).toEqual(["concierto"]);
+      expect(x.contestadas.map((c) => [c.evento.id, c.respuesta])).toEqual([["grabado", "fui"], ["barro", "no_me_interesa"]]);
+    });
+    it("lo contestado que ya no sale (terminó, o es de otra ciudad) no cuenta; sin respuestas, la lista entera", () => {
+      expect(diasSinLoContestado(lista, { "ya-termino": "fui" })).toEqual({ lista, contestadas: [] });
+      expect(diasSinLoContestado(lista)).toEqual({ lista, contestadas: [] });
+    });
   });
   it("de entrada, de mañana a hoy + 6, solo días con eventos; «Ver más días» suma 7 a partir del siguiente con eventos", () => {
     const claves = ["2026-12-07", "2026-12-08", "2026-12-10", "2026-12-13", "2026-12-14", "2026-12-20", "2027-01-15"];

@@ -114,7 +114,9 @@ una ciudad, escritorio) y mide los textos cortados a 320, 390 y 430. Respaldo en
 empieza limpio) y, solo en las dos formas que usa `responderEvento`, quita y repone el «Me interesa» de quien contesta. `capturar-ya-fui.mjs
 <carpeta>` recorre con toques reales, a 390 y 320, el «···» de una exposición en Inicio (a la vista y en «Siguen abiertas»), su hoja, el aviso con
 «Deshacer», el pie y la hoja de «Ver», lo mismo con cuenta tras recargar, y «Ya fui» en la ficha de una exposición abierta y de un taller empezado
-(otro arranque con el reloj en el viernes 9 de octubre); también Inicio con la letra del iPhone (17) a 390 y 375 y `/privacidad`. Necesita
+(otro arranque con el reloj en el viernes 9 de octubre); el «···» de un taller en sus renglones de Inicio, junto a «Voy» (con el taller ya
+empezado: las dos respuestas y todas sus sesiones fuera; sin empezar: solo «No me interesa»); también Inicio con la letra del iPhone (17) a 390 y
+375 y `/privacidad`. Necesita
 `RESPALDO_ARTISTAS_SEMANA=1` (cuatro exposiciones en San Luis: tres a la vista y una plegada). Respaldo en el puerto 8897; `SIN_COMPILAR=1`
 reutiliza la compilación.
 

@@ -214,6 +214,19 @@ export function exposicionesDeLaPortada<T extends Expo>(
 }
 
 /**
+ * Los días de la portada sin lo contestado (OL-543; founder, 2026-12-22, a cómo se dice «Ya fui» a un taller dentro de Inicio: «“···” en sus
+ * renglones»). Un taller sale en Inicio por sesiones, una en cada día: al contestarle («Ya fui» o «No me interesa», en su renglón o en su ficha)
+ * salen de «Hoy» y de los días todas las sesiones que le faltan. `lista` es la de la portada (una entrada por sesión); `contestadas` trae cada
+ * evento contestado una sola vez, en el orden en que salía, para el pie «Ya fuiste a 1 · quitaste 2 · Ver» y su «Deshacer». Lo contestado que
+ * ya no saldría (terminó) no está en `lista` y no cuenta.
+ */
+export function diasSinLoContestado<T extends { id: string }>(lista: readonly T[], respuestas: Respuestas = {}): { lista: T[]; contestadas: { evento: T; respuesta: RespuestaEvento }[] } {
+  const contestadas = new Map<string, { evento: T; respuesta: RespuestaEvento }>();
+  for (const evento of lista) if (respuestas[evento.id] && !contestadas.has(evento.id)) contestadas.set(evento.id, { evento, respuesta: respuestas[evento.id] });
+  return { lista: lista.filter((e) => !contestadas.has(e.id)), contestadas: [...contestadas.values()] };
+}
+
+/**
  * La línea de cuándo de una exposición a la vista: «Últimos días · hasta el mié 9 de dic», «Nueva · hasta el jue 31 de dic»; null en las demás (su
  * renglón dice «Hasta el …», como en «Siguen abiertas»).
  */

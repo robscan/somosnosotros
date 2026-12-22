@@ -46,6 +46,15 @@ const EVENTOS = [
   evento("r2", "Recién dos", hora("2026-12-19", "19:00"), { creado_en: ayer }),
   evento("lejos", "El del domingo 20", hora("2026-12-20", "19:00")),
 ];
+// OL-543 (founder, 2026-12-22: «“···” en sus renglones»): un taller que ya empezó (sábado 5, miércoles 9 y jueves 10) y otro que empieza el jueves
+// 10 y sigue el viernes 11. `solo-taller`: una ciudad sin exposiciones.
+const sesion = (dia) => ({ inicio: hora(dia, "17:00"), fin: hora(dia, "19:00") });
+const taller = (id, titulo, dias) => evento(id, titulo, hora(dias[0], "17:00"), { clase: "taller", fin: hora(dias.at(-1), "19:00"), sesiones: dias.map(sesion) });
+const TALLERES = [taller("t1", "Taller de grabado", ["2026-12-05", "2026-12-09", "2026-12-10"]), taller("t2", "Taller de barro", ["2026-12-10", "2026-12-11"])];
+const EVENTOS_CON_TALLER = [...EVENTOS, ...TALLERES];
+// Una exposición que abre el jueves 10: el bloque la enseña (abre esta semana), pero todavía no se puede haber ido.
+const EVENTOS_EXPO_POR_ABRIR = [...EVENTOS, expo("abre", "Luz de enero", "2026-12-10", "2027-01-31")];
+const EVENTOS_SOLO_TALLER = [...EVENTOS.filter((e) => e.clase !== "exposicion"), ...TALLERES];
 let browser, server, dir, origin;
 
 const mocks = {
@@ -83,7 +92,7 @@ before(async () => {
       // Con cuenta (OL-543): le interesa «Fotovisión»; con \`contestado\`, ya dijo «Ya fui» a «Ecos de papel».
       const sesion = q.get('modo') === 'sesion';
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 4, zona: '${ZONA}' };
-      const agenda = Promise.resolve({ eventos: vacia ? [] : q.get('modo') === 'expos-lejanas' ? ${JSON.stringify(EVENTOS_EXPOS_LEJANAS)} : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: q.get('modo') === 'voy' ? { h1: 'voy' } : sesion ? { sigue1: 'me_interesa' } : null, respuestas: sesion ? (q.get('contestado') ? { cierra: 'fui' } : {}) : null, destacados: [] });
+      const agenda = Promise.resolve({ eventos: vacia ? [] : q.get('modo') === 'expos-lejanas' ? ${JSON.stringify(EVENTOS_EXPOS_LEJANAS)} : q.get('modo') === 'taller' ? ${JSON.stringify(EVENTOS_CON_TALLER)} : q.get('modo') === 'solo-taller' ? ${JSON.stringify(EVENTOS_SOLO_TALLER)} : q.get('modo') === 'expo-por-abrir' ? ${JSON.stringify(EVENTOS_EXPO_POR_ABRIR)} : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: q.get('modo') === 'voy' ? { h1: 'voy' } : sesion ? { sigue1: 'me_interesa' } : null, respuestas: sesion ? (q.get('contestado') ? { cierra: 'fui' } : {}) : null, destacados: [] });
       const filtros = filtrosDeUrl({ desde: q.get('desde') ?? undefined, hasta: q.get('hasta') ?? undefined });
       createRoot(document.getElementById('root')).render(<Inicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-12-07" zona={ciudad.zona} conSesion={sesion} avisos={sesion ? { cuenta: 'cuenta-de-prueba', preguntado: true, correo: '', llavePush: '' } : null} filtrosIniciales={filtros} />);
     `,
@@ -269,7 +278,7 @@ test("Exposiciones: cada renglón lleva «···», a la vista y dentro de «Sig
   );
   assert.equal(medidas.length, 4);
   for (const m of medidas) assert.ok(m.ancho >= 44 && m.alto >= 44 && !m.dentroDeEnlace && m.encima && m.cabe && !m.pisaEnlace, JSON.stringify(m));
-  // Solo en lo que dura: ni Hoy ni los días llevan «···» (cuatro exposiciones, cuatro botones en toda la pantalla).
+  // Sin talleres, ni Hoy ni los días llevan «···» (cuatro exposiciones, cuatro botones en toda la pantalla).
   assert.deepEqual(await todos.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label").replace("Más acciones — ", ""))), ["Ecos de papel", "Grabado potosino", "Fotovisión", "Barro y fuego"]);
 });
 
@@ -405,6 +414,135 @@ test("con cuenta, si no se pudo guardar: la exposición vuelve y el aviso ofrece
   await tocar(p, fallo.getByRole("button", { name: "Reintentar" }));
   await p.waitForFunction(() => window.__respondido?.length === 2);
   assert.deepEqual(await p.evaluate(() => window.__respondido.map((x) => x.slice(0, 2))), [["cierra", "fui"], ["cierra", "fui"]]);
+});
+
+// ---------- «···» en los renglones de un taller (OL-543; founder, 2026-12-22: «“···” en sus renglones») ----------
+const diaPlegado = (p, titulo) => p.locator("details", { has: p.getByRole("heading", { name: titulo }) });
+async function abrirDia(p, titulo) {
+  const dia = diaPlegado(p, titulo);
+  await dia.waitFor();
+  await tocar(p, dia.locator("summary"));
+  return dia;
+}
+
+test("un taller lleva «···» a la izquierda de su «Voy» en cada día; lo demás del día, no", async (t) => {
+  const p = await abrir(t, "?modo=taller");
+  const mie = await abrirDia(p, "mié 9 de dic");
+  await mie.getByText("Taller de grabado", { exact: true }).waitFor();
+  assert.equal(await mie.locator("summary small").innerText(), "3 eventos · 4:00–8:00 pm");
+  const filas = await mie.locator("li").evaluateAll((ls) =>
+    ls.map((li) => {
+      li.scrollIntoView({ block: "center" });
+      const caja = (x) => x.getBoundingClientRect();
+      const enlace = li.querySelector("a");
+      const botones = [...li.querySelectorAll(":scope > button")].map((b) => ({ nombre: b.getAttribute("aria-label"), izq: Math.round(caja(b).left), der: Math.round(caja(b).right), ancho: caja(b).width, alto: caja(b).height, suyo: b.contains(document.elementFromPoint(caja(b).left + caja(b).width / 2, caja(b).top + caja(b).height / 2)) }));
+      return { titulo: li.querySelector("b").innerText, enlaceDer: Math.round(caja(enlace).right), tituloAncho: Math.round(caja(li.querySelector("b")).width), botones };
+    }),
+  );
+  const [uno, taller, dos] = ["Miércoles uno", "Taller de grabado", "Miércoles dos"].map((x) => filas.find((f) => f.titulo === x));
+  // El taller: «···» y «Voy», en ese orden, pegados, de 44 cada uno, hermanos del enlace y sin que el enlace los pise.
+  assert.deepEqual(taller.botones.map((b) => b.nombre), ["Más acciones — Taller de grabado", "Voy — Taller de grabado"]);
+  for (const b of taller.botones) assert.ok(b.ancho >= 44 && b.alto >= 44 && b.suyo, JSON.stringify(b));
+  assert.equal(taller.botones[0].der, taller.botones[1].izq, "pegados: el título pierde solo el ancho de un botón");
+  assert.ok(taller.enlaceDer <= taller.botones[0].izq, JSON.stringify(taller));
+  // «Voy» no se mueve del borde: queda en la misma columna que en los otros renglones del día, que llevan solo «Voy».
+  assert.deepEqual(uno.botones.map((b) => b.nombre), ["Voy — Miércoles uno"]);
+  assert.deepEqual(dos.botones.map((b) => b.nombre), ["Voy — Miércoles dos"]);
+  assert.equal(taller.botones[1].der, uno.botones[0].der);
+  assert.equal(taller.botones[1].izq, uno.botones[0].izq);
+  assert.ok(taller.tituloAncho >= 150, `al título le quedan ${taller.tituloAncho} px a 390`);
+  // La sesión dice cuál es.
+  assert.match(await mie.locator("li", { hasText: "Taller de grabado" }).innerText(), /Sesión 2 de 3/);
+});
+
+test("a un taller que ya empezó: «Ya fui» saca de Inicio todas las sesiones que le faltan, el pie lo cuenta y «Deshacer» las devuelve", async (t) => {
+  const p = await abrir(t, "?modo=taller");
+  const mie = await abrirDia(p, "mié 9 de dic");
+  await tocar(p, mie.getByRole("button", { name: "Más acciones — Taller de grabado" }));
+  const hoja = p.getByRole("dialog", { name: "Más acciones" });
+  await hoja.waitFor();
+  assert.equal(await hoja.getByRole("heading").innerText(), "Taller de grabado");
+  assert.deepEqual(await hoja.locator("ul button b").allInnerTexts(), ["Ya fui", "No me interesa"]);
+  await tocar(p, hoja.getByRole("button", { name: /^Ya fui/ }));
+  await hoja.waitFor({ state: "detached" });
+  // Se va del miércoles y del jueves (donde queda el otro taller); el resumen del día baja.
+  await p.waitForFunction(() => !document.body.innerText.includes("Taller de grabado\n"));
+  assert.equal(await p.getByRole("link", { name: /Taller de grabado/ }).count(), 0);
+  assert.equal(await diaPlegado(p, "mié 9 de dic").locator("summary small").innerText(), "2 eventos · 4:00–8:00 pm");
+  assert.equal(await diaPlegado(p, "jue 10 de dic").locator("summary small").innerText(), "1 evento · 5:00 pm");
+  assert.equal(await textoPie(p), "Ya fuiste a 1 · Ver");
+  assert.deepEqual(JSON.parse(await p.evaluate(() => localStorage.getItem("somosnosotros:respuestas-evento"))).t1.r, "fui");
+  // «Deshacer» en el aviso: vuelven sus dos sesiones.
+  const aviso = p.getByRole("status").filter({ hasText: "Ya fuiste a «Taller de grabado»" });
+  await tocar(p, aviso.getByRole("button", { name: "Deshacer" }));
+  await diaPlegado(p, "mié 9 de dic").getByText("Taller de grabado", { exact: true }).waitFor();
+  assert.equal(await diaPlegado(p, "jue 10 de dic").locator("summary small").innerText(), "2 eventos · 5:00 pm");
+  assert.equal(await textoPie(p), null);
+});
+
+test("a un taller que no ha empezado solo se le puede decir «No me interesa»; con exposiciones, el pie y «Ver» lo cuentan junto a ellas", async (t) => {
+  const p = await abrir(t, "?modo=taller");
+  const jue = await abrirDia(p, "jue 10 de dic");
+  await tocar(p, jue.getByRole("button", { name: "Más acciones — Taller de barro" }));
+  const hoja = p.getByRole("dialog", { name: "Más acciones" });
+  await hoja.waitFor();
+  assert.deepEqual(await hoja.locator("ul button b").allInnerTexts(), ["No me interesa"]);
+  await tocar(p, hoja.getByRole("button", { name: /^No me interesa/ }));
+  await hoja.waitFor({ state: "detached" });
+  await p.locator("p", { hasText: "Quitaste 1 · Ver" }).waitFor();
+  // El viernes solo tenía ese taller: el día entero deja de salir.
+  assert.equal(await diaPlegado(p, "vie 11 de dic").count(), 0);
+  await contestar(p, "Ecos de papel", "Ya fui");
+  await p.locator("p", { hasText: "Ya fuiste a 1 · quitaste 1 · Ver" }).waitFor();
+  await tocar(p, pie(p).getByRole("button", { name: "Ver lo que ya no sale en tu Inicio" }));
+  const lista = p.getByRole("dialog", { name: "Ya no salen en tu Inicio" });
+  await lista.waitFor();
+  assert.deepEqual(await lista.locator("ul > li").evaluateAll((ls) => ls.map((l) => [l.querySelector("b").innerText, l.querySelector("small").innerText])), [["Ecos de papel", "Ya fuiste"], ["Taller de barro", "No te interesa"]]);
+  await tocar(p, lista.getByRole("button", { name: "Deshacer — Taller de barro" }));
+  await diaPlegado(p, "vie 11 de dic").waitFor();
+  assert.equal(await textoPie(p), "Ya fuiste a 1 · Ver");
+});
+
+test("a una exposición que todavía no abre solo se le puede decir «No me interesa»; a las abiertas, las dos", async (t) => {
+  const p = await abrir(t, "?modo=expo-por-abrir");
+  await bloqueExpos(p).waitFor();
+  const boton = p.locator('button[aria-label="Más acciones — Luz de enero"]');
+  assert.equal(await boton.count(), 1);
+  // Si quedó plegada, se abre «Siguen abiertas» para tocarla.
+  if (!(await boton.isVisible())) await tocar(p, p.locator("details", { has: boton }).locator("summary"));
+  await boton.evaluate((b) => b.scrollIntoView({ block: "center" }));
+  await tocar(p, boton);
+  const hoja = p.getByRole("dialog", { name: "Más acciones" });
+  await hoja.waitFor();
+  assert.deepEqual(await hoja.locator("ul button b").allInnerTexts(), ["No me interesa"]);
+  await tocar(p, hoja.getByRole("button", { name: "Cerrar" }));
+  await hoja.waitFor({ state: "detached" });
+  // De vuelta al centro: tras desplazar hasta la otra, esta puede quedar bajo la cabecera fija.
+  await mas(p, "Ecos de papel").evaluate((b) => b.scrollIntoView({ block: "center" }));
+  await tocar(p, mas(p, "Ecos de papel"));
+  await hoja.waitFor();
+  assert.deepEqual(await hoja.locator("ul button b").allInnerTexts(), ["Ya fui", "No me interesa"]);
+});
+
+test("sin exposiciones en la ciudad, el pie de lo contestado va solo y «Ver» deshace", async (t) => {
+  const p = await abrir(t, "?modo=solo-taller");
+  const mie = await abrirDia(p, "mié 9 de dic");
+  assert.equal(await p.getByRole("heading", { name: /^Exposiciones/ }).count(), 0);
+  assert.equal(await textoPie(p), null);
+  await tocar(p, mie.getByRole("button", { name: "Más acciones — Taller de grabado" }));
+  const hoja = p.getByRole("dialog", { name: "Más acciones" });
+  await tocar(p, hoja.getByRole("button", { name: /^No me interesa/ }));
+  await hoja.waitFor({ state: "detached" });
+  await p.locator("p", { hasText: "Quitaste 1 · Ver" }).waitFor();
+  assert.equal(await p.getByRole("heading", { name: /^Exposiciones/ }).count(), 0, "el pie no trae un bloque vacío");
+  const ver = pie(p).getByRole("button", { name: "Ver lo que ya no sale en tu Inicio" });
+  await ver.evaluate((b) => b.scrollIntoView({ block: "center" }));
+  await tocar(p, ver);
+  const lista = p.getByRole("dialog", { name: "Ya no salen en tu Inicio" });
+  await tocar(p, lista.getByRole("button", { name: "Deshacer — Taller de grabado" }));
+  await lista.waitFor({ state: "detached" });
+  await diaPlegado(p, "mié 9 de dic").getByText("Taller de grabado", { exact: true }).waitFor();
+  assert.equal(await textoPie(p), null);
 });
 
 test("Mañana abierto: el festival es un renglón que se abre en su sitio y «Ver 3 más» enseña el resto", async (t) => {

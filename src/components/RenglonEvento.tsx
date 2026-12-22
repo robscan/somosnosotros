@@ -21,7 +21,10 @@ type Props = {
   estado?: Asistencia;
   /** Con botón, "Voy" o "Vas" (OL-104, bitácora 139); sin él, el renglón es un enlace simple. */
   boton?: EstadoBotonRenglon;
-  /** Otra acción en el sitio del botón, cuando el renglón no lleva «Voy»: el «···» de una exposición en Inicio (OL-543). Hermana del enlace. */
+  /**
+   * Otra acción a la derecha, hermana del enlace: el «···» de Inicio (OL-543). Sin `boton` va en su sitio (una exposición no lleva «Voy»); con él,
+   * a su izquierda (un taller en los días: «···» y «Voy», que no se mueve del borde, como en los demás renglones del día).
+   */
   accion?: ReactNode;
   /**
    * Muestra el día además de la hora ("jue 8 de oct · 7:00 pm"). Solo lo pide la pestaña Nuevos, donde el encabezado dice
@@ -74,13 +77,30 @@ export default function RenglonEvento({ evento: e, sinSitio = false, estado = nu
   const cuando = dado ?? (e.clase === "exposicion" || (e.clase === "festival" && !festivalComoEvento(e)) ? cuandoDeTarjeta(e) : undefined);
   // Un evento de varios días dice sus días y su horario de cada día; la lista lo ubica en el día en que empieza.
   const varios = cuandoDeVarios(e);
+  const dosAcciones = Boolean(boton && accion);
   const ademas = [cancelado ? null : (nota ?? notaDeClase(e)), textoParte(e), costoEnLista(e.precio), e.van !== null && e.van > 0 ? `${e.van} ${e.van === 1 ? "va" : "van"}` : null].filter(Boolean).join(" · ");
   return (
-    <Renglon href={hrefEvento(e)} foto={fotoDeEvento(e)} titulo={e.titulo} accion={boton ? <BotonRenglon {...boton} /> : accion}>
-      {/* Con «···» (una exposición en Inicio, OL-543) el cuándo es una nota larga («Últimos días · hasta el sáb 10 de oct») y el botón le quita
+    <Renglon
+      href={hrefEvento(e)}
+      foto={fotoDeEvento(e)}
+      titulo={e.titulo}
+      accion={
+        boton && accion ? (
+          <>
+            {accion}
+            <BotonRenglon {...boton} />
+          </>
+        ) : boton ? (
+          <BotonRenglon {...boton} />
+        ) : (
+          accion
+        )
+      }
+    >
+      {/* Con «···» (una exposición o un taller en Inicio, OL-543) el cuándo puede ser una nota larga («Últimos días · hasta el sáb 10 de oct») y el botón le quita
           sitio: en un iPhone se recortaba la fecha. Ahí el cuándo va entero (parte renglón solo si él no cabe; lo demás cede como siempre). Con
           algo delante del cuándo («Te interesa», «Se canceló») la línea es texto corrido, que tampoco pierde nada (como OL-528). */}
-      <span className={!boton && accion ? (estado === "me_interesa" || cancelado ? renglonCss.corrido : renglonCss.cuandoEntero) : undefined}>
+      <span className={accion ? (estado === "me_interesa" || cancelado ? renglonCss.corrido : renglonCss.cuandoEntero) : undefined}>
         {estado === "me_interesa" && <Chip variante="estado">Te interesa</Chip>}
         {!horas && (conDia || varios || cuando) ? <IconoCalendario width={15} height={15} /> : <IconoReloj width={15} height={15} />}
         {cancelado && <SeCancelo />}
@@ -88,8 +108,15 @@ export default function RenglonEvento({ evento: e, sinSitio = false, estado = nu
           {cancelado && "· "}
           {cuando ?? varios ?? `${conDia ? `${diaCorto(e.inicio, new Date(), e.zona)} · ` : ""}${horaDelRenglon(e)}`}
         </b>
-        {ademas && <span>· {ademas}</span>}
+        {ademas && !dosAcciones && <span>· {ademas}</span>}
       </span>
+      {/* Con dos acciones (un taller: «···» y «Voy») a la línea del cuándo le quedan unos 160 px a 390 y «Sesión 1 de 3» se cortaba en «Sesión 1 de
+          …»: lo demás baja a su propia línea, alineado con la hora. */}
+      {dosAcciones && ademas && (
+        <span className={renglonCss.bajoElCuando}>
+          <span>{ademas}</span>
+        </span>
+      )}
       {!sinSitio && (
         <span>
           <IconoPin width={15} height={15} />

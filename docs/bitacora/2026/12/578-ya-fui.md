@@ -71,20 +71,40 @@ teléfono.» La frase de qué se borra con la cuenta lo incluye y la fecha de ac
    todo sigue en una línea. Con «Te interesa» o «Se canceló» delante, la línea va como texto corrido (la clase `corrido` que ya existía,
    OL-528).
 
-## Lo que NO se construyó: «Ya fui» a un taller dentro de Inicio (pregunta para el founder)
+## «Ya fui» a un taller dentro de Inicio: decidido y construido (segundo commit)
 
-El pedido dice «a una exposición o taller». Lo firmado pone el «···» solo en lo que dura, que en Inicio son las exposiciones. Un taller sale en
-Inicio por sesiones: en «Hoy» como tarjeta (sin botones, OL-525) y en cada día como renglón, con «Voy» a la derecha. No hay diseño firmado para
-contestar ahí, así que no se inventó. Hoy «Ya fui» a un taller se dice **en su ficha**, y sus sesiones siguen saliendo en Inicio.
+El pedido dice «a una exposición o taller». Lo firmado pone el «···» solo en lo que dura, que en Inicio son las exposiciones; para el taller no
+había diseño, así que el primer commit lo dejó solo en su ficha y se le preguntó al founder: «¿Cómo se dice «Ya fui» a un taller dentro de
+Inicio?», con dos salidas: dejarlo solo en su ficha, o «···» también en sus renglones de cada día, junto a «Voy».
 
-Opciones:
+**Respuesta del founder (2026-12-22): «“···” en sus renglones».** Se construyó eso:
 
-- **A. Dejarlo así.** «Ya fui» a un taller solo en su ficha; Inicio no cambia para los talleres.
-- **B. «···» también en los renglones de taller de cada día**, junto a «Voy», con las mismas dos opciones; al contestar, salen de Inicio las
-  sesiones que le faltan a ese taller. Las tarjetas de «Hoy» siguen sin botones.
+- **El renglón.** Un taller sale en Inicio por sesiones, una en cada día. Cada uno de esos renglones lleva ahora dos botones: «···» y, a su
+  derecha, el «Voy» de siempre. «Voy» no se mueve del borde (queda en la misma columna que en los demás renglones del día) y los dos van pegados,
+  de 44 × 44 cada uno, hermanos del enlace: al título le quitan solo el ancho de un botón. Lo demás del día (conciertos, charlas) sigue con «Voy»
+  solo. Las tarjetas de «Hoy» siguen sin botones; cuando «Hoy» trae tan poco que sale como lista, el renglón del taller sí lleva los dos.
+- **La hoja.** La misma de las exposiciones, con el título del taller. **«Ya fui» solo sale si el taller ya empezó** (no se puede haber ido a
+  algo que no ha empezado); antes de eso la hoja trae solo «No me interesa». Por la misma razón, una exposición del bloque que todavía no abre
+  (el bloque enseña también las que abren esta semana) ofrece ahora solo «No me interesa»: es la misma regla de la ficha, que tampoco le pone
+  «Ya fui» hasta que abre. En el primer commit Inicio ofrecía las dos también a esas.
+- **Al contestar** salen de Inicio **todas las sesiones que le faltan** a ese taller: de «Hoy» y de cada día. El resumen del día baja («3 eventos»
+  pasa a «2 eventos») y un día que solo tenía ese taller deja de salir. Sale el aviso con «Deshacer», que las devuelve todas. Lo mismo pasa si
+  se contestó desde la ficha.
+- **El pie.** «Ya fuiste a 1 · quitaste 2 · Ver» cuenta ahora también los talleres contestados, junto a las exposiciones, y «Ver» los lista con su
+  «Deshacer». Sigue en su sitio, bajo «Exposiciones»; en una ciudad sin exposiciones va solo en ese mismo lugar.
 
-Recomendación del operador: **B, como pieza siguiente**, después de que el founder pruebe esta en su iPhone. Es lo que hace que Inicio responda
-también con los talleres (uno de ocho sesiones sale ocho días). Cuesta un segundo botón en esos renglones: el título pierde sitio, sobre todo a 320.
+**Decisiones de esta parte, por confirmar con el founder** (no había dibujo):
+
+8. **«···» a la izquierda de «Voy».** «Voy» es lo que más se toca y se queda donde la mano ya lo busca.
+9. **La sesión y el precio bajan a su propia línea** en los renglones con dos botones. Junto a la hora ya no cabían: a 390 «Sesión 1 de 3» se
+   cortaba en «Sesión 1 de …». Ahora el renglón del taller tiene una línea más (hora / «Sesión 1 de 3 · $300» / lugar). Los renglones con un solo
+   botón no cambian.
+10. **A 320 se pierde texto**: al título le quedan 112 px; «Taller de grabado en linóleo» termina en «grabado en…» y el precio se corta
+    («Sesión 1 de 3 · …»). La hora, el número de sesión y el lugar se leen enteros. Es lo que cuesta el segundo botón en el teléfono más angosto.
+11. **Una exposición que todavía no abre no ofrece «Ya fui» en Inicio** (solo «No me interesa»), igual que en su ficha. El prototipo firmado
+    solo dibujaba exposiciones ya abiertas.
+12. **Los talleres cuentan en el pie que está bajo «Exposiciones».** Es el único sitio donde hoy se ve y se deshace lo contestado; si el founder
+    quiere otro lugar para lo de los talleres, se mueve.
 
 ## Qué cambió en el código
 
@@ -104,6 +124,16 @@ también con los talleres (uno de ocho sesiones sale ocho días). Cuesta un segu
   `scripts/ops/auditoria-ui/capturar-ya-fui.mjs` (nuevo) y su párrafo en el README.
 - `src/components/BotonesSinParpadeo.componentes.test.mjs`: su simulación de las acciones de evento no conocía `responderEvento` y dejaba de
   compilar; se le añadió.
+
+Segundo commit (el taller en Inicio):
+
+- `src/lib/portadaInicio.ts`: `diasSinLoContestado` quita de la lista de la portada las sesiones de lo contestado y lo devuelve una vez.
+- `src/components/inicio/PortadaPorTiempo.tsx`: el «···» de un taller en sus renglones de día; «Ya fui» solo si ya empezó (o, la exposición, si
+  ya abrió); el pie cuenta exposiciones y talleres.
+- `src/components/RenglonEvento.tsx` y `src/components/ui/Renglon.module.css`: un renglón puede llevar dos acciones (una columna más en la
+  rejilla, sin anidar nada) y entonces lo demás baja a su línea.
+- `src/components/inicio/RespuestasExposicion.tsx`: la hoja puede salir sin «Ya fui».
+- `scripts/ops/auditoria-ui/capturar-ya-fui.mjs` y su párrafo del README: el recorrido del taller en Inicio.
 
 ## Verificación
 
@@ -125,6 +155,21 @@ también con los talleres (uno de ocho sesiones sale ocho días). Cuesta un segu
   lo que dice su presupuesto, en tres corridas. No se tocaron.
 - `capturar-ya-fui.mjs` contra el respaldo: 92 comprobaciones, todas pasan (posiciones, toques de 44 o más, contador, pie, aviso que no tapa
   las pastillas, persistencia con cuenta tras recargar, fecha sin recortar con la letra del iPhone).
+
+**Del segundo commit (el taller en Inicio), con el código final:**
+
+- `npm run lint`: 0 errores (los mismos 2 avisos ajenos). `npm run typecheck`: bien.
+- `npm test`: 340 archivos, 5 438 pruebas pasan (4 nuevas: las sesiones de lo contestado salen de los días, se cuentan una vez, el día que
+  queda vacío deja de salir, lo que ya no saldría no cuenta).
+- Pruebas de componente con toques reales: Inicio 22 de 22 (5 nuevas: «···» a la izquierda de «Voy», de 44, pegados y sin que el enlace los
+  pise, con «Voy» en la misma columna que en los demás renglones; «Ya fui» a un taller empezado saca todas sus sesiones y «Deshacer» las
+  devuelve; a un taller sin empezar y a una exposición sin abrir, solo «No me interesa»; el pie y «Ver» con talleres y exposiciones juntos;
+  una ciudad sin exposiciones). La suite entera: 839 de 839.
+- `npm run inventario`: sin novedades. (Un primer intento pegaba los dos botones con un margen negativo y el inventario lo rechazó; se cambió
+  por una rejilla sin separación y un margen normal en el enlace. Mide lo mismo.)
+- `npm run medir`: 65 pantallas × 4 anchos, «sin novedades». Esta vez no hubo que anotar ningún presupuesto.
+- `capturar-ya-fui.mjs`: 120 comprobaciones, todas pasan (28 nuevas, del taller en Inicio a 390 y a 320).
+- `npm run test:db` no se repitió: este commit no toca la base ni su prueba.
 
 ## Capturas (`docs/rediseno/capturas-578/`)
 
@@ -152,6 +197,19 @@ demostración, cuatro exposiciones en San Luis). Cada una abierta y revisada; se
 - `14-letra-de-iphone-390` y `-375`: Inicio con la letra de fábrica del iPhone (17): la fecha larga parte renglón bajo su texto y las cortas
   siguen en una línea.
 
+Del taller en Inicio (segundo commit; reloj en el viernes 9 de octubre a las 7:00 pm, con el taller ya empezado, salvo la 18):
+
+- `15-taller-con-mas-390` y `-320`: «Hoy · 1» con el taller como renglón: «···» y «Voy» pegados a la derecha, «Voy» en el borde como siempre;
+  hora en violeta, «Sesión 1 de 3 · $300» en su línea y «ACHE Galería» debajo. Abajo, «Exposiciones · 4» igual que antes. A 320 el título
+  termina en «grabado en…» y el precio se corta («Sesión 1 de 3 · …»).
+- `16-hoja-de-taller-390` y `-320`: la hoja con el título «Taller de grabado en linóleo» y las dos respuestas. A 320 las dos notas parten en
+  dos líneas, enteras.
+- `17-taller-tras-ya-fui-390` y `-320`: tras «Ya fui»: bajo «Siguen abiertas» sale el pie «Ya fuiste a 1 · Ver», el aviso «Ya fuiste a «Taller
+  de grabado en linóleo»» con «Deshacer» flota sobre la barra sin tapar el pie, y «Mañana · 1» ya no trae el taller. A 320 el aviso parte en
+  dos líneas.
+- `18-hoja-de-taller-sin-empezar-390`: miércoles 7, el taller empieza el viernes: sus renglones del viernes 9 y del domingo 11 llevan «···» y
+  «Voy», y la hoja trae solo «No me interesa». Los otros renglones («Cine de barrio», la charla) llevan solo «Voy», alineado con el del taller.
+
 **Contra lo firmado** (`capturas-554/10-menu-de-una-exposicion.png` y `11-ya-fui.png`, y el prototipo medido en el navegador): el «···» mide
 44×44 y termina en x = 370 (igual); la hoja lleva el título y dos renglones de 59 de alto (igual); el pie va después de «Siguen abiertas», a
 20 del borde, en gris de 15 con «Ver» en violeta y negrita (igual); el aviso mide 350×52 y flota a y = 720 (igual); la nota de la exposición va
@@ -165,10 +223,14 @@ ficha, ni el caso de la letra más grande; son las decisiones 5, 6 y 7 de arriba
 - **La base real.** La migración no se aplicó; los permisos se probaron en PostgreSQL local (`test:db`) y el flujo con cuenta contra el
   respaldo local, que imita a Supabase.
 - **`npm run medir` y las capturas** se corrieron en una copia de la carpeta sin `.env` (los scripts se niegan a correr donde hay uno), con el
-  mismo código.
+  mismo código. El segundo commit se hizo y se verificó entero en un árbol de trabajo aparte de la rama `ya-fui` (también sin `.env`), porque
+  la carpeta principal había vuelto a `main`.
+- **El taller en Inicio con muchas sesiones o con «Hoy» en tarjetas.** El respaldo trae un taller de tres sesiones y «Hoy» con un solo evento
+  (sale como lista). Que las tarjetas de «Hoy» no lleven botones se sabe por el código (no se tocaron), no por una captura con el taller ahí.
 
 ## Pendiente
 
 - Revisión del gestor y «publica» del founder. Al publicar: **primero la migración, luego el código**.
 - Que el founder confirme «Ver» (la hoja en Inicio) y qué es «tu historial».
-- Su respuesta sobre el taller en Inicio (A o B).
+- Que el founder vea el taller en Inicio en su iPhone y confirme las decisiones 8 a 12 (dónde va el «···», la línea propia de la sesión, lo
+  que se corta a 320, la exposición que aún no abre y que los talleres cuenten en el pie de «Exposiciones»).

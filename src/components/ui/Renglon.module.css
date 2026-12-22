@@ -77,6 +77,15 @@
 .lista > a:not(.frente) {
   color: var(--primario);
 }
+/* Dos acciones (OL-543: el «···» de un taller a la izquierda de su «Voy»): una columna más, y las dos pegadas una a la otra (cada una mide un
+   control, 44: entre sus iconos ya queda aire), para quitarle al título lo menos posible. */
+.lista:has(> .frente + * + *) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 0;
+}
+.lista:has(> .frente + * + *) > .frente {
+  margin-right: var(--espacio-3);
+}
 /* El sitio del botón mientras llega (`accionEnEspera`): del ancho del botón (ui/BotonRenglon, un control), sin alto ni nada que ver. */
 .accionEnEspera {
   width: var(--control);
@@ -173,6 +182,11 @@
 }
 .frente > small > .cuandoEntero > svg {
   margin-top: calc((1lh - 1em) / 2);
+}
+/* Lo demás de un evento en su propia línea, bajo el cuándo y alineado con su texto (OL-543: un taller con «···» y «Voy»; «Sesión 1 de 3 · $300»
+   no cabe ya junto a la hora). Sin icono: deja libre el sitio del icono de arriba y su aire. */
+.frente > small > .bajoElCuando {
+  padding-left: calc(1em + var(--espacio-1));
 }
 /* La línea del estado (OL-506, prototipo firmado `publicar-sin-recargar.html`): lo que está pasando ahora con el renglón, en su color y con su
    marca (el anillo de ui/Girando o la palomita, de 1em, en el primer renglón si la línea se parte). Solo esa línea se tiñe; manda sobre el pulsado

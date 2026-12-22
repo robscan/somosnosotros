@@ -14,6 +14,7 @@ import {
   destacadosVigentes,
   diaAbierto,
   diasDeLaPortada,
+  diasSinLoContestado,
   MINIMO_EXPOSICIONES_A_LA_VISTA,
   exposicionesDeLaPortada,
   MINIMO_HOY_CARRIL,
@@ -26,6 +27,7 @@ import {
   textoExposiciones,
   ventanaDeDias,
 } from "@/lib/portadaInicio";
+import { puedeDecirYaFui } from "@/lib/respuestasEvento";
 import { tarjetaDeInicio } from "@/lib/tarjetaInicio";
 import BloqueFestival from "../BloqueFestival";
 import Destacados from "../Destacados";
@@ -87,20 +89,33 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
   const marcos = marcosDe(datos.eventos);
   const destacados = destacadosVigentes(datos.destacados, ahora);
   const festival = nombreDeFestival(datos.eventos);
-  const lista = listarAgenda(datos, SIN_FILTROS, undefined, ahora);
-  const dias = diasDeLaPortada(lista, hoy, ahora);
-  const ventana = ventanaDeDias(dias.siguientes.map((g) => g.clave), hoy, estado.semanas);
-  // Lo que la persona contestó (OL-543): con cuenta, lo de la base; sin ella, lo del teléfono. Sale de «Exposiciones» y de «Recién anunciado».
+  // Lo que la persona contestó (OL-543): con cuenta, lo de la base; sin ella, lo del teléfono. Sale de «Exposiciones», de «Recién anunciado» y,
+  // un taller, de «Hoy» y de los días con todas las sesiones que le faltan.
   const contestado = useRespuestasEvento(datos.respuestas, avisos?.cuenta ?? null, canal);
+  const sinContestar = diasSinLoContestado(listarAgenda(datos, SIN_FILTROS, undefined, ahora), contestado.respuestas);
+  const dias = diasDeLaPortada(sinContestar.lista, hoy, ahora);
+  const ventana = ventanaDeDias(dias.siguientes.map((g) => g.clave), hoy, estado.semanas);
   const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados, MINIMO_EXPOSICIONES_A_LA_VISTA, contestado.respuestas);
   const recien = tarjetasRecien(recienAnunciado(datos.eventos, ventana.primerBloque, ahora).filter((e) => !contestado.respuestas[e.id]), datos.eventos, ahora);
-  /** El «···» de una exposición: al contestar, si le interesaba, deja de estar entre lo pendiente (y «Deshacer» se lo repone). */
-  const masDe = (e: EventoAgenda) => <MenuExposicion titulo={e.titulo} onResponder={(valor) => contestado.responder(e, valor, asistencia.estado(e.id) === "me_interesa")} />;
+  /**
+   * El «···» de una exposición o de un taller: al contestar, si le interesaba, deja de estar entre lo pendiente (y «Deshacer» se lo repone).
+   * `yaFui`: si «Ya fui» tiene sentido (`puedeDecirYaFui`: una exposición que ya abrió, un taller que ya empezó); si no, la hoja ofrece solo «No me
+   * interesa» (el bloque también trae las exposiciones que abren esta semana).
+   */
+  const masDe = (e: Pick<EventoAgenda, "id" | "titulo">, yaFui: boolean) => <MenuExposicion titulo={e.titulo} yaFui={yaFui} onResponder={(valor) => contestado.responder(e, valor, asistencia.estado(e.id) === "me_interesa")} />;
   const botonDe = (e: EventoAgenda) => (soloInteres(e.clase, festivalComoEvento(e)) ? undefined : asistencia.boton(e));
+  /** El «···» de un taller en un día. El renglón es una sesión, con su propia hora: si el taller ya empezó lo dice el evento entero. */
+  function masDeTaller(sesion: Pick<EventoAgenda, "id" | "titulo" | "clase">): ReactNode {
+    if (sesion.clase !== "taller") return undefined;
+    const taller = datos.eventos.find((x) => x.id === sesion.id);
+    return masDe(sesion, taller !== undefined && puedeDecirYaFui(taller, ahora));
+  }
+  // El pie cuenta todo lo contestado que seguiría saliendo: exposiciones y talleres, cada uno una vez.
+  const contestadas = [...expos.contestadas, ...sinContestar.contestadas.filter((c) => !expos.contestadas.some((x) => x.evento.id === c.evento.id))];
 
-  /** Un renglón de un día: el evento con su «Voy», o el festival con sus actos de ese día, que se abre ahí mismo. */
+  /** Un renglón de un día: el evento con su «Voy» (y, un taller, con su «···»), o el festival con sus actos de ese día, que se abre ahí mismo. */
   function pieza(p: PiezaDelDia<EventoAgenda>, dia: string): ReactNode {
-    if (p.tipo === "renglon") return <RenglonEvento key={claveDe(p.evento)} evento={p.evento} estado={asistencia.estado(p.evento.id)} boton={botonDe(p.evento)} />;
+    if (p.tipo === "renglon") return <RenglonEvento key={claveDe(p.evento)} evento={p.evento} estado={asistencia.estado(p.evento.id)} boton={botonDe(p.evento)} accion={masDeTaller(p.evento)} />;
     const clave = `${p.marco.id}:${dia}`;
     return <BloqueFestival key={clave} marco={p.marco} actos={p.actos} esHoy={dia === hoy} estado={asistencia.estado} boton={asistencia.boton} plegado={{ abierto: estado.festivales.includes(clave), onCambiar: (si) => onEstado({ ...estado, festivales: con(estado.festivales, clave, si) }), resumen: resumenDeFestival(p.actos) }} />;
   }
@@ -126,24 +141,25 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
   }
 
   function bloqueExposiciones(): ReactNode {
-    if (expos.total === 0 && expos.contestadas.length === 0) return null;
+    // Sin exposiciones, el pie va solo en el mismo sitio (lo contestado fue un taller).
+    if (expos.total === 0 && expos.contestadas.length === 0) return <PieRespuestas contestadas={contestadas} onQuitar={contestado.quitar} />;
     return (
       <>
         <Grupo titulo="Exposiciones" aparte cuenta={expos.total} detalle={expos.total === 1 ? "1" : undefined}>
           {expos.aLaVista.map(({ evento: e, motivo }) => (
-            <RenglonEvento key={e.id} evento={e} cuando={cuandoDeExposicion(e, motivo, ahora) ?? undefined} estado={asistencia.estado(e.id)} accion={masDe(e)} />
+            <RenglonEvento key={e.id} evento={e} cuando={cuandoDeExposicion(e, motivo, ahora) ?? undefined} estado={asistencia.estado(e.id)} accion={masDe(e, puedeDecirYaFui(e, ahora))} />
           ))}
         </Grupo>
         {expos.plegadas.length > 0 && (
           <Plegado titulo="Siguen abiertas" cuenta={textoExposiciones(expos.plegadas.length)} vigente abierto={estado.siguen} onCambiar={(si) => onEstado({ ...estado, siguen: si })}>
             <ul>
               {expos.plegadas.map((e) => (
-                <RenglonEvento key={e.id} evento={e} estado={asistencia.estado(e.id)} accion={masDe(e)} />
+                <RenglonEvento key={e.id} evento={e} estado={asistencia.estado(e.id)} accion={masDe(e, puedeDecirYaFui(e, ahora))} />
               ))}
             </ul>
           </Plegado>
         )}
-        <PieRespuestas contestadas={expos.contestadas} onQuitar={contestado.quitar} />
+        <PieRespuestas contestadas={contestadas} onQuitar={contestado.quitar} />
       </>
     );
   }
