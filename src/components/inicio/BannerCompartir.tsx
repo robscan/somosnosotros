@@ -24,6 +24,7 @@ const DE = "compartir-app";
  * banner de compartir no se oculte al compartir una vez. Si se cierra se vuelve a abrir al siguiente inicio de sesión»), compartir no lo quita y
  * la × lo esconde solo hasta la siguiente vez que se abre la app (antes: tras compartir no volvía y la × descansaba 30 días, OL-397). El servidor
  * no sabe nada: se decide tras el primer pintado (como «lo nuevo» de Nuevos eventos), así que mientras no sale no ocupa nada.
+ * Desde OL-542 (founder, 2026-12-22: «Hay que bajar ese banner hasta abajo, se ve como spam») va al final de la portada, bajo «Ver más días».
  *
  * «Compartir»: la hoja del teléfono (`navigator.share`) con somosnosotros.org; sin ella (escritorio), copia el enlace y avisa «Enlace copiado». El
  * banner se queda. Si la persona cancela la hoja, no cuenta como compartido. Los avisos van por el canal único de Inicio (`PantallaConAviso`, OL-284).

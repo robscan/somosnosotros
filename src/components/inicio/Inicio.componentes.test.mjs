@@ -1,7 +1,7 @@
 /**
  * Prueba de componente de Inicio por tiempo (OL-521, prototipo firmado «Inicio que responde»): `Inicio` real, con su `Cabecera`, la portada y sus
- * estilos, el reloj fijo el lunes 7 de diciembre de 2026 a las 12:00 en la ciudad. Cubre el orden de la portada (Hoy, el banner, Exposiciones, Recién
- * anunciado, el día siguiente abierto y el resto plegado), que no queda ningún carril viejo, las tarjetas de Hoy sin ningún botón encima del cartel (OL-525),
+ * estilos, el reloj fijo el lunes 7 de diciembre de 2026 a las 12:00 en la ciudad. Cubre el orden de la portada (Hoy, Exposiciones, Recién
+ * anunciado, el día siguiente abierto, el resto plegado y, al final, el banner para compartir: OL-542), que no queda ningún carril viejo, las tarjetas de Hoy sin ningún botón encima del cartel (OL-525),
  * también con sesión y un evento de hoy ya marcado «Voy», las notas de las exposiciones y «Siguen abiertas», el festival que se abre en su sitio, «Ver N más», un día plegado con su resumen, «Ver más
  * días», Cuándo filtrando la misma pantalla y la ciudad sin eventos (OL-454). Todos los toques, de verdad: clic por coordenadas en el centro del control.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
@@ -143,8 +143,17 @@ test("el orden de la portada y ningún carril viejo", async (t) => {
   for (const x of ["Hoy", "Exposiciones", "Siguen abiertas", "Recién anunciado", "Mañana", "mié 9 de dic"]) assert.ok(pos(x) >= 0, `falta «${x}»: ${orden.join(" | ")}`);
   assert.ok(pos("Hoy") < pos("Exposiciones") && pos("Exposiciones") < pos("Siguen abiertas") && pos("Siguen abiertas") < pos("Recién anunciado") && pos("Recién anunciado") < pos("Mañana") && pos("Mañana") < pos("mié 9 de dic"), orden.join(" | "));
   for (const viejo of ["Ahora", "Destacados", "Tus planes", "Esta semana", "Festivales y expos", "Más adelante", "Lugares de la semana", "Artistas destacadxs", "Artistas de la semana", "Para visitar"]) assert.equal(pos(viejo), -1, `«${viejo}» ya no está en Inicio`);
-  // El banner para compartir, tras Hoy (OL-387); con eventos, sin el llamado a publicar.
-  await p.getByRole("region", { name: "Comparte la app" }).waitFor();
+  // El banner para compartir, al final de la portada: después de todos los bloques y de «Ver más días» (OL-542; founder, 2026-12-22: «Hay que bajar
+  // ese banner hasta abajo, se ve como spam»; antes iba tras Hoy, OL-387). Con eventos, sin el llamado a publicar.
+  const banner = p.getByRole("region", { name: "Comparte la app" });
+  await banner.waitFor();
+  const antesDelBanner = await banner.evaluate((b) => {
+    const va = (x) => !!x && !!(x.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const titulos = [...document.querySelectorAll("h2")].filter((h) => !b.contains(h));
+    const verMas = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Ver más días");
+    return { titulos: titulos.length > 0 && titulos.every(va), verMas: va(verMas) };
+  });
+  assert.deepEqual(antesDelBanner, { titulos: true, verMas: true }, "el banner va después de todos los títulos y de «Ver más días»");
   assert.equal(await p.getByRole("heading", { name: /^¿Sabes de algo/ }).count(), 0);
   // Lo que está lejos de la semana espera tras «Ver más días».
   assert.equal(await p.getByText("El del domingo 20", { exact: true }).count(), 0);
