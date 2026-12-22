@@ -7,6 +7,7 @@ import { grupoDe } from "./series";
 import { tarjetaDeInicio } from "./tarjetaInicio";
 import { diaConMesDe, diaLocal, horaCorta, rangoDeReloj, reloj24 } from "./fechas";
 import { proximaOcurrencia } from "./ocurrencias";
+import type { RespuestaEvento, Respuestas } from "./respuestasEvento";
 
 /**
  * La portada de Inicio por tiempo (OL-521; prototipo firmado `docs/rediseno/prototipos/inicio-respuesta.html`, persona «1 · Primera visita», bitácora
@@ -178,9 +179,23 @@ export const MINIMO_EXPOSICIONES_A_LA_VISTA = 3;
  * «Mínimo fijo de tres»): si las que cumplen la regla son menos que `minimo`, suben a la vista las que faltan de entre las que siguen abiertas (las
  * que cierran antes), con el motivo «cierraAntes» y sin nota; a la vista siguen en orden de cierre. Inicio pide `MINIMO_EXPOSICIONES_A_LA_VISTA`;
  * con 0 (lo que usa Artistas) no sube ninguna.
+ *
+ * `respuestas` (OL-543; prototipo firmado, regla 4: «“···” en lo que dura, con “Ya fui” y “No me interesa”. Lo que se quita se va de tu Inicio, no
+ * de la app»): la exposición que la persona contestó sale del bloque, la marque o no y esté destacada o no: no cuenta en N ni a la vista ni
+ * plegada, y se devuelve aparte en `contestadas` (la que cierra antes primero) para el pie «Ya fuiste a 1 · quitaste 2 · Ver». Se quitan ANTES de
+ * aplicar `minimo`: si al contestar quedan menos de tres a la vista, sube otra de las que siguen abiertas.
  */
-export function exposicionesDeLaPortada<T extends Expo>(eventos: readonly T[], ahora: Date, marcada: (id: string) => boolean = () => false, destacadas: ReadonlySet<string> = new Set(), minimo = 0): { total: number; aLaVista: { evento: T; motivo: MotivoALaVista }[]; plegadas: T[] } {
-  const vigentes = exposicionesVigentes(eventos, ahora).toSorted(porCierre);
+export function exposicionesDeLaPortada<T extends Expo>(
+  eventos: readonly T[],
+  ahora: Date,
+  marcada: (id: string) => boolean = () => false,
+  destacadas: ReadonlySet<string> = new Set(),
+  minimo = 0,
+  respuestas: Respuestas = {},
+): { total: number; aLaVista: { evento: T; motivo: MotivoALaVista }[]; plegadas: T[]; contestadas: { evento: T; respuesta: RespuestaEvento }[] } {
+  const todas = exposicionesVigentes(eventos, ahora).toSorted(porCierre);
+  const contestadas = todas.flatMap((evento) => (respuestas[evento.id] ? [{ evento, respuesta: respuestas[evento.id] }] : []));
+  const vigentes = contestadas.length ? todas.filter((e) => !respuestas[e.id]) : todas;
   const aLaVista: { evento: T; motivo: MotivoALaVista }[] = [];
   const plegadas: T[] = [];
   for (const e of vigentes) {
@@ -195,7 +210,7 @@ export function exposicionesDeLaPortada<T extends Expo>(eventos: readonly T[], a
     else plegadas.push(e);
   }
   const suben = plegadas.splice(0, Math.max(0, minimo - aLaVista.length)).map((evento) => ({ evento, motivo: "cierraAntes" as const }));
-  return { total: vigentes.length, aLaVista: suben.length > 0 ? [...aLaVista, ...suben].toSorted((a, b) => porCierre(a.evento, b.evento)) : aLaVista, plegadas };
+  return { total: vigentes.length, aLaVista: suben.length > 0 ? [...aLaVista, ...suben].toSorted((a, b) => porCierre(a.evento, b.evento)) : aLaVista, plegadas, contestadas };
 }
 
 /**

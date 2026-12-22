@@ -1,0 +1,39 @@
+/* Lo contestado en «Exposiciones» de Inicio (OL-543; prototipo firmado «Inicio que responde», capturas 11 y 17).
+   1. El pie: «Ya fuiste a 1 · quitaste 2 · Ver» · 2. Un renglón de la hoja de lo contestado, con su «Deshacer». */
+
+/* 1. Una línea quieta bajo el bloque (las reglas `p-quieto` y `p-pie` del prototipo): en gris y chica, con el aire de los lados de la pantalla.
+   «Ver» es el único control: texto en el color de acción, y su `::before` lleva el toque a 44 sin mover la línea. */
+.pie {
+  margin: var(--espacio-3) var(--gutter) 0;
+  color: var(--texto-suave);
+  font-size: var(--letra-sm);
+  line-height: 1.4;
+}
+.pie > button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primario);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pie > button::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--espacio-3));
+}
+
+/* 2. El renglón de ajuste de siempre (icono | título y qué contestó | acción); su acción es «Deshacer», texto en el color de acción, de 44. */
+.contestada > button {
+  min-height: var(--toque-min);
+  padding: 0 var(--espacio-1);
+  border: 0;
+  background: none;
+  color: var(--primario);
+  font: inherit;
+  font-size: var(--letra-sm);
+  font-weight: 700;
+  cursor: pointer;
+}

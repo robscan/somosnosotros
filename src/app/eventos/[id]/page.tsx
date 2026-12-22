@@ -66,6 +66,7 @@ import { clienteServidor, usuarioActual } from "@/lib/supabase/servidor";
 import ContarVista from "./ContarVista";
 import { borrarEvento, cambiarVisibleEvento, publicarBorrador, type EstadoAsistencia } from "../acciones";
 import Asistencia from "./Asistencia";
+import { esRespuesta, puedeDecirYaFui, type RespuestaEvento } from "@/lib/respuestasEvento";
 import RenglonCancelado, { AvisoCancelado } from "./MarcarCancelado";
 import MetaSitio from "./MetaSitio";
 import QuienVa from "./QuienVa";
@@ -136,6 +137,21 @@ async function cargarMiEstado(id: string, miId: string | null): Promise<EstadoAs
 // Las tres consultas de "quién va" (nombres, cuántos van, el cartel de artistas) se piden una sola vez por petición
 // aunque se usen desde varios bloques diferidos (`KpiVan`, `ArtistasEvento` y `QuienVaDiferido`): `cache()` de React
 // las memoiza por argumento (gestión de cambios, OL-059, mismo patrón que `cargarLigadas` en la ficha de artista).
+/**
+ * Lo que la persona ya contestó a este evento (OL-543: «Ya fui» o «No me interesa»), para la pastilla «Ya fui». Solo se pide donde la ficha la
+ * ofrece y con sesión. Opcional: si no se pudo leer (o la tabla aún no existe en la base), nada, y la pastilla sale sin marcar.
+ */
+async function cargarMiRespuesta(id: string, miId: string | null): Promise<RespuestaEvento | null> {
+  if (!miId) return null;
+  const supabase = await clienteServidor();
+  try {
+    const { data } = (await supabase?.from("respuestas_evento").select("respuesta").eq("evento_id", id).eq("usuario_id", miId).maybeSingle()) ?? { data: null };
+    return esRespuesta(data?.respuesta) ? data.respuesta : null;
+  } catch {
+    return null;
+  }
+}
+
 const cargarAsistenciasCache = cache(cargarAsistencias);
 const cargarQuienCache = cache(cargarQuien);
 const cargarTotalVanCache = cache(async (id: string): Promise<number> => {
@@ -393,6 +409,9 @@ export default async function FichaEvento({ params, searchParams }: Params) {
   // difiere en `<Suspense>` (OL-161, bitácora 196) — la cabecera (foto, nombre, cuándo, dónde) no la espera. Solo mi
   // estado, para las pastillas, que sí se pintan al instante, se pide aquí (una fila, no la lista entera).
   const miEstado = await cargarMiEstado(e.id, actual?.perfil.id ?? null);
+  // «Ya fui» (OL-543): en una exposición que ya abrió o un taller que ya empezó, mientras la ficha no esté en pasado (ahí no hay pastillas).
+  const ofrecerYaFui = !consultaTrasFin && puedeDecirYaFui(e, new Date());
+  const miRespuesta = ofrecerYaFui ? await cargarMiRespuesta(e.id, actual?.perfil.id ?? null) : null;
   const esAdmin = actual?.perfil.rol === "admin";
   const destacable = esAdmin && puedeDestacarse({ visible: e.visible, paso, lugar: e.lugar }) ? await cargarDestacado("evento", e.id) : null;
   // OL-458: «Publicar en Instagram» en el «···», solo la administración y solo lo que está por venir (`sePuedePublicar`); un evento que ya pasó
@@ -1003,6 +1022,8 @@ export default async function FichaEvento({ params, searchParams }: Params) {
           correo={actual?.correo ? enmascararCorreo(actual.correo) : "tu correo"}
           llavePush={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""}
           soloInteres={soloInteres(clase, comoEvento)}
+          yaFui={ofrecerYaFui}
+          miRespuesta={miRespuesta}
         />
       )}
       {/* El aviso de «Se canceló» con Deshacer (OL-391): fuera del menú, que se cierra al tocar. */}

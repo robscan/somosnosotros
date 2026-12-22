@@ -110,6 +110,14 @@ medir` mide la lista y su hoja (s46, s47). `capturar-admin-instagram-codigo.mjs`
 hoja de ciudades, la hoja de vista previa, quitar una etiqueta, el texto, historia, publicar, la ficha y su «···», un evento pasado, la ubicación de
 una ciudad, escritorio) y mide los textos cortados a 320, 390 y 430. Respaldo en el puerto 8889. `capturar-admin-instagram.mjs` es la del prototipo.
 
+«Ya fui» y «No me interesa» (OL-543, bitácora 578): el respaldo guarda en memoria `respuestas_evento` (lo que la persona contesta; otro arranque
+empieza limpio) y, solo en las dos formas que usa `responderEvento`, quita y repone el «Me interesa» de quien contesta. `capturar-ya-fui.mjs
+<carpeta>` recorre con toques reales, a 390 y 320, el «···» de una exposición en Inicio (a la vista y en «Siguen abiertas»), su hoja, el aviso con
+«Deshacer», el pie y la hoja de «Ver», lo mismo con cuenta tras recargar, y «Ya fui» en la ficha de una exposición abierta y de un taller empezado
+(otro arranque con el reloj en el viernes 9 de octubre); también Inicio con la letra del iPhone (17) a 390 y 375 y `/privacidad`. Necesita
+`RESPALDO_ARTISTAS_SEMANA=1` (cuatro exposiciones en San Luis: tres a la vista y una plegada). Respaldo en el puerto 8897; `SIN_COMPILAR=1`
+reutiliza la compilación.
+
 El espejo a Facebook (OL-461, bitácora 493): el mismo `/graph/v23.0/…` hace de página de Facebook DE MENTIRA (`/{página}/photos` con o sin
 `published=false`, `/{página}/photo_stories` y el enlace de `<página>_<publicación>`), apunta en el registro lo que llega a la página (`  facebook:
 {url, message, published}`) y falla con `FACEBOOK_FALLA=permiso|imagen` o, sin reiniciar, con `/__falla-facebook?clave=permiso` (vacío la quita). Lo

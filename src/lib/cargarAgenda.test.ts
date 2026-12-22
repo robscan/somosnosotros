@@ -12,7 +12,7 @@ function banco(cambios: Record<string, Respuesta> = {}) {
   const datos: Record<string, Respuesta> = {
     eventos: { data: [fila] }, seguimientos: { data: [{ lugar_id: "lugar", artista_id: "artista" }] },
     asistencias: { data: [{ evento_id: "evento", estado: "voy" }] }, eventos_artistas: { data: [{ evento_id: "evento" }] },
-    van_por_evento: { data: [{ evento_id: "evento", n: 3 }] }, tira_destacados: { data: [] }, ...cambios,
+    van_por_evento: { data: [{ evento_id: "evento", n: 3 }] }, tira_destacados: { data: [] }, respuestas_evento: { data: [] }, ...cambios,
   };
   const resolver = (nombre: string) => datos[nombre] instanceof Error ? Promise.reject(datos[nombre]) : Promise.resolve(datos[nombre]);
   const from = vi.fn((nombre: string) => {
@@ -57,6 +57,23 @@ describe("Agenda distingue fallos de una lista vacía", () => {
   it.each(["seguimientos", "asistencias", "eventos_artistas"])("si falla %s con sesión, no inventa decisiones vacías", async (tabla) => {
     const traza = vi.spyOn(console, "warn").mockImplementation(() => {});
     await expect(cargarAgenda(CIUDAD_INICIAL, "cuenta-secreta", banco({ [tabla]: fallo }).cliente)).rejects.toThrow("No pudimos cargar la agenda.");
+    expect(JSON.stringify(traza.mock.calls)).not.toMatch(/privado|secreta/);
+  });
+  // OL-543: «Ya fui» y «No me interesa». Lo contestado es de quien mira y es opcional: si su lectura falla, la agenda sale igual.
+  it("con sesión trae lo contestado por evento y descarta lo que no entiende; sin sesión, null", async () => {
+    const b = banco({ respuestas_evento: { data: [{ evento_id: "evento", respuesta: "fui" }, { evento_id: "otro", respuesta: "no_me_interesa" }, { evento_id: "raro", respuesta: "tal vez" }] } });
+    expect((await cargarAgenda(CIUDAD_INICIAL, "cuenta-secreta", b.cliente)).respuestas).toEqual({ evento: "fui", otro: "no_me_interesa" });
+    expect(b.from).toHaveBeenCalledWith("respuestas_evento");
+    const sin = banco();
+    expect((await cargarAgenda(CIUDAD_INICIAL, null, sin.cliente)).respuestas).toBeNull();
+    expect(sin.from).not.toHaveBeenCalledWith("respuestas_evento");
+  });
+  it.each([fallo, new Error("correo@privado.test"), { data: null }])("si falla lo contestado (la tabla todavía no existe), la agenda sale completa y sin respuestas (%j)", async (respuesta) => {
+    const traza = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await cargarAgenda(CIUDAD_INICIAL, "cuenta-secreta", banco({ respuestas_evento: respuesta }).cliente);
+    expect(r.eventos).toHaveLength(1);
+    expect(r.asistencias).toEqual({ evento: "voy" });
+    expect(r.respuestas).toEqual({});
     expect(JSON.stringify(traza.mock.calls)).not.toMatch(/privado|secreta/);
   });
   it("los destacados son opcionales: un fallo no oculta los eventos", async () => {

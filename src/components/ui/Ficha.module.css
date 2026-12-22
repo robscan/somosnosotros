@@ -401,6 +401,18 @@
   margin-top: var(--espacio-6);
   transition: bottom var(--duracion-recogida, var(--duracion)) var(--curva);
 }
+/* Tres pastillas (un taller que ya empezó: «Ya fui», «Me interesa», «Voy»; OL-543): con menos aire dentro y entre ellas, para que quepan en una
+   línea en cualquier iPhone, marcadas o sin marcar. La que no lleva icono reparte su aire igual a los dos lados. Con la letra grande, como las
+   demás, van una sobre otra. */
+.flotantes[data-apretadas] {
+  gap: var(--espacio-1);
+}
+.flotantes[data-apretadas] > * {
+  --boton-relleno: 0 var(--espacio-4) 0 var(--espacio-3);
+}
+.flotantes[data-apretadas] > :not(:has(svg)) {
+  --boton-relleno: 0 var(--espacio-4);
+}
 
 /* 8. Lo que la página avisa antes del cuerpo: recién publicado (evidencia y la siguiente acción), un error, «oculta». */
 .avisos {

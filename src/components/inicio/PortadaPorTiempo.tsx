@@ -37,10 +37,12 @@ import { IconoMas } from "../ui/Iconos";
 import Plegado from "../ui/Plegado";
 import { useAsistenciaEnLista } from "../useAsistenciaEnLista";
 import { useCanalDePantalla } from "../useCanalDeListas";
+import { useRespuestasEvento } from "../useRespuestasEvento";
 import type { AvisosLista } from "../useSeguirEnLista";
 import comun from "../Lista.module.css";
 import BannerCompartir from "./BannerCompartir";
 import CarrilNuevos from "./CarrilNuevos";
+import { MenuExposicion, PieRespuestas } from "./RespuestasExposicion";
 
 /**
  * Lo que la persona abrió en la portada, para la memoria de pantalla: los días plegados que abrió (`dias`), «Siguen abiertas» (`siguen`), los
@@ -67,7 +69,9 @@ type Props = { agenda: Promise<Agenda>; ciudad: Ciudad; hoy: string; zona: strin
  * 2. Solo en una ciudad sin eventos, el llamado a publicar (OL-454).
  * 3. **Exposiciones · N** (founder, 2026-12-07: el bloque se titula por lo que contiene): a la vista, las de sus últimos días, las nuevas, las marcadas
  *    y las destacadas; el resto en «Siguen abiertas» (`ui/Plegado` vigente). A la vista hay siempre al menos tres: si cumplen menos, suben las que
- *    cierran antes (OL-542; founder, 2026-12-22: «no es util de cara al usuario poner un elemento plegado»; «Mínimo fijo de tres»).
+ *    cierran antes (OL-542; founder, 2026-12-22: «no es util de cara al usuario poner un elemento plegado»; «Mínimo fijo de tres»). Cada renglón,
+ *    a la vista o plegado, lleva «···» (OL-543; prototipo firmado, regla 4): «Ya fui» y «No me interesa». Lo contestado sale del bloque antes de
+ *    contar el mínimo (sube otra), baja la cuenta y avisa con «Deshacer»; el pie dice «Ya fuiste a 1 · quitaste 2 · Ver» (`RespuestasExposicion`).
  * 4. **Recién anunciado**: lo nuevo que pasa después de la semana que se ve (`CarrilNuevos`, con 2 o más).
  * 5. El día siguiente con eventos abierto (y de jueves a domingo, el fin de semana), con «Ver N más» si trae más de 5 piezas; el resto de la semana,
  *    un `Plegado` por día con «9 eventos · 4:00–8:00 pm»; «Ver más días» suma siete más, plegados.
@@ -86,8 +90,12 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
   const lista = listarAgenda(datos, SIN_FILTROS, undefined, ahora);
   const dias = diasDeLaPortada(lista, hoy, ahora);
   const ventana = ventanaDeDias(dias.siguientes.map((g) => g.clave), hoy, estado.semanas);
-  const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados, MINIMO_EXPOSICIONES_A_LA_VISTA);
-  const recien = tarjetasRecien(recienAnunciado(datos.eventos, ventana.primerBloque, ahora), datos.eventos, ahora);
+  // Lo que la persona contestó (OL-543): con cuenta, lo de la base; sin ella, lo del teléfono. Sale de «Exposiciones» y de «Recién anunciado».
+  const contestado = useRespuestasEvento(datos.respuestas, avisos?.cuenta ?? null, canal);
+  const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados, MINIMO_EXPOSICIONES_A_LA_VISTA, contestado.respuestas);
+  const recien = tarjetasRecien(recienAnunciado(datos.eventos, ventana.primerBloque, ahora).filter((e) => !contestado.respuestas[e.id]), datos.eventos, ahora);
+  /** El «···» de una exposición: al contestar, si le interesaba, deja de estar entre lo pendiente (y «Deshacer» se lo repone). */
+  const masDe = (e: EventoAgenda) => <MenuExposicion titulo={e.titulo} onResponder={(valor) => contestado.responder(e, valor, asistencia.estado(e.id) === "me_interesa")} />;
   const botonDe = (e: EventoAgenda) => (soloInteres(e.clase, festivalComoEvento(e)) ? undefined : asistencia.boton(e));
 
   /** Un renglón de un día: el evento con su «Voy», o el festival con sus actos de ese día, que se abre ahí mismo. */
@@ -118,23 +126,24 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
   }
 
   function bloqueExposiciones(): ReactNode {
-    if (expos.total === 0) return null;
+    if (expos.total === 0 && expos.contestadas.length === 0) return null;
     return (
       <>
         <Grupo titulo="Exposiciones" aparte cuenta={expos.total} detalle={expos.total === 1 ? "1" : undefined}>
           {expos.aLaVista.map(({ evento: e, motivo }) => (
-            <RenglonEvento key={e.id} evento={e} cuando={cuandoDeExposicion(e, motivo, ahora) ?? undefined} estado={asistencia.estado(e.id)} />
+            <RenglonEvento key={e.id} evento={e} cuando={cuandoDeExposicion(e, motivo, ahora) ?? undefined} estado={asistencia.estado(e.id)} accion={masDe(e)} />
           ))}
         </Grupo>
         {expos.plegadas.length > 0 && (
           <Plegado titulo="Siguen abiertas" cuenta={textoExposiciones(expos.plegadas.length)} vigente abierto={estado.siguen} onCambiar={(si) => onEstado({ ...estado, siguen: si })}>
             <ul>
               {expos.plegadas.map((e) => (
-                <RenglonEvento key={e.id} evento={e} estado={asistencia.estado(e.id)} />
+                <RenglonEvento key={e.id} evento={e} estado={asistencia.estado(e.id)} accion={masDe(e)} />
               ))}
             </ul>
           </Plegado>
         )}
+        <PieRespuestas contestadas={expos.contestadas} onQuitar={contestado.quitar} />
       </>
     );
   }

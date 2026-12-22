@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { EventoAgenda } from "@/lib/agenda";
 import type { Asistencia } from "@/lib/deslizar";
 import { festivalComoEvento } from "@/lib/claseEvento";
@@ -9,6 +10,7 @@ import BotonRenglon, { type EstadoBotonRenglon } from "./ui/BotonRenglon";
 import { Chip } from "./ui/Chip";
 import { IconoCalendario, IconoPin, IconoReloj } from "./ui/Iconos";
 import Renglon from "./ui/Renglon";
+import renglonCss from "./ui/Renglon.module.css";
 import SeCancelo from "./ui/SeCancelo";
 
 type Props = {
@@ -19,6 +21,8 @@ type Props = {
   estado?: Asistencia;
   /** Con botón, "Voy" o "Vas" (OL-104, bitácora 139); sin él, el renglón es un enlace simple. */
   boton?: EstadoBotonRenglon;
+  /** Otra acción en el sitio del botón, cuando el renglón no lleva «Voy»: el «···» de una exposición en Inicio (OL-543). Hermana del enlace. */
+  accion?: ReactNode;
   /**
    * Muestra el día además de la hora ("jue 8 de oct · 7:00 pm"). Solo lo pide la pestaña Nuevos, donde el encabezado dice
    * cuándo se publicó y no cuándo es el evento. En las listas por día (la agenda y las fichas de lugar y de artista) el
@@ -64,7 +68,7 @@ const horaDelRenglon = (e: Pick<EventoAgenda, "inicio" | "fin" | "zona">): strin
  * El renglón de un día de un evento con varios (OL-320, `lib/ocurrencias`) dice la hora de ese día y, tras ella, cuál es: «8:00 pm · Día 2 de 3». El
  * evento entero con horario por día (la pestaña Nuevos, donde sale una sola vez) dice sus días y «horarios por día», como su ficha.
  */
-export default function RenglonEvento({ evento: e, sinSitio = false, estado = null, boton, conDia = false, cuando: dado, horas = false, nota = null, cancelado = false }: Props) {
+export default function RenglonEvento({ evento: e, sinSitio = false, estado = null, boton, accion, conDia = false, cuando: dado, horas = false, nota = null, cancelado = false }: Props) {
   // Una exposición dice hasta cuándo se visita y el marco de un festival sus días y su programa, nunca «Del … al … · 00:00» (OL-322).
   // Un festival sin programa (OL-413) es un renglón con su hora, como cualquier evento.
   const cuando = dado ?? (e.clase === "exposicion" || (e.clase === "festival" && !festivalComoEvento(e)) ? cuandoDeTarjeta(e) : undefined);
@@ -72,8 +76,11 @@ export default function RenglonEvento({ evento: e, sinSitio = false, estado = nu
   const varios = cuandoDeVarios(e);
   const ademas = [cancelado ? null : (nota ?? notaDeClase(e)), textoParte(e), costoEnLista(e.precio), e.van !== null && e.van > 0 ? `${e.van} ${e.van === 1 ? "va" : "van"}` : null].filter(Boolean).join(" · ");
   return (
-    <Renglon href={hrefEvento(e)} foto={fotoDeEvento(e)} titulo={e.titulo} accion={boton && <BotonRenglon {...boton} />}>
-      <span>
+    <Renglon href={hrefEvento(e)} foto={fotoDeEvento(e)} titulo={e.titulo} accion={boton ? <BotonRenglon {...boton} /> : accion}>
+      {/* Con «···» (una exposición en Inicio, OL-543) el cuándo es una nota larga («Últimos días · hasta el sáb 10 de oct») y el botón le quita
+          sitio: en un iPhone se recortaba la fecha. Ahí el cuándo va entero (parte renglón solo si él no cabe; lo demás cede como siempre). Con
+          algo delante del cuándo («Te interesa», «Se canceló») la línea es texto corrido, que tampoco pierde nada (como OL-528). */}
+      <span className={!boton && accion ? (estado === "me_interesa" || cancelado ? renglonCss.corrido : renglonCss.cuandoEntero) : undefined}>
         {estado === "me_interesa" && <Chip variante="estado">Te interesa</Chip>}
         {!horas && (conDia || varios || cuando) ? <IconoCalendario width={15} height={15} /> : <IconoReloj width={15} height={15} />}
         {cancelado && <SeCancelo />}
