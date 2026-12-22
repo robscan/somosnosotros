@@ -53,6 +53,11 @@ ficha. Las fichas de este año quedan idénticas.
   con presupuesto de 69) y `s15-alta-evento-pasos` (a los cuatro anchos, 24 nodos con presupuesto de 21). Comprobado midiendo esas dos pantallas
   sin los cambios de esta rama: dan los mismos números. Ninguna pantalla de ficha de evento falla; el teclado y los botones de abajo, bien.
 
+**Corrección del gestor (2026-12-22):** esos «2 fallos que ya están en `main`» no existen. Salían solo porque la medición se corrió en la carpeta
+principal, que tiene el archivo `.env` con las llaves reales: la app se compila con esas variables y `s09-novedades` y `s15-alta-evento-pasos`
+pintan unos nodos más. En una copia sin `.env`, como corre la CI, la medición da «sin novedades», y la CI de `main` sí la corre y la pasa en cada
+unión (la nota de abajo que dice lo contrario también está mal). La medición se corre siempre en una copia sin `.env`.
+
 ## Capturas (`docs/rediseno/capturas-576/`)
 
 Tomadas con el Chrome de la Mac (playwright-core), teléfono a 390×844 y a 320×693, hora de la Ciudad de México. «Antes» es producción; «después»
@@ -84,6 +89,5 @@ Solo datos, con respaldo en `backups/datos/2026-12-21-san-luis-potosi-orden-reci
 
 - Revisión del founder y su «publica». Sin migración.
 - Decidir si el sello de las tarjetas lleva el año.
-- Aparte de esta pieza: `npm run medir` falla en `main` por el presupuesto de nodos de `s09-novedades` y `s15-alta-evento-pasos` (ver
-  «Verificación»). La CI no lo corre, por eso `main` está en verde. Falta decidir si se aceptan los números nuevos o se adelgazan esas pantallas.
+- ~~`npm run medir` falla en `main`~~: falso, ver la corrección en «Verificación». No hay nada que decidir ahí.
 - Decidir un tope para cargar eventos lejanos (siguen visibles dos de junio de 2027).
