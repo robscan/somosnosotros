@@ -14,6 +14,7 @@ import {
   destacadosVigentes,
   diaAbierto,
   diasDeLaPortada,
+  EXPOSICIONES_SI_NINGUNA,
   exposicionesDeLaPortada,
   MINIMO_HOY_CARRIL,
   partirDia,
@@ -65,7 +66,8 @@ type Props = { agenda: Promise<Agenda>; ciudad: Ciudad; hoy: string; zona: strin
  *    la ficha); con 1, el grupo «Hoy · 1» con su renglón y su «Voy», como en Agenda.
  * 2. Solo en una ciudad sin eventos, el llamado a publicar (OL-454).
  * 3. **Exposiciones · N** (founder, 2026-12-07: el bloque se titula por lo que contiene): a la vista, las de sus últimos días, las nuevas, las marcadas
- *    y las destacadas; el resto en «Siguen abiertas» (`ui/Plegado` vigente).
+ *    y las destacadas; el resto en «Siguen abiertas» (`ui/Plegado` vigente). Si ninguna cumple, a la vista van las tres que cierran antes: el bloque
+ *    nunca es solo un plegado (OL-542; founder, 2026-12-22: «no es util de cara al usuario poner un elemento plegado»).
  * 4. **Recién anunciado**: lo nuevo que pasa después de la semana que se ve (`CarrilNuevos`, con 2 o más).
  * 5. El día siguiente con eventos abierto (y de jueves a domingo, el fin de semana), con «Ver N más» si trae más de 5 piezas; el resto de la semana,
  *    un `Plegado` por día con «9 eventos · 4:00–8:00 pm»; «Ver más días» suma siete más, plegados.
@@ -84,7 +86,7 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
   const lista = listarAgenda(datos, SIN_FILTROS, undefined, ahora);
   const dias = diasDeLaPortada(lista, hoy, ahora);
   const ventana = ventanaDeDias(dias.siguientes.map((g) => g.clave), hoy, estado.semanas);
-  const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados);
+  const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados, EXPOSICIONES_SI_NINGUNA);
   const recien = tarjetasRecien(recienAnunciado(datos.eventos, ventana.primerBloque, ahora), datos.eventos, ahora);
   const botonDe = (e: EventoAgenda) => (soloInteres(e.clase, festivalComoEvento(e)) ? undefined : asistencia.boton(e));
 

@@ -79,7 +79,7 @@ before(async () => {
       const q = new URLSearchParams(location.search);
       const vacia = q.get('modo') === 'vacia';
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 4, zona: '${ZONA}' };
-      const agenda = Promise.resolve({ eventos: vacia ? [] : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: q.get('modo') === 'voy' ? { h1: 'voy' } : null, destacados: [] });
+      const agenda = Promise.resolve({ eventos: vacia ? [] : q.get('modo') === 'expos-lejanas' ? ${JSON.stringify(EVENTOS_EXPOS_LEJANAS)} : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: q.get('modo') === 'voy' ? { h1: 'voy' } : null, destacados: [] });
       const filtros = filtrosDeUrl({ desde: q.get('desde') ?? undefined, hasta: q.get('hasta') ?? undefined });
       createRoot(document.getElementById('root')).render(<Inicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-12-07" zona={ciudad.zona} conSesion={false} avisos={null} filtrosIniciales={filtros} />);
     `,
@@ -133,6 +133,15 @@ async function tocar(p, l) {
   const c = await l.boundingBox();
   await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
 }
+// OL-542: la misma agenda sin las dos exposiciones que cumplen la regla (la que cierra el miércoles y la nueva) y con tres más que siguen abiertas:
+// cinco exposiciones, ninguna en sus últimos días ni nueva.
+const EVENTOS_EXPOS_LEJANAS = [
+  ...EVENTOS.filter((e) => e.id !== "cierra" && e.id !== "nueva"),
+  expo("sigue3", "Tinta y sal", "2026-09-01", "2026-12-20"),
+  expo("sigue4", "Jardín de vidrio", "2026-09-01", "2027-03-15"),
+  expo("sigue5", "Mapas del cerro", "2026-09-01", "2027-01-05"),
+];
+
 const titulos = (p) => p.locator("main h2, h2").evaluateAll((hs) => [...new Set(hs.map((h) => h.firstChild?.textContent?.trim() ?? ""))].filter(Boolean));
 
 test("el orden de la portada y ningún carril viejo", async (t) => {
@@ -157,6 +166,23 @@ test("el orden de la portada y ningún carril viejo", async (t) => {
   assert.equal(await p.getByRole("heading", { name: /^¿Sabes de algo/ }).count(), 0);
   // Lo que está lejos de la semana espera tras «Ver más días».
   assert.equal(await p.getByText("El del domingo 20", { exact: true }).count(), 0);
+});
+
+// OL-542 (founder, 2026-12-22: «para las exposiciones no tiene sentido que aparezca plegado, debemos mostrar aun que sea un poco de contenido»):
+// si ninguna cumple la regla, el bloque enseña las tres que cierran antes, con su «Hasta el …» y sin nota, y pliega el resto.
+test("Exposiciones: si ninguna está en sus últimos días ni es nueva, se ven las tres que cierran antes (OL-542)", async (t) => {
+  const p = await abrir(t, "?modo=expos-lejanas");
+  const bloque = p.locator("section", { has: p.getByRole("heading", { name: /^Exposiciones/ }) });
+  await bloque.waitFor();
+  assert.match(await bloque.getByRole("heading").innerText(), /^Exposiciones\s*·\s*5$/);
+  const texto = await bloque.innerText();
+  assert.match(texto, /Tinta y sal[\s\S]*Mapas del cerro[\s\S]*Fotovisión/, "las tres que cierran antes, en ese orden");
+  assert.match(texto, /Tinta y sal[\s\S]*Hasta el dom 20 de dic/);
+  assert.doesNotMatch(texto, /Últimos días|Nueva|Barro y fuego|Jardín de vidrio/);
+  assert.equal(await bloque.getByRole("link").count(), 3);
+  const siguen = p.locator("details", { has: p.getByRole("heading", { name: "Siguen abiertas" }) });
+  assert.equal(await siguen.locator("summary small").innerText(), "2 exposiciones");
+  assert.equal(await siguen.getAttribute("open"), null);
 });
 
 // OL-525 (founder, 2026-12-07: «Quita el botón de vas […] de la ficha de los elementos listados en hoy. No se entiende y tapa el espacio del
