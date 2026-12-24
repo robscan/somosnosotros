@@ -1,0 +1,357 @@
+{
+ "01-hoy-inicio": {
+  "alto": 2033,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": null,
+  "razones": 0,
+  "cortes": 0
+ },
+ "02-donde-estas": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 229,
+  "queda": 431,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "03-donde-permiso-del-telefono": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 229,
+  "queda": 431,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "04-donde-sin-permiso": {
+  "alto": 865,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 276,
+  "queda": 384,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "05-donde-ciudades": {
+  "alto": 865,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 276,
+  "queda": 384,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "06-que-te-mueve": {
+  "alto": 2339,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 290,
+  "queda": 370,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "07-gustos-elegidos": {
+  "alto": 2339,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 290,
+  "queda": 370,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "08-inicio-a-tu-medida": {
+  "alto": 2113,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 44,
+  "razones": 3,
+  "cortes": 0
+ },
+ "09-inicio-a-tu-medida-entera": {
+  "alto": 2113,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 44,
+  "razones": 3,
+  "cortes": 0
+ },
+ "10-un-dia-con-su-porque": {
+  "alto": 2252,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 44,
+  "razones": 3,
+  "cortes": 0
+ },
+ "11-entrar-dice-que-ganas": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 48,
+  "razones": 0,
+  "cortes": 0
+ },
+ "12-cuando-te-avisamos": {
+  "alto": 2438,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 309,
+  "queda": 351,
+  "toque": 44,
+  "razones": 3,
+  "cortes": 0
+ },
+ "13-permiso-de-avisos": {
+  "alto": 2438,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 309,
+  "queda": 351,
+  "toque": 44,
+  "razones": 3,
+  "cortes": 0
+ },
+ "14-listo": {
+  "alto": 2113,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 44,
+  "razones": 3,
+  "cortes": 0
+ },
+ "15-en-safari-sin-la-app": {
+  "alto": 2371,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": 242,
+  "queda": 418,
+  "toque": 44,
+  "razones": 3,
+  "cortes": 0
+ },
+ "16-hoy-la-semana": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 0,
+  "cortes": []
+ },
+ "17-la-semana-de-ana": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 0,
+  "cortes": []
+ },
+ "18-hoy-entre-semana": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 2,
+  "cortes": [
+   "título",
+   "título",
+   "subtítulo"
+  ]
+ },
+ "19-entre-semana": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 3,
+  "cortes": [
+   "título",
+   "título",
+   "subtítulo"
+  ]
+ },
+ "20-jueves-con-la-ciudad-se-corta": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 1,
+  "cortes": [
+   "título"
+  ]
+ },
+ "21-jueves-tu-fin-de-semana": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 1,
+  "cortes": []
+ },
+ "22-jueves-al-tocarlo": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 44,
+  "razones": 2,
+  "cortes": 0
+ },
+ "23-me-interesa-recuerda": {
+  "alto": 1189,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "24-sabado-sugerencia": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 1,
+  "cortes": [
+   "título"
+  ]
+ },
+ "25-hoy-recordatorio": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 1,
+  "cortes": [
+   "título"
+  ]
+ },
+ "26-tus-planes": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "sistema",
+  "avisos": 2,
+  "cortes": [
+   "título"
+  ]
+ },
+ "27-hoy-ajustes": {
+  "alto": 1287,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": null,
+  "razones": 0,
+  "cortes": 0
+ },
+ "28-ajustes-avisos": {
+  "alto": 1606,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 59,
+  "razones": 0,
+  "cortes": 0
+ },
+ "29-ajustes-apagados": {
+  "alto": 1626,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 59,
+  "razones": 0,
+  "cortes": 0
+ },
+ "30-hoy-perfil": {
+  "alto": 866,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": null,
+  "razones": 0,
+  "cortes": 0
+ },
+ "31-lo-que-sabemos-de-ti": {
+  "alto": 1247,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 59,
+  "razones": 0,
+  "cortes": 0
+ },
+ "32-cambiar-gustos": {
+  "alto": 1247,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "33-filtros-disciplina": {
+  "alto": 2033,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 46,
+  "razones": 0,
+  "cortes": 0
+ },
+ "34-buscar-atajos": {
+  "alto": 844,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": null,
+  "razones": 0,
+  "cortes": 0
+ },
+ "35-voy-con-su-palabra": {
+  "alto": 2033,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 44,
+  "razones": 0,
+  "cortes": 0
+ },
+ "36-distancia": {
+  "alto": 1400,
+  "seSale": false,
+  "tipo": "app",
+  "tarjeta": null,
+  "queda": null,
+  "toque": 61,
+  "razones": 0,
+  "cortes": 0
+ },
+ "39-armazon-en-el-telefono-bajando": {
+  "ancho": 390,
+  "alto": 844,
+  "marco": 756,
+  "seSale": false
+ }
+}
