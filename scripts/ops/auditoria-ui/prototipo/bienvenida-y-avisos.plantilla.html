@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A tu medida: bienvenida y avisos · prototipo</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="Prototipo navegable de una app de agenda cultural: la bienvenida en tres tarjetas dentro de Inicio (dónde estás, qué te mueve, cuándo te avisamos), los avisos al teléfono por calendario (entre semana solo lo importante, el jueves el fin de semana, de viernes a domingo una sugerencia), Ajustes, Perfil y cinco retoques. Se elige «Hoy» o «Propuesta» y se toca dentro de un teléfono de 390 × 844.">
+<style>
+/* Prototipo OL-544 (bitácora 579): «A tu medida: bienvenida y avisos». Founder, 24 de diciembre de 2026: «Sigo sin recibir notificaciones en los
+   días que te había solicitado, adicional a eso considera la posibilidad de hacer un onboarding para identificar preferencias de usuario y
+   recoger algunos datos… Me gusta como si me da sugerencias oportunas y pareciera que se construyen a mi medida»; y después: «Tomo todas tus
+   recomendaciones, haz el prototipo».
+
+   Sobre las pantallas REALES (regla de OL-409): Inicio, sus hojas, Entrar, las fichas, Buscar, Perfil, Ajustes y Novedades de la app de hoy,
+   guardadas con `maqueta-pantalla.mjs` (`bv-…`); `prototipo/bienvenida-y-avisos.mjs` arma este archivo. El teléfono es un `iframe` con el CSS
+   servido tal cual. «Hoy» es cada pantalla tal cual. La «Propuesta» mueve las mismas piezas: la tarjeta de «Comparte la app» (las tres preguntas),
+   los chips, la ceja de una tarjeta y la etiqueta de un renglón (el porqué), los renglones con palanca de Ajustes, la hoja y el aviso `Hecho`.
+   Lo del sistema (la pantalla de bloqueo, las ventanas de permiso) no es de la app: se dibuja aquí con la letra del teléfono (prefijo `s-`).
+   Lo de este archivo fuera del marco es solo el armazón; las clases `p-…` de dentro son las únicas reglas propias (colocar y ocultar). */
+:root {
+  --pg-fondo: #e6e4de; --pg-panel: #fbfaf7; --pg-texto: #1a1a1a; --pg-suave: #5e5b54; --pg-borde: #d3d0c8; --pg-acento: #6d34c8; --pg-acento-texto: #ffffff;
+  --pg-bien: #1f6f43; --pg-mal: #b3261e;
+  --fuente: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ancho-tel: 390px; --alto-tel: 844px;
+}
+* { box-sizing: border-box; }
+html { font: 400 1rem / 1.45 var(--fuente); font-variation-settings: "wdth" 80; color: var(--pg-texto); background: var(--pg-fondo); -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+button { font: inherit; font-variation-settings: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.escena { display: grid; gap: 16px; padding: 16px; align-content: start; }
+.columna { display: grid; gap: 8px; justify-items: center; align-content: start; min-width: 0; }
+.selector { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; max-width: 640px; }
+.selector button { min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--pg-panel); color: var(--pg-suave); font-size: 0.875rem; font-weight: 700; }
+.selector button[aria-pressed="true"] { background: var(--pg-acento); color: var(--pg-acento-texto); }
+.selector.sub button { min-height: 32px; background: transparent; box-shadow: inset 0 0 0 1px var(--pg-borde); font-weight: 600; }
+.selector.sub button[aria-pressed="true"] { background: var(--pg-texto); color: var(--pg-panel); box-shadow: none; }
+.barra { display: grid; gap: 4px; justify-items: center; width: var(--ancho-tel); max-width: 100%; }
+.selector.version { flex-wrap: nowrap; gap: 0; padding: 3px; border-radius: 999px; background: var(--pg-panel); justify-self: center; }
+.selector.version button { min-width: 104px; min-height: 38px; background: transparent; }
+.selector.version button[aria-pressed="true"] { background: var(--pg-texto); color: var(--pg-panel); }
+.paso { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; width: 100%; }
+.paso > button { width: 44px; height: 44px; border-radius: 50%; background: var(--pg-panel); font-size: 1.375rem; line-height: 1; font-weight: 700; }
+.paso > button:disabled { opacity: 0.35; cursor: default; }
+.etiqueta { margin: 0; color: var(--pg-suave); font-size: 0.875rem; line-height: 1.3; text-align: center; }
+.etiqueta b { color: var(--pg-texto); }
+.tel { display: block; width: var(--ancho-tel); max-width: 100%; height: var(--alto-tel); border: 0; border-radius: 28px; background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22); }
+.dicho { position: fixed; top: 10px; left: 50%; z-index: 10; width: max-content; max-width: min(360px, calc(100vw - 24px)); margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--pg-texto); color: var(--pg-panel); font-size: 0.875rem; line-height: 1.3; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); transform: translateX(-50%); }
+.dicho[hidden] { display: none; }
+.notas { display: grid; gap: 16px; align-content: start; padding: 20px; border-radius: 16px; background: var(--pg-panel); min-width: 0; }
+.notas h1 { margin: 0; font-size: 1.5rem; line-height: 1.1; font-variation-settings: "wdth" 75; }
+.notas h2 { margin: 0 0 6px; font-size: 1.0625rem; font-variation-settings: "wdth" 75; }
+.notas p, .notas ul, .notas ol { margin: 0; font-size: 0.9375rem; }
+.notas ul, .notas ol { padding-left: 1.2em; display: grid; gap: 6px; }
+.notas .chica { color: var(--pg-suave); font-size: 0.875rem; }
+.notas table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 0.8125rem; line-height: 1.3; }
+.notas th, .notas td { padding: 5px 6px; border-top: 1px solid var(--pg-borde); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.notas th { color: var(--pg-suave); font-weight: 600; }
+.notas code { font-size: 0.75rem; }
+.cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cifra { padding: 8px 10px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--pg-borde); min-width: 0; }
+.cifra small { display: block; color: var(--pg-suave); font-size: 0.75rem; line-height: 1.2; }
+.cifra b { font-size: 1.125rem; }
+.cifra i { display: block; color: var(--pg-suave); font-size: 0.75rem; font-style: normal; line-height: 1.2; }
+.bien { color: var(--pg-bien); } .mal { color: var(--pg-mal); }
+@media (max-width: 480px) {
+  .escena { padding: 12px 0 16px; }
+  .selector { padding: 0 8px; }
+  .selector.sub { display: none; }
+  .selector.version { padding: 3px; }
+  .barra { position: sticky; top: 0; z-index: 5; width: 100%; padding: 6px 8px; background: var(--pg-fondo); }
+  .tel { height: min(var(--alto-tel), calc(100dvh - 88px)); border-radius: 0; box-shadow: none; }
+  .notas { margin: 0 8px; padding: 16px; }
+  .cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) { .escena { grid-template-columns: minmax(0, 1fr) 460px; align-items: start; } .notas { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; } }
+</style>
+</head>
+<body>
+<main class="escena">
+  <section class="columna" aria-label="El teléfono">
+    <div class="selector" role="group" aria-label="Parte" id="sel-seccion"></div>
+    <div class="selector sub" role="group" aria-label="Pantalla" id="sel-estado"></div>
+    <div class="barra">
+      <div class="paso">
+        <button type="button" id="anterior" aria-label="Pantalla anterior">‹</button>
+        <div class="selector version" role="group" aria-label="Versión" id="sel-version"></div>
+        <button type="button" id="siguiente" aria-label="Pantalla siguiente">›</button>
+      </div>
+      <p class="etiqueta" id="etiqueta"></p>
+    </div>
+    <iframe class="tel" id="tel" title="El teléfono (pantalla real)"></iframe>
+  </section>
+  <aside class="notas" aria-labelledby="notas-titulo">
+    <div>
+      <h1 id="notas-titulo">A tu medida: bienvenida y avisos</h1>
+      <p class="chica">OL-544 · prototipo, sin código de la app · sobre las pantallas reales de la app de hoy, con los datos de prueba (el reloj de la maqueta es el miércoles 7 de octubre de 2026) y carteles dibujados</p>
+    </div>
+    <section aria-labelledby="t-pantalla"><h2 id="t-pantalla">Lo que ves</h2><ul id="texto-pantalla"></ul><div id="tabla-pantalla"></div></section>
+    <section aria-labelledby="t-medida">
+      <h2 id="t-medida">Medida de esta pantalla</h2>
+      <div class="cifras" id="cifras"></div>
+      <p class="chica" id="pie-medida"></p>
+    </section>
+    <section aria-labelledby="t-persona"><h2 id="t-persona">La persona</h2><p id="texto-persona"></p></section>
+    <section aria-labelledby="t-reglas">
+      <h2 id="t-reglas">Las reglas de la propuesta</h2>
+      <ol>
+        <li><b>Nada antes de entrar.</b> Las preguntas son tarjetas dentro de Inicio, una a la vez, con el contenido debajo. Lo que no se contesta no bloquea nada.</li>
+        <li><b>Tres preguntas, cada una cuando sirve.</b> «¿Dónde estás?», solo si no hay última ubicación conocida. «¿Qué te mueve?», en la primera visita, ya con ciudad. «¿Cuándo te avisamos?», después del primer «Voy», «Me interesa» o «Seguir»; nunca en frío.</li>
+        <li><b>Se guarda poco y a la vista.</b> La ciudad (nunca el punto exacto), hasta tres gustos, lo que sigues y tus avisos. Todo se ve y se cambia en Perfil. Sin cuenta vive en el teléfono; al entrar pasa a la cuenta. No se mira qué abres.</li>
+        <li><b>Cada sugerencia dice por qué.</b> Una sola razón, la más fuerte: sigues el lugar o al artista › va alguien que va a lo mismo que tú › te gusta la disciplina › está cerca (solo si diste ubicación) › destacado o últimos días. Lo que no tiene razón se queda en su orden de siempre. En un renglón, tu respuesta («Vas», «Te interesa») gana al porqué.</li>
+        <li><b>Avisos por calendario.</b> De lunes a jueves, solo lo importante, a las 9 am: lo nuevo de lo que sigues, lo destacado (lo marca el admin o ya va gente) y los últimos días de una exposición. Si ese día hay varias novedades de lo que sigues, salen juntas en un solo aviso (el resumen firmado en octubre). El jueves a las 7 pm, «Tu fin de semana» con 3 planes de viernes a domingo. Viernes, sábado y domingo a las 10 am, una sugerencia para hoy.</li>
+        <li><b>Tus planes siempre llegan.</b> «Voy» y «Me interesa»: recordatorio el día a las 9 am (la víspera a las 7 pm si empieza antes de las 11 am). Cambios y cancelaciones, al momento.</li>
+        <li><b>Topes.</b> Silencio de 9 pm a 9 am. Máximo un aviso al día, sin contar los de tus planes; si dos compiten, sale el más urgente y el otro espera o se queda en Novedades. Con plan ese día no hay sugerencia. Sin 3 planes que valgan, el jueves no sale nada.</li>
+        <li><b>Lo contestado no vuelve.</b> Lo que dijiste que vas, que te interesa, que ya fuiste o que no te interesa no sale en ninguna sugerencia. La sugerencia de hoy prefiere algo que no te haya llegado; un plan del jueves que no contestaste puede volver una vez, ese día.</li>
+        <li><b>Quien publica también recibe.</b> Quien creó un evento sigue sin recibir el «evento nuevo» del suyo, pero sí sus recordatorios, su fin de semana y sus sugerencias.</li>
+        <li><b>El permiso del teléfono, solo tras un sí.</b> La ventana del sistema sale después de tocar «Activar avisos». En Safari del iPhone se ofrece primero la app del App Store.</li>
+        <li><b>Se mide.</b> Cuántos avisos de cada tipo se abren (ya se mide al abrir) y cuánta gente apaga cada tipo. Si un tipo se apaga más de lo que se abre, baja su ritmo.</li>
+      </ol>
+    </section>
+    <section aria-labelledby="t-confirmar">
+      <h2 id="t-confirmar">Por confirmar contigo</h2>
+      <ul>
+        <li><b>La sugerencia de viernes a domingo viene apagada</b>; la enciende quien la quiere. Es la decisión que más mueve cuántos avisos salen: encendida de fábrica llega a más gente, y también se apagan más avisos.</li>
+        <li><b>¿Puede repetir un plan del jueves?</b> Propongo que sí, una vez y solo si no lo contestaste: es el aviso a tiempo. La alternativa es no repetir nunca y aceptar sábados sin sugerencia.</li>
+        <li><b>Tope por semana.</b> Con uno al día el máximo son 7 fuera de tus planes. Propongo además no pasar de 5 a la semana.</li>
+        <li><b>El aviso del jueves cambia</b> frente a lo firmado en octubre («Esta semana en {ciudad}», con los 3 destacados de la semana): ahora es «Tu fin de semana», 3 planes de viernes a domingo, primero por lo que sigues y te gusta. Va sin la ciudad en el título: con «en San Luis Potosí» se corta a 390 (se ve en esa pantalla).</li>
+        <li><b>La primera tarjeta no lleva ✕</b>: sin ciudad no hay agenda que enseñar (lo firmado en el documento de ciudades). Las otras dos sí se cierran y no vuelven en 30 días.</li>
+        <li><b>«Me interesa» ahora recuerda el día.</b> En octubre quedó en «solo cambios y cancelación»; esto lo cambia.</li>
+        <li><b>«Voy» con su palabra ocupa el doble</b> (88 px en vez de 44) y acorta el título. En octubre dijiste que la palomita ya saturaba; por eso solo sale hasta tu tercer «Voy».</li>
+        <li><b>El interruptor «Boletín por correo» sale de Ajustes</b> hasta que el boletín exista.</li>
+        <li><b>Hace falta la disciplina de cada evento</b> (la pieza 3 de «Inicio que responde», sin construir). Aquí está puesta a mano en <span id="n-disciplina"></span> de <span id="n-eventos"></span> eventos de prueba; los demás se quedan sin porqué, como pasará en la app con lo que nadie clasifique.</li>
+      </ul>
+    </section>
+    <section aria-labelledby="t-no">
+      <h2 id="t-no">Lo que este prototipo no hace</h2>
+      <ul>
+        <li>No manda avisos, no pide permisos de verdad y no guarda nada fuera de esta página.</li>
+        <li>La pantalla de bloqueo y las ventanas de permiso son dibujos aproximados del iPhone; lo demás son pantallas reales.</li>
+        <li>No enseña «cerca de ti» (pide distancias reales) ni la forma de los avisos en Android y en la web, que sigue la regla firmada en octubre: sin subtítulo, la razón abre el cuerpo.</li>
+        <li>Los datos son los de prueba: nada es de producción.</li>
+      </ul>
+    </section>
+  </aside>
+</main>
+<p class="dicho" id="dicho" role="status" hidden></p>
+<template id="maqueta-css"><style>/*@CSS*/</style></template>
+<script>
+(() => {
+  /*@DATOS*/
+  const HOJAS = document.getElementById('maqueta-css').content.querySelector('style').textContent;
+  // La letra de la app, también para el armazón (va dentro del archivo: la página privada no trae nada de fuera).
+  { const caras = document.createElement('style'); caras.textContent = (HOJAS.match(/@font-face\s*\{[^}]*\}/g) || []).join('\n'); document.head.appendChild(caras); }
+  // Las imágenes a su sitio; un campo que pide el teclado al abrir (Buscar, Entrar) no lo pide dentro del marco.
+  for (const id of Object.keys(PANTALLAS)) PANTALLAS[id] = PANTALLAS[id].replace(/__IMG_(\d+)__/g, (_, n) => IMAGENES[n]).replace(/ autofocus=""/g, '');
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
+  const analizar = (cuerpo) => new DOMParser().parseFromString('<!doctype html><html><body>' + cuerpo + '</body></html>', 'text/html');
+  const F = Object.fromEntries(Object.keys(PANTALLAS).map((id) => [id.slice(3), analizar(PANTALLAS[id])]));
+  const pieza = (doc, selector, nombre) => { const el = doc.querySelector(selector); if (!el) throw new Error('falta una pieza real: ' + nombre); return el; };
+
+  // ---------- Las piezas reales que la propuesta mueve (se leen de las pantallas guardadas: ninguna clase se escribe a mano) ----------
+  const BANNER = pieza(F.inicio, 'section[aria-label="Comparte la app"]', 'la tarjeta de compartir');
+  const VOY_NO = pieza(F.inicio, 'main button[aria-label^="Voy — "]', 'el botón Voy');
+  const VOY_SI = pieza(F['inicio-sesion'], 'main button[aria-pressed="true"]', 'el botón Voy ya decidido');
+  const HOJA = pieza(F.filtros, '[role=dialog]', 'la hoja').parentElement;
+  const HOJA_CIUDAD = pieza(F['hoja-ciudad'], '[role=dialog]', 'la hoja de ciudades').parentElement;
+  const CAMPO = pieza(F.buscar, 'form[role=search] label', 'el campo de buscar');
+  const CHIP = pieza(F.filtros, '[role=dialog] [role=group] button[aria-pressed="false"]', 'un chip').className;
+  const CHIP_SI = [...pieza(F.filtros, '[role=dialog] [role=group] button[aria-pressed="true"]', 'un chip encendido').classList].find((c) => !CHIP.split(' ').includes(c));
+  const ETIQUETA = pieza(F.agenda, 'main small span[class*="_estado"]', 'la etiqueta «Te interesa»').className;
+  const PILDORA = pieza(F.novedades, 'main > header a[class*="_pildora"]', 'un botón de píldora').className.split(' ').filter((c) => !/_atras$/.test(c)).join(' ');
+  const LI_PALANCA = pieza(F.ajustes, 'li:has(> [aria-label="Avisos en el teléfono"])', 'un renglón con palanca');
+  const LI_VALOR = pieza(F.ajustes, 'li:has(> button[aria-haspopup="dialog"] > span)', 'un renglón con su valor');
+  const LI_ENLACE = pieza(F.ajustes, 'li:has(> a[href="/ajustes/editar"])', 'un renglón que lleva a otra pantalla');
+  const GRUPO = pieza(F.ajustes, 'main > div[class*="_ajustes"]', 'el grupo de Ajustes').className;
+  const TEXTO = pieza(F.filtros, '[role=dialog] [class*="_pie"] button', 'un botón de texto').className;
+  const NOTA_HOJA = pieza(F['hoja-ciudad'], '[role=dialog] p[class*="_nota"]', 'la nota de una hoja').className;
+  const icono = (el, t = 20) => { const s = el.cloneNode(true); s.setAttribute('width', t); s.setAttribute('height', t); s.removeAttribute('class'); return s.outerHTML; };
+  const I = {
+    pin: pieza(F.inicio, 'main > header button svg', 'el icono del lugar'),
+    calendario: pieza(F.inicio, 'main > header button:nth-of-type(2) svg', 'el icono del calendario'),
+    campana: pieza(F['inicio-sesion'], 'a[href="/novedades"] svg', 'la campana'),
+    localizar: pieza(F['hoja-ciudad'], '[role=dialog] button[aria-busy] svg', 'el icono de ubicación'),
+    telefono: pieza(F.novedades, 'p[class*="_telefono"] svg', 'el icono del teléfono'),
+    ok: pieza(F.inicio, 'main button[aria-label^="Voy — "] svg', 'la palomita'),
+    estrella: pieza(F.inicio, 'nav a[href="/artistas"] svg', 'la estrella'),
+    marcador: pieza(F.evento, '[class*="_flotantes"] button svg', 'el marcador'),
+    reloj: pieza(F.inicio, 'main a[class*="_frente"] small svg', 'el reloj'),
+  };
+
+  // Las únicas reglas propias dentro del teléfono: colocar y ocultar.
+  const PROPIAS = `
+.p-oculto{display:none!important}
+.p-mision{margin-top:var(--espacio-4)!important;margin-bottom:0!important}
+.p-con-extra{grid-template-areas:"icono titulo cerrar" "icono texto cerrar" "extra extra extra" "boton boton boton"!important}
+.p-extra-abajo{grid-template-areas:"icono titulo cerrar" "icono texto cerrar" "boton boton boton" "extra extra extra"!important}
+.p-extra{grid-area:extra;display:flex;flex-wrap:wrap;gap:var(--espacio-2);min-width:0;margin-top:var(--espacio-3)}
+.p-extra>label{flex:1 1 100%;background:var(--fondo)}
+.p-extra>p{flex:1 1 100%;margin:0;font-size:var(--letra-sm);line-height:1.3}
+.p-extra>.p-ancho{flex:1 1 100%;justify-content:center;margin-top:calc(var(--espacio-2) * -1)}
+.p-quieto{margin:var(--espacio-5) var(--gutter) 0;color:var(--texto-suave);font-size:var(--letra-sm);line-height:1.4}
+.p-quieto b{color:var(--texto);font-weight:600}
+.p-quieto button{position:relative;border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--primario);cursor:pointer}
+.p-quieto button::before{content:"";position:absolute;inset:-14px -10px}
+.p-ganas{display:grid;gap:var(--espacio-2);margin:var(--espacio-3) 0 var(--espacio-4);padding:0;list-style:none;font-size:var(--letra-sm);line-height:1.3}
+.p-ganas li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--espacio-2);align-items:center}
+.p-ganas svg{color:var(--primario)}
+.p-grupo{margin:var(--espacio-5) var(--gutter) 0}
+.p-nota{margin:var(--espacio-2) var(--espacio-1) 0;color:var(--texto-suave);font-size:var(--letra-xs);line-height:1.4}
+.p-atajos{margin-top:var(--espacio-4)}`;
+
+  // Lo del sistema (iOS), dibujado: la pantalla de bloqueo, el centro de avisos y las ventanas de permiso. Letra del teléfono, medidas aproximadas.
+  const SISTEMA = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif';
+  const CSS_ALERTA = `
+.s-velo{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:rgba(0,0,0,.32)}
+.s-alerta{width:270px;border-radius:26px;background:#f2f2f7;color:#000;font:400 13px/1.3 ${SISTEMA};text-align:center;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.s-alerta>h2{margin:0;padding:20px 16px 4px;font:600 17px/1.25 ${SISTEMA}}
+.s-alerta>p{margin:0;padding:0 16px 18px}
+.s-alerta>div{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 14px 14px}
+.s-alerta>div.s-pila{grid-template-columns:1fr}
+.s-alerta button{min-height:44px;border:0;border-radius:22px;background:rgba(120,120,128,.16);color:#000;font:500 17px/1 ${SISTEMA};cursor:pointer}
+.s-alerta button.s-principal{background:#0a84ff;color:#fff;font-weight:600}`;
+  const CSS_OS = `
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:400 15px/20px ${SISTEMA};color:#000;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.s-pantalla{position:relative;min-height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:0 10px 18px;background:linear-gradient(165deg,#6d5a8c 0%,#b0789a 42%,#e7b38a 78%,#f3d6a4 100%)}
+.s-pantalla.s-noche{background:linear-gradient(170deg,#141a33 0%,#2a2d5a 50%,#5a3f6e 100%)}
+.s-estado{display:flex;justify-content:space-between;margin:0;padding:14px 18px 0;color:#fff;font:600 15px/20px ${SISTEMA}}
+.s-cabeza{display:grid;justify-items:center;padding-top:10px;color:rgba(255,255,255,.92);text-shadow:0 1px 8px rgba(0,0,0,.12)}
+.s-cabeza p{margin:0}
+.s-fecha{font:600 19px/24px ${SISTEMA}}
+.s-hora{font:700 92px/1 ${SISTEMA};letter-spacing:-2px}
+.s-lista{display:grid;align-content:end;gap:8px;margin:0;padding:0 0 12px;list-style:none}
+.s-grupo{margin:6px 4px 0;color:rgba(255,255,255,.9);font:600 13px/18px ${SISTEMA}}
+.s-nada{margin:0 4px 6px;color:rgba(255,255,255,.85);font:500 15px/20px ${SISTEMA};text-align:center}
+.s-aviso{position:relative;display:grid;grid-template-columns:38px minmax(0,1fr) auto;grid-template-areas:"icono titulo cuando" "icono sub sub" "icono cuerpo cuerpo";column-gap:10px;align-items:start;padding:12px 14px;border-radius:22px;background:rgba(250,248,246,.72);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 1px 0 rgba(255,255,255,.5) inset}
+.s-aviso[data-abre]{cursor:pointer}
+.s-aviso:focus-visible{outline:3px solid #0a84ff;outline-offset:2px}
+.s-icono{grid-area:icono;width:38px;height:38px;border-radius:9px;align-self:center}
+.s-titulo{grid-area:titulo;margin:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-cuando{grid-area:cuando;margin-left:8px;color:rgba(60,60,67,.62);font-size:13px}
+.s-sub{grid-area:sub;margin:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-cuerpo{grid-area:cuerpo;margin:0;white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--max,2);overflow:hidden}
+.s-aviso:not(:has(.s-sub)){grid-template-areas:"icono titulo cuando" "icono cuerpo cuerpo"}
+.s-pie{display:flex;justify-content:space-between;padding:0 26px}
+.s-pie span{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:rgba(30,30,30,.28);color:#fff;font-size:20px}
+.s-barra{justify-self:center;width:134px;height:5px;margin:12px auto 0;border-radius:3px;background:rgba(0,0,0,.55)}
+.s-semana{min-height:100%;padding:22px 16px 28px;background:#fbfaf7;font:400 15px/1.35 ${SISTEMA};color:#1a1a1a}
+.s-semana h1{margin:0 0 4px;font-size:20px;line-height:1.2}
+.s-semana>p{margin:0 0 14px;color:#5e5b54;font-size:13px}
+.s-semana ol{display:grid;margin:0;padding:0;list-style:none}
+.s-semana li{display:grid;grid-template-columns:66px minmax(0,1fr);column-gap:10px;padding:8px 0;border-top:1px solid #e3e0d8}
+.s-semana li>div{display:grid;align-content:start}
+.s-semana li>div>b{white-space:nowrap}
+.s-semana li>div>i{color:#5e5b54;font-style:normal;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.s-semana li>span small{display:block;color:#5e5b54;font-size:13px}
+.s-semana li.s-vacio>span{color:#8a8794}
+.s-semana li.s-plan>span>em{font-style:normal;font-weight:600;color:#1f6f43}
+.s-semana li.s-nuevo>span>em{font-style:normal;font-weight:600;color:#6d34c8}
+.s-semana .s-total{margin:14px 0 0;padding-top:10px;border-top:2px solid #1a1a1a;color:#1a1a1a;font-size:15px;font-weight:600}`;
+
+  // ---------- La gente y sus datos ----------
+  const ROTULO = { musica: 'Música', teatro: 'Teatro', danza: 'Danza', artes_visuales: 'Artes visuales', cine: 'Cine', letras: 'Letras', circo: 'Circo' };
+  const NOMBRE = { musica: 'música', teatro: 'teatro', danza: 'danza', artes_visuales: 'artes visuales', cine: 'cine', letras: 'letras', circo: 'circo' };
+  const GUSTA = { musica: 'Te gusta la música', teatro: 'Te gusta el teatro', danza: 'Te gusta la danza', artes_visuales: 'Te gustan las artes visuales', cine: 'Te gusta el cine', letras: 'Te gustan las letras', circo: 'Te gusta el circo' };
+  const lista = (xs) => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs.at(-1);
+  const CIUDAD = 'San Luis Potosí';
+  const E = {
+    charla: 'charla-san-luis-potosi-en-la-cristiada-con-joserra-ortiz', cine: 'cine-de-barrio-ciclo-fellini-2026-09-30', taller: 'taller-de-grabado-en-linoleo',
+    delirium: 'delirium-pollum-clown-y-pantomima-con-pimpolina', lxs: 'lxs-colocaos-la-ultima-fogueada', concierto: 'concierto-de-la-orquesta-sinfonica-de-san-luis-potosi',
+    reflejo: 'reflejo-atemporal-pintura-y-grafica', mundo: 'un-mundo-para-mi',
+  };
+  /** El título y el lugar de un evento, como los pinta Agenda (así el aviso dice lo mismo que la pantalla). */
+  const filaDe = (slug) => [...F.agenda.querySelectorAll('main li > a[href^="/eventos/"]')].find((a) => a.getAttribute('href').slice(9) === slug) ?? null;
+  const tituloDe = (slug) => filaDe(slug)?.querySelector(':scope > b')?.textContent.trim() ?? slug;
+  const lugarDe = (slug) => filaDe(slug)?.querySelector(':scope > small > span:last-child > span')?.textContent.trim() ?? '';
+  for (const [k, slug] of Object.entries(E)) if (!filaDe(slug)) throw new Error('el evento de prueba ya no está en Agenda: ' + k);
+
+  /** Quien entra por primera vez: la app no sabe nada. */
+  const NUEVA = () => ({ ciudad: null, gps: false, negado: false, gustos: [], elegidos: new Set(), sesion: false, voy: new Set(), interesa: new Set(), pendiente: null,
+    avisos: { planes: true, sigo: true, finde: true, hoy: false }, permiso: null, sigue: {}, van: {}, cerrada: false, filtros: new Set(), distancia: false, dia: 'jueves' });
+  /** Ana, una semana después: dijo teatro y música, sigue la Casa de Cultura de San Miguelito y a la Orquesta Sinfónica, va a dos cosas y le interesa un taller. */
+  const ANA = () => ({ ...NUEVA(), ciudad: CIUDAD, gps: true, gustos: ['teatro', 'musica'], sesion: true, voy: new Set([E.charla, E.lxs]), interesa: new Set([E.taller]), permiso: 'si',
+    sigue: { [E.charla]: 'lugar', [E.cine]: 'lugar', [E.concierto]: 'artista' }, van: { [E.lxs]: 'Marcos' } });
+  let S = NUEVA();
+  const PERSONA = {
+    nueva: 'Ana, el primer día: abre la app por primera vez, sin cuenta. La app no sabe nada de ella y se lo pregunta con tres tarjetas en vez de adivinar.',
+    ana: 'Ana, una semana después. Dijo que le gustan el teatro y la música, sigue la Casa de Cultura del Barrio de San Miguelito y a la Orquesta Sinfónica, dijo «Voy» a la charla del jueves y a LXS COLOCAOS del domingo, y «Me interesa» al taller de grabado del viernes.',
+  };
+
+  // ---------- Compositores: las pantallas de la app ----------
+  const slugDe = (el) => (el.matches?.('a[href^="/eventos/"]') ? el : el.querySelector?.('a[href^="/eventos/"]'))?.getAttribute('href').slice(9).split(/[?#]/)[0] ?? null;
+  const seccion = (doc, titulo) => [...doc.querySelectorAll('main > section')].find((s) => s.querySelector('h2')?.childNodes[0]?.textContent.trim() === titulo) ?? null;
+  function decidir(boton, si) {
+    const titulo = boton.getAttribute('aria-label').replace(/^(Voy|Ya vas) — /, '');
+    const de = si ? VOY_SI : VOY_NO;
+    boton.className = de.className; boton.innerHTML = de.innerHTML;
+    boton.setAttribute('aria-pressed', String(si)); boton.setAttribute('aria-label', (si ? 'Ya vas — ' : 'Voy — ') + titulo);
+  }
+  /** Inicio real (sin sesión) con sus botones conectados; con sesión, la barra de arriba y la de abajo de la sesión de Ana. */
+  function docInicio() {
+    const doc = analizar(PANTALLAS['bv-inicio']);
+    if (S.sesion) {
+      for (const sel of ['div[class*="_armazon"] > header', 'nav[aria-label="Secciones"]']) {
+        const mio = doc.querySelector(sel), suyo = F['inicio-sesion'].querySelector(sel);
+        if (mio && suyo) mio.replaceWith(doc.importNode(suyo, true));
+      }
+    }
+    for (const b of doc.querySelectorAll('main button[aria-label^="Voy — "]')) { b.dataset.p = 'voy'; b.dataset.slug = slugDe(b.parentElement); if (S.voy.has(b.dataset.slug)) decidir(b, true); }
+    return doc;
+  }
+  /** La tarjeta de «Comparte la app» con otra pregunta: su icono, su título, su texto, su ✕ y su botón; lo que se añade va en `extra`. */
+  function tarjeta(doc, { id, icono: ico, titulo, texto, boton, iconoBoton = '', accion, cerrar = true, extra = '', abajo = false }) {
+    const b = doc.importNode(BANNER, true);
+    b.setAttribute('aria-label', titulo); b.dataset.pTarjeta = id; b.classList.add('p-mision');
+    b.querySelector('span').innerHTML = ico;
+    const [t, x] = b.querySelectorAll('p');
+    t.textContent = titulo; x.textContent = texto;
+    const [equis, principal] = b.querySelectorAll('button');
+    if (cerrar) { equis.dataset.p = 'cerrar-tarjeta'; equis.setAttribute('aria-label', 'Ahora no'); } else equis.remove();
+    principal.innerHTML = iconoBoton + esc(boton); principal.dataset.p = accion;
+    if (extra) {
+      const caja = doc.createElement('div');
+      caja.className = 'p-extra'; caja.innerHTML = extra;
+      b.classList.add(abajo ? 'p-extra-abajo' : 'p-con-extra');
+      principal.before(caja);
+    }
+    return b;
+  }
+  const chip = (texto, si, accion, valor) => `<button type="button" class="${CHIP}${si ? ' ' + CHIP_SI : ''}" aria-pressed="${si}" data-p="${accion}" data-v="${esc(valor)}">${esc(texto)}</button>`;
+  const chipsGustos = (accion = 'gusto') => Object.keys(ROTULO).map((g) => chip(ROTULO[g], S.elegidos.has(g), accion, g)).join('');
+  function quieto(doc, html) { const p = doc.createElement('p'); p.className = 'p-quieto'; p.innerHTML = html; return p; }
+
+  /** El porqué de un evento para esta persona: una sola razón, la más fuerte. */
+  function razonDe(slug) {
+    if (S.sigue[slug] === 'lugar') return 'Sigues este lugar';
+    if (S.sigue[slug] === 'artista') return 'Sigues al artista';
+    if (S.van[slug]) return 'Va ' + S.van[slug];
+    const d = DISCIPLINA[slug];
+    return d && S.gustos.includes(d) ? GUSTA[d] : null;
+  }
+  /** Pone el porqué donde la app ya tiene sitio (la ceja de una tarjeta, la etiqueta de un renglón), sube lo que lo tiene y lo cuenta en cada día. */
+  function aMedida(doc) {
+    for (const a of doc.querySelectorAll('main a[href^="/eventos/"]')) {
+      const r = razonDe(slugDe(a));
+      if (!r) continue;
+      if (/_tarjeta/.test(a.className)) { const c = doc.createElement('span'); c.className = K.ceja; c.dataset.pRazon = ''; c.textContent = r; (a.querySelector(':scope > b') ?? a.querySelector(':scope > span[class*="_cuando"]') ?? a.lastElementChild).before(c); }
+      else if (/_frente/.test(a.className)) { const s = doc.createElement('span'); s.dataset.pRazon = ''; s.innerHTML = `<span class="${ETIQUETA}">${esc(r)}</span>`; a.querySelector(':scope > small')?.prepend(s); }
+      else continue;
+      a.closest('li').dataset.pParaTi = '';
+    }
+    for (const ul of doc.querySelectorAll('main ul')) {
+      const hijos = [...ul.children];
+      if (hijos.length < 2 || !hijos.some((li) => 'pParaTi' in li.dataset)) continue;
+      ul.replaceChildren(...hijos.map((li, i) => ({ li, i })).sort((x, y) => ('pParaTi' in y.li.dataset) - ('pParaTi' in x.li.dataset) || x.i - y.i).map((x) => x.li));
+    }
+    for (const d of doc.querySelectorAll('main > details')) {
+      const filas = [...d.querySelectorAll(':scope > ul > li')];
+      const k = filas.filter((li) => 'pParaTi' in li.dataset).length;
+      if (k) d.querySelector('summary small').textContent = `${filas.length === 1 ? '1 evento' : filas.length + ' eventos'} · ${k} para ti`;
+    }
+    if (S.gustos.length) {
+      const l = quieto(doc, `Primero lo que te gusta: <b>${esc(lista(S.gustos.map((g) => NOMBRE[g])))}</b> · <button type="button" data-p="gustos-cambiar">Cambiar</button>`);
+      l.dataset.pGustos = '';
+      (seccion(doc, 'Mañana') ?? doc.querySelector('main > details'))?.before(l);
+    }
+  }
+  const poner = (doc, t) => doc.querySelector('main > header').after(t);
+
+  function inicioDonde() {
+    const doc = docInicio();
+    const main = doc.querySelector('main'), cab = main.querySelector(':scope > header');
+    cab.querySelector('button span').textContent = 'Elige ciudad';
+    const destacado = seccion(doc, 'Recién anunciado');
+    for (const h of [...main.children]) if (h !== cab) h.remove();
+    const campo = doc.importNode(CAMPO, true);
+    const entrada = campo.querySelector('input');
+    entrada.setAttribute('placeholder', 'Escribe tu ciudad'); entrada.setAttribute('aria-label', 'Escribe tu ciudad'); entrada.readOnly = true; entrada.dataset.p = 'ciudad-campo';
+    cab.after(tarjeta(doc, { id: 'donde', icono: icono(I.pin, 26), titulo: '¿Dónde estás?', texto: 'Para enseñarte lo que hay en tu ciudad. Guardamos la ciudad, nunca el punto exacto.',
+      boton: 'Usar mi ubicación', iconoBoton: icono(I.localizar, 20), accion: 'ubicacion', cerrar: false, abajo: true,
+      extra: (S.negado ? '<p role="status">No pudimos leer tu ubicación. Escribe tu ciudad.</p>' : '') + campo.outerHTML }));
+    if (destacado) {
+      destacado.querySelector('h2').textContent = 'Mientras tanto, lo más destacado';
+      for (const l of destacado.querySelectorAll('a > span:last-child')) l.textContent = CIUDAD;
+      main.append(destacado);
+    }
+    return { app: doc.body.innerHTML };
+  }
+  function inicioGustos() {
+    const doc = docInicio();
+    if (!S.cerrada) poner(doc, tarjeta(doc, { id: 'gustos', icono: icono(I.estrella, 26), titulo: '¿Qué te mueve?', texto: 'Elige hasta tres y tu Inicio se ordena solo.', boton: 'Listo', accion: 'gustos-listo', extra: chipsGustos() }));
+    return { app: doc.body.innerHTML };
+  }
+  function inicioMedida() {
+    const doc = docInicio();
+    aMedida(doc);
+    return { app: doc.body.innerHTML };
+  }
+  const CHIPS_AVISOS = [['finde', 'Mi fin de semana · jue 7 pm'], ['hoy', 'Sugerencia de hoy · vie a dom'], ['sigo', 'Lo nuevo de lo que sigo']];
+  function inicioAvisos({ alerta = false, safari = false, listo = false } = {}) {
+    const doc = docInicio();
+    aMedida(doc);
+    if (safari) poner(doc, tarjeta(doc, { id: 'avisos', icono: icono(I.campana, 26), titulo: 'Para avisarte hace falta la app', texto: 'En el iPhone los avisos llegan por la app. Es la misma agenda, con tu cuenta.', boton: 'Abrir en el App Store', accion: 'app-store',
+      extra: `<button type="button" class="${TEXTO} p-ancho" data-p="instalar">O instálala desde Safari, en 5 toques</button>`, abajo: true }));
+    else if (!listo && !S.cerrada) poner(doc, tarjeta(doc, { id: 'avisos', icono: icono(I.campana, 26), titulo: '¿Cuándo te avisamos?', texto: 'Tus planes van incluidos. Lo demás lo eliges: nunca de noche y máximo uno al día.', boton: 'Activar avisos', accion: 'avisos-activar',
+      extra: CHIPS_AVISOS.map(([k, t]) => chip(t, S.avisos[k], 'aviso-chip', k)).join('') }));
+    if (alerta) doc.body.insertAdjacentHTML('beforeend', ALERTA_AVISOS);
+    return { app: doc.body.innerHTML, despues: listo ? (d) => hecho(d, textoListo()) : S.pendiente && !alerta && !safari ? (d) => hecho(d, `Vas a «${tituloDe(S.pendiente)}»`) : null };
+  }
+  const textoListo = () => S.avisos.finde ? 'Listo: el jueves a las 7 pm llega tu fin de semana' : S.avisos.hoy ? 'Listo: el viernes a las 10 am llega tu primera sugerencia' : 'Listo: te avisamos de tus planes' + (S.avisos.sigo ? ' y de lo que sigues' : '');
+  const GANAS = () => `<ul class="p-ganas" data-p-nuevo><li>${icono(I.ok, 20)}<span>Tus planes y lo que sigues, guardados</span></li><li>${icono(I.campana, 20)}<span>Te avisamos el día y si algo cambia</span></li><li>${icono(I.pin, 20)}<span>Tu ciudad y tus gustos se quedan contigo</span></li></ul>`;
+  function entrar(id) {
+    const doc = analizar(PANTALLAS[id]);
+    doc.querySelector('main h1').insertAdjacentHTML('afterend', GANAS());
+    const mandar = doc.querySelector('main form button[type=submit]');
+    mandar.dataset.p = 'entrar-mandar';
+    return { app: doc.body.innerHTML };
+  }
+
+  /** «Tu fin de semana»: Inicio filtrado a los tres planes del aviso del jueves, cada uno con su día y su porqué. */
+  function finDeSemana() {
+    const doc = docInicio();
+    const main = doc.querySelector('main'), cab = main.querySelector(':scope > header');
+    const molde = seccion(doc, 'Mañana');
+    const expos = seccion(doc, 'Exposiciones');
+    const fila = (slug, cuando) => {
+      const a = [...F.inicio.querySelectorAll('main li > a[href^="/eventos/"]')].find((x) => slugDe(x) === slug);
+      const li = doc.importNode(a.parentElement, true);
+      if (cuando) li.querySelector('a > small > span > b').textContent = cuando;
+      return li;
+    };
+    const filas = [fila(E.cine, 'vie 9 · 10:00 am–12:00 pm'), fila(E.delirium, 'sáb 10 · 6:00–8:00 pm'), [...expos.querySelectorAll('li')].find((li) => slugDe(li) === E.reflejo)];
+    for (const h of [...main.children]) if (h !== cab) h.remove();
+    molde.querySelector('h2').childNodes[0].textContent = 'Tu fin de semana ';
+    molde.querySelector('h2 span').textContent = '· 3';
+    molde.querySelector('ul').replaceChildren(...filas);
+    molde.dataset.pFinde = '';
+    main.append(molde);
+    for (const b of main.querySelectorAll('button[aria-label^="Voy — "]')) { b.dataset.p = 'voy'; b.dataset.slug = slugDe(b.parentElement); }
+    aMedida(doc);
+    main.querySelector('[data-p-gustos]')?.remove();
+    // La exposición no es de teatro ni de música: entra por nueva, y ya lo dice su línea («Nueva · hasta…»).
+    main.append(quieto(doc, 'Tres planes elegidos por lo que sigues y lo que te gusta. <button type="button" data-p="ver-todo">Ver todo el fin de semana</button>'));
+    return { app: doc.body.innerHTML };
+  }
+  const sinFoto = (doc) => { for (const img of doc.querySelectorAll('img')) if (/^https?:/.test(img.getAttribute('src') ?? '')) { img.setAttribute('src', MAPA); img.style.objectFit = 'cover'; } };
+  function fichaEvento() {
+    const doc = analizar(PANTALLAS['bv-evento']);
+    sinFoto(doc);
+    const [interesa, voy] = doc.querySelectorAll('[class*="_flotantes"] button');
+    interesa.dataset.p = 'interesa'; voy.dataset.p = 'voy-ficha';
+    return { app: doc.body.innerHTML };
+  }
+  function fichaCruda(id) { const doc = analizar(PANTALLAS[id]); sinFoto(doc); return doc; }
+
+  // Ajustes › Avisos: la lista.
+  function renglonPalanca(doc, { ico, titulo, linea, si, clave, quieta = false }) {
+    const li = doc.importNode(LI_PALANCA, true);
+    li.querySelector('svg').outerHTML = ico;
+    li.querySelector('b').textContent = titulo; li.querySelector('small').textContent = linea;
+    const p = li.querySelector('[role=switch]');
+    p.setAttribute('aria-checked', String(si)); p.setAttribute('aria-label', titulo); p.dataset.p = 'palanca'; p.dataset.clave = clave;
+    if (quieta) p.disabled = true;
+    return li;
+  }
+  function renglonEnlace(doc, { ico, titulo, linea, accion }) {
+    const li = doc.importNode(LI_ENLACE, true);
+    const a = li.querySelector('a');
+    a.querySelector('svg').outerHTML = ico;
+    a.querySelector('b').textContent = titulo; a.querySelector('small').textContent = linea;
+    a.dataset.p = accion; a.setAttribute('href', '#');
+    return li;
+  }
+  const TIPOS = [
+    ['planes', 'ok', 'Mis planes', 'El día del evento y si algo cambia'],
+    ['sigo', 'campana', 'Lo que sigo', 'Lo nuevo de tus lugares y artistas'],
+    ['finde', 'calendario', 'Mi fin de semana', 'Los jueves a las 7 pm, 3 planes'],
+    ['hoy', 'estrella', 'Sugerencia de hoy', 'Viernes a domingo a las 10 am'],
+  ];
+  function ajustes({ encendido }) {
+    const doc = analizar(PANTALLAS['bv-ajustes']);
+    const h2 = [...doc.querySelectorAll('main h2')].find((h) => h.textContent.trim() === 'Avisos');
+    const ul = h2.nextElementSibling;
+    const filas = [renglonPalanca(doc, { ico: icono(I.telefono), titulo: 'En el teléfono', linea: encendido ? 'Activados en este iPhone' : 'Apagados en este iPhone', si: encendido, clave: 'telefono' })];
+    for (const [clave, ico, titulo, linea] of TIPOS) filas.push(renglonPalanca(doc, { ico: icono(I[ico]), titulo, linea, si: S.avisos[clave], clave, quieta: !encendido }));
+    const ciudad = doc.importNode(LI_VALOR, true);
+    const b = ciudad.querySelector('button');
+    b.querySelector('svg').outerHTML = icono(I.pin);
+    b.querySelector('b').textContent = 'Ciudad'; b.querySelector('small').textContent = 'De tus avisos';
+    b.querySelector('span').childNodes[0].textContent = S.ciudad ?? CIUDAD; b.dataset.p = 'ciudad-campo';
+    filas.push(ciudad);
+    ul.replaceChildren(...filas);
+    ul.dataset.pAvisos = '';
+    ul.insertAdjacentHTML('afterend', `<p class="p-nota" data-p-nuevo>${encendido ? 'Nunca de 9 pm a 9 am. Máximo uno al día, sin contar los de tus planes.' : 'Apagados en este teléfono: no llega ninguno. Lo que elegiste se conserva para cuando los enciendas.'}</p>`);
+    return { app: doc.body.innerHTML, enfocar: '[data-p-avisos]' };
+  }
+
+  // Perfil: «Lo que sabemos de ti».
+  const resumenAvisos = () => { const xs = TIPOS.filter(([k]) => S.avisos[k]).map(([, , t]) => t.toLowerCase()); return S.permiso !== 'si' ? 'Apagados en este teléfono' : xs.length ? xs.join(', ').replace(/^./, (c) => c.toUpperCase()) : 'Ninguno'; };
+  function perfil({ hoja = false } = {}) {
+    const doc = analizar(PANTALLAS['bv-perfil']);
+    const grupo = doc.createElement('div');
+    grupo.className = GRUPO + ' p-grupo'; grupo.dataset.pSabemos = '';
+    grupo.innerHTML = `<h2>Lo que sabemos de ti</h2><ul class="${F.ajustes.querySelector('main ul').className}"></ul><p class="p-nota">Es todo lo que usamos para ordenar tu Inicio y elegir tus avisos. No miramos qué abres ni por dónde andas.</p>`;
+    grupo.querySelector('ul').append(
+      renglonEnlace(doc, { ico: icono(I.pin), titulo: 'Ciudad', linea: S.ciudad ?? CIUDAD, accion: 'ciudad-campo' }),
+      renglonEnlace(doc, { ico: icono(I.estrella), titulo: 'Te gusta', linea: S.gustos.length ? lista(S.gustos.map((g) => ROTULO[g])).replace(/ y ([A-Z])/, (m, c) => ' y ' + c.toLowerCase()).replace(/, ([A-Z])/g, (m, c) => ', ' + c.toLowerCase()) : 'Todavía nada: elige hasta tres', accion: 'sabemos-gustos' }),
+      renglonEnlace(doc, { ico: icono(I.campana), titulo: 'Sigues', linea: '1 lugar y 1 artista', accion: 'sabemos-sigues' }),
+      renglonEnlace(doc, { ico: icono(I.telefono), titulo: 'Avisos', linea: resumenAvisos(), accion: 'sabemos-avisos' }),
+    );
+    doc.querySelector('main > a[href^="/personas/"]').before(grupo);
+    if (hoja) doc.body.append(hojaGustos(doc));
+    return { app: doc.body.innerHTML, enfocar: hoja ? null : '[data-p-sabemos]' };
+  }
+  /** La hoja de la app (la de Filtros) con otra pregunta: su título, una nota, los chips y un botón. */
+  function hojaGustos(doc) {
+    const fondo = doc.importNode(HOJA, true);
+    fondo.dataset.pHoja = '';
+    const hoja = fondo.querySelector('[role=dialog]');
+    hoja.setAttribute('aria-label', '¿Qué te mueve?');
+    hoja.querySelector('h3').textContent = '¿Qué te mueve?';
+    hoja.querySelector('button[aria-label="Cerrar"]').dataset.p = 'hoja-cerrar';
+    const bloque = hoja.querySelector('section');
+    const grupo = bloque.querySelector('[role=group]');
+    bloque.querySelector('h4').remove();
+    grupo.setAttribute('aria-label', 'Qué te mueve'); grupo.innerHTML = chipsGustos('gusto');
+    bloque.insertAdjacentHTML('afterbegin', `<p class="${NOTA_HOJA}">Elige hasta tres. Tu Inicio y tus avisos ponen primero lo que elijas.</p>`);
+    for (const s of [...hoja.querySelectorAll('section')].slice(1)) s.remove();
+    const [limpiar, ver] = hoja.querySelectorAll('[class*="_pie"] button');
+    limpiar.remove(); ver.textContent = 'Listo'; ver.dataset.p = 'hoja-listo';
+    return fondo;
+  }
+
+  // Los retoques.
+  function filtros() {
+    const doc = analizar(PANTALLAS['bv-filtros']);
+    const bloques = doc.querySelectorAll('[role=dialog] section');
+    const nuevo = doc.importNode(bloques[1], true);
+    nuevo.dataset.pNuevo = '';
+    nuevo.querySelector('h4').textContent = 'Disciplina';
+    const grupo = nuevo.querySelector('[role=group]');
+    grupo.setAttribute('aria-label', 'Disciplina');
+    // Primero las suyas: lo que dijo que le gusta.
+    const orden = [...S.gustos, ...Object.keys(ROTULO).filter((g) => !S.gustos.includes(g))];
+    grupo.innerHTML = orden.map((g) => chip(ROTULO[g], S.filtros.has(g), 'filtro-chip', g)).join('');
+    bloques[0].after(nuevo);
+    doc.querySelector('[role=dialog] [class*="_pie"] button:last-child').dataset.pVer = '';
+    return { app: doc.body.innerHTML };
+  }
+  function buscar() {
+    const doc = analizar(PANTALLAS['bv-buscar']);
+    const base = doc.querySelector('main > section');
+    const mas = base.querySelector('[role=group]');
+    mas.insertAdjacentHTML('beforeend', `<a class="${CHIP}" href="/agenda?cerca=1" data-p-nuevo>Cerca de mí</a>`);
+    const grupo = (titulo, chips) => {
+      const s = doc.importNode(base, true);
+      s.classList.add('p-atajos'); s.dataset.pNuevo = '';
+      s.querySelector('h2').textContent = titulo;
+      const g = s.querySelector('[role=group]');
+      g.setAttribute('aria-label', titulo);
+      g.innerHTML = chips.map(([t, href]) => `<a class="${CHIP}" href="${esc(href)}">${esc(t)}</a>`).join('');
+      return s;
+    };
+    base.after(
+      grupo('Lo que te gusta', S.gustos.map((g) => [ROTULO[g], '/agenda?disciplina=' + g])),
+      grupo('Lo que sigues', [['Casa de Cultura del Barrio de San Miguelito', '/lugares/casa-de-cultura-del-barrio-de-san-miguelito'], ['Orquesta Sinfónica de San Luis Potosí', '/artistas/orquesta-sinfonica-de-san-luis-potosi']]),
+      grupo('Buscaste hace poco', [['danzón', '/buscar?q=danzón'], ['Teatro de la Paz', '/buscar?q=Teatro de la Paz'], ['jazz', '/buscar?q=jazz']]),
+    );
+    return { app: doc.body.innerHTML };
+  }
+  function voyConPalabra() {
+    const doc = docInicio();
+    for (const b of doc.querySelectorAll('main button[aria-label^="Voy — "]')) {
+      b.className = PILDORA; b.dataset.pNuevo = '';
+      b.innerHTML = icono(I.ok, 18) + 'Voy';
+    }
+    return { app: doc.body.innerHTML, enfocar: 'main button[data-p="voy"]' };
+  }
+  function distancia() {
+    const doc = fichaCruda('bv-lugar');
+    const b = doc.querySelector('button[aria-label^="Calcular la distancia"]');
+    b.dataset.p = 'distancia'; b.dataset.pNuevo = '';
+    b.querySelector('b').textContent = S.distancia ? '1.2 km' : 'Calcular';
+    return { app: doc.body.innerHTML };
+  }
+
+  // ---------- Lo del sistema: avisos, pantalla de bloqueo, semana y ventanas de permiso ----------
+  const LARGO_TITULO = 40, LARGO_CUERPO = 110;
+  /** Como `recortar` de src/lib/avisos.ts: corta por la última palabra entera que quepa, con «…». */
+  function recortar(texto, largo) {
+    const limpio = texto.replace(/\s+/g, ' ').trim();
+    if (limpio.length <= largo) return limpio;
+    const corte = limpio.slice(0, largo), espacio = corte.lastIndexOf(' ');
+    return (espacio > largo * 0.4 ? corte.slice(0, espacio) : limpio.slice(0, largo - 1)).replace(/[\s·,;:—–-]+$/u, '') + '…';
+  }
+  const conNombre = (antes, nombre, despues = '', largo = LARGO_TITULO) => (antes + nombre + despues).length <= largo ? antes + nombre + despues : antes + recortar(nombre, Math.max(4, largo - antes.length - despues.length)) + despues;
+  const titulo = (slug) => recortar(tituloDe(slug), LARGO_TITULO);
+  /** Una línea de «Tu fin de semana»: el día primero y el título hasta donde quepa (36 letras en negrita, 40 en la letra normal, a 390 de ancho). */
+  const plan = (antes, slug, largo = 40) => antes + recortar(tituloDe(slug), largo - antes.length);
+  const T = {
+    // Lo que ya existe (la forma firmada en octubre): lo nuevo de lo que sigues.
+    sigues: { titulo: titulo(E.charla), sub: conNombre('Nuevo en ', lugarDe(E.charla)), cuerpo: 'jue 8 · 7:30 pm', url: `/eventos/${E.charla}?desde=aviso&tipo=nuevo` },
+    artista: { titulo: titulo(E.concierto), sub: conNombre('De ', 'Orquesta Sinfónica de San Luis Potosí', ', a quien sigues'), cuerpo: 'Hoy a las 6 pm · ' + lugarDe(E.concierto), url: `/eventos/${E.concierto}?desde=aviso&tipo=nuevo` },
+    recCharla: { titulo: titulo(E.charla), sub: 'Hoy a las 7:30 pm', cuerpo: lugarDe(E.charla), url: `/eventos/${E.charla}?desde=aviso&tipo=recordatorio` },
+    recLxs: { titulo: titulo(E.lxs), sub: 'Hoy a las 7 pm', cuerpo: lugarDe(E.lxs), url: `/eventos/${E.lxs}?desde=aviso&tipo=recordatorio` },
+    // Lo nuevo de la propuesta.
+    ultimos: { titulo: titulo(E.mundo), sub: 'Últimos días: cierra el domingo', cuerpo: lugarDe(E.mundo), url: `/eventos/${E.mundo}?desde=aviso&tipo=ultimos` },
+    finde: { titulo: 'Tu fin de semana', sub: plan('Vie · ', E.cine, 36), cuerpo: plan('Sáb · ', E.delirium) + '\n' + plan('Expo nueva · ', E.reflejo), abre: 'a-finde-abre', url: '/?desde=aviso&tipo=finde' },
+    findeLargo: { titulo: 'Tu fin de semana en San Luis Potosí', sub: plan('Vie · ', E.cine, 36), cuerpo: plan('Sáb · ', E.delirium) + '\n' + plan('Expo nueva · ', E.reflejo), abre: 'a-finde-abre', url: '/?desde=aviso&tipo=finde' },
+    sugerencia: { titulo: titulo(E.delirium), sub: 'Porque te gusta el teatro', cuerpo: 'Hoy a las 6 pm · ' + lugarDe(E.delirium) + ' · $150', abre: 'a-ficha', url: `/eventos/${E.delirium}?desde=aviso&tipo=sugerencia` },
+    interesa: { titulo: titulo(E.taller), sub: 'Te interesa · es hoy a las 5 pm', cuerpo: lugarDe(E.taller) + ' · Sesión 1 de 3 · $300', url: `/eventos/${E.taller}?desde=aviso&tipo=recordatorio` },
+    // Como salen hoy: el recordatorio llega 24 horas antes y dice «Mañana».
+    hoyRecCharla: { titulo: titulo(E.charla), sub: 'Mañana a las 7:30 pm', cuerpo: lugarDe(E.charla), url: `/eventos/${E.charla}?desde=aviso&tipo=recordatorio` },
+    hoyRecLxs: { titulo: titulo(E.lxs), sub: 'Mañana a las 7 pm', cuerpo: lugarDe(E.lxs), url: `/eventos/${E.lxs}?desde=aviso&tipo=recordatorio` },
+  };
+  const conHora = (a, hora) => ({ ...a, hora });
+  /** En la web y en Android no hay subtítulo: la razón abre el cuerpo (regla de octubre, `cuerpoPush`). */
+  const cuerpoWeb = (a) => recortar([a.sub, a.cuerpo.replace(/\n/g, ' · ')].filter(Boolean).join(' · '), LARGO_CUERPO);
+  function aviso(a) {
+    const abre = a.abre ? ` data-abre="${esc(a.abre)}" role="button" tabindex="0"` : '';
+    const max = a.max ?? 2;
+    return `<li class="s-aviso"${abre} aria-label="${esc([a.titulo, a.sub, a.cuerpo].filter(Boolean).join('. '))}"><img class="s-icono" src="${ICONO_APP}" alt=""><p class="s-titulo">${esc(a.titulo)}</p><span class="s-cuando">${esc(a.hora ?? 'ahora')}</span>${a.sub ? `<p class="s-sub">${esc(a.sub)}</p>` : ''}<p class="s-cuerpo" style="--max:${max}" data-max="${max}">${esc(a.cuerpo)}</p></li>`;
+  }
+  function bloqueo({ hora, fecha, noche = false, avisos = [], grupo = null, nada = null }) {
+    const items = (grupo ? `<li class="s-grupo" aria-hidden="true">${esc(grupo)}</li>` : '') + avisos.map(aviso).join('');
+    return { os: `<div class="s-pantalla${noche ? ' s-noche' : ''}"><div><p class="s-estado"><span></span><span>5G ▮▮▮ 82 %</span></p><header class="s-cabeza"><p class="s-fecha">${esc(fecha)}</p><p class="s-hora">${esc(hora)}</p></header></div><ol class="s-lista">${nada ? `<li class="s-nada">${esc(nada)}</li>` : ''}${items}</ol><footer><div class="s-pie"><span aria-hidden="true"></span><span aria-hidden="true"></span></div><div class="s-barra"></div></footer></div>` };
+  }
+  function semana(tituloSemana, bajada, filas, total) {
+    return { os: `<div class="s-semana"><h1>${esc(tituloSemana)}</h1><p>${esc(bajada)}</p><ol>${filas.map(([dia, hora, clase, que, detalle]) => `<li class="${clase}"><div>${dia ? `<b>${esc(dia)}</b>` : ''}${hora ? `<i>${esc(hora)}</i>` : ''}</div><span>${que}${detalle ? `<small>${esc(detalle)}</small>` : ''}</span></li>`).join('')}</ol><p class="s-total">${esc(total)}</p></div>` };
+  }
+  const alerta = (clave, tituloAlerta, texto, botones, pila = false) => `<div class="s-velo" data-p-alerta="${clave}"><div class="s-alerta" role="alertdialog" aria-label="${esc(tituloAlerta)}"><h2>${esc(tituloAlerta)}</h2><p>${esc(texto)}</p><div${pila ? ' class="s-pila"' : ''}>${botones.map(([t, accion, principal]) => `<button type="button" data-p="${accion}"${principal ? ' class="s-principal"' : ''}>${esc(t)}</button>`).join('')}</div></div></div>`;
+  const ALERTA_AVISOS = alerta('avisos', '“Somos Nosotrxs” quiere enviarte notificaciones', 'Las notificaciones pueden incluir alertas, sonidos e indicadores en el icono. Puedes configurarlas en Ajustes.', [['No permitir', 'alerta-no'], ['Permitir', 'alerta-si', true]]);
+  const ALERTA_UBICACION = alerta('ubicacion', '¿Permitir que “Somos Nosotrxs” use tu ubicación?', 'Somos Nosotrxs pide tu ubicación para ordenar lugares y eventos por cercanía. Nunca se guarda.', [['Permitir una vez', 'alerta-si'], ['Permitir al usar la app', 'alerta-si'], ['No permitir', 'alerta-no']], true);
+
+  const textos = (nota, ...as) => `<p class="chica">${nota}</p><table><tr><th></th><th>App del iPhone</th><th>Web y Android</th></tr>${as.map((a) =>
+    `<tr><td>Título</td><td>${esc(a.titulo)}</td><td>${esc(a.titulo)}</td></tr>` + (a.sub ? `<tr><td>Subtítulo</td><td>${esc(a.sub)}</td><td>—</td></tr>` : '') +
+    `<tr><td>Cuerpo</td><td>${esc(a.cuerpo).replace(/\n/g, '<br>')}</td><td>${esc(cuerpoWeb(a))}</td></tr><tr><td>Abre</td><td colspan="2"><code>${esc(a.url)}</code></td></tr>`).join('<tr><td colspan="3"></td></tr>')}</table>`;
+
+  // ---------- Las partes y sus pantallas ----------
+  const cruda = (id, enfocar) => () => ({ app: PANTALLAS[id], enfocar });
+  const HOY_INICIO = ['Inicio tal cual, sin sesión: abre en San Luis Potosí aunque estés en otra ciudad y enseña lo mismo a todo el mundo.', 'No pregunta nada: ni dónde estás, ni qué te gusta. Tampoco dice por qué te enseña cada cosa.'];
+  const SEMANA_ANA = 'La semana del lunes 5 al domingo 11 de octubre.';
+  const PARTES = [
+    { id: 'bienvenida', nombre: '1 · Bienvenida', estados: [
+      { id: 'b-donde', nombre: 'a · ¿Dónde estás?', persona: 'nueva', base: () => {}, hoy: cruda('bv-inicio'), propuesta: inicioDonde,
+        ve: { hoy: HOY_INICIO, propuesta: ['Solo sale si no hay última ubicación conocida. La cabecera dice «Elige ciudad» en vez de dar por hecho San Luis Potosí.', 'El permiso del teléfono se pide al tocar «Usar mi ubicación», no antes. <i>Tócalo</i>: sale la ventana del sistema; «No permitir» deja el campo con su frase.', 'El campo abre la hoja de ciudades de la app (<i>tócalo</i>). En la app, además, sugiere mientras escribes cualquier ciudad.', 'Debajo, para que la primera pantalla no quede vacía: lo más destacado de todas las ciudades, cada tarjeta con su ciudad.', 'No lleva ✕: sin ciudad no hay agenda que enseñar.'] } },
+      { id: 'b-gustos', nombre: 'b · ¿Qué te mueve?', persona: 'nueva', base: () => { S.ciudad = CIUDAD; }, hoy: cruda('bv-inicio'), propuesta: inicioGustos,
+        ve: { hoy: HOY_INICIO, propuesta: ['La tarjeta firmada en diciembre, en el mismo sitio que la anterior: una pregunta a la vez. La agenda de la ciudad ya está debajo.', '<i>Toca hasta tres</i> y «Listo». La ✕ la cierra y no vuelve en 30 días; los gustos se pueden poner después en Perfil.', 'Sin cuenta, la respuesta vive en el teléfono; al entrar pasa a la cuenta.'] } },
+      { id: 'b-medida', nombre: 'c · Inicio a tu medida', persona: 'nueva', base: () => { S.ciudad = CIUDAD; if (!S.gustos.length) S.gustos = ['teatro', 'musica']; }, hoy: cruda('bv-inicio'), propuesta: inicioMedida,
+        ve: { hoy: HOY_INICIO, propuesta: ['Lo que coincide con tus gustos sube dentro de su bloque y dice por qué, donde la app ya tiene sitio: la ceja de la tarjeta («TE GUSTA LA MÚSICA») y una etiqueta en el renglón.', 'Lo que no tiene porqué se queda en su orden de siempre: nada se esconde.', 'Baja: la línea «Primero lo que te gusta… · Cambiar» es toda la memoria que la app guarda, a la vista. Cada día plegado dice cuánto hay para ti.', '<i>Toca una palomita «Voy»</i>: sin cuenta, lleva a Entrar.'] } },
+      { id: 'b-entrar', nombre: 'd · Entrar', persona: 'nueva', base: () => { S.ciudad = CIUDAD; if (!S.gustos.length) S.gustos = ['teatro', 'musica']; S.pendiente ??= E.charla; }, hoy: cruda('bv-entrar-voy'), propuesta: () => entrar('bv-entrar-voy'),
+        ve: { hoy: ['Entrar, como llega quien toca «Voy» sin cuenta. Dice cómo se entra («sin contraseña ni rastreo»), no qué se gana.'], propuesta: ['La misma pantalla con tres líneas de lo que ganas, antes de pedir el correo.', 'Al registrarte solo se pide el nombre, como hoy. La ciudad y los gustos que dijiste sin cuenta pasan solos.', '<i>Toca «Mandarme el código»</i>: aquí se salta el paso del correo.'] } },
+      { id: 'b-avisos', nombre: 'e · ¿Cuándo te avisamos?', persona: 'nueva', base: () => { S.ciudad = CIUDAD; if (!S.gustos.length) S.gustos = ['teatro', 'musica']; S.pendiente ??= E.charla; S.sesion = true; S.voy.add(S.pendiente); }, hoy: cruda('bv-novedades', 'p[class*="_telefono"]'), propuesta: () => inicioAvisos(),
+        ve: { hoy: ['Hoy la invitación a activar los avisos está al pie de Novedades (y en Agenda, una pantalla a la que ya casi nada lleva). Quien no entra ahí no la ve.', 'No deja elegir qué recibir: es todo o nada.'], propuesta: ['Sale justo después del primer «Voy», «Me interesa» o «Seguir», cuando hay algo que recordar. Nunca al abrir la app.', 'De tus planes te avisamos siempre; lo demás se elige aquí con un toque y se cambia en Ajustes. <i>Toca los chips</i>.', '«Activar avisos» lleva a la ventana del teléfono. La ✕ es «Ahora no»: no vuelve en 30 días.'] } },
+      { id: 'b-permiso', nombre: 'f · El permiso', persona: 'nueva', base: () => { S.ciudad = CIUDAD; if (!S.gustos.length) S.gustos = ['teatro', 'musica']; S.pendiente ??= E.charla; S.sesion = true; S.voy.add(S.pendiente); }, hoy: cruda('bv-novedades', 'p[class*="_telefono"]'), propuesta: () => inicioAvisos({ alerta: true }),
+        ve: { hoy: ['Hoy la ventana del teléfono sale al tocar «Activar» en el pie de Novedades.'], propuesta: ['La ventana es del iPhone (dibujada aquí): solo sale una vez por teléfono, por eso va después de un «sí» en nuestra tarjeta.', '<i>«Permitir»</i> termina. <i>«No permitir»</i> lleva a Ajustes, que dice que están apagados y cómo encenderlos.'] } },
+      { id: 'b-listo', nombre: 'g · Listo', persona: 'nueva', base: () => { S.ciudad = CIUDAD; if (!S.gustos.length) S.gustos = ['teatro', 'musica']; S.pendiente ??= E.charla; S.sesion = true; S.voy.add(S.pendiente); S.permiso = 'si'; }, hoy: cruda('bv-inicio-sesion'), propuesta: () => inicioAvisos({ listo: true }),
+        ve: { hoy: ['Inicio con sesión: igual que sin ella, más la campana.'], propuesta: ['La tarjeta se va y el aviso de abajo dice qué va a pasar y cuándo. Se quita solo.', 'Inicio queda limpio: las tres preguntas ya no vuelven. Todo lo dicho está en Perfil.'] } },
+      { id: 'b-safari', nombre: 'En Safari, sin la app', persona: 'nueva', base: () => { S.ciudad = CIUDAD; if (!S.gustos.length) S.gustos = ['teatro', 'musica']; S.pendiente ??= E.charla; S.sesion = true; S.voy.add(S.pendiente); }, hoy: cruda('bv-ajustes', 'li:has(> [aria-label="Avisos en el teléfono"])'), propuesta: () => inicioAvisos({ safari: true }),
+        ve: { hoy: ['En Safari del iPhone los avisos piden instalar la web en la pantalla de inicio («5 toques en Safari»). La app del App Store, que ya existe, no se menciona.'], propuesta: ['La misma tarjeta, en Safari del iPhone: primero la app del App Store, que es un toque; los cinco pasos de Safari quedan como alternativa.'] } },
+    ] },
+    { id: 'avisos', nombre: '2 · Avisos', estados: [
+      { id: 'a-semana', nombre: 'a · La semana de Ana', persona: 'ana', base: () => {},
+        hoy: () => semana('La semana de Ana, hoy', 'Diagrama, no es una pantalla. ' + SEMANA_ANA, [
+          ['lun 5', '', 's-vacio', 'Nada', ''],
+          ['mar 6', '11:40 pm', 's-nuevo', `<em>Lo que sigue</em> «${esc(titulo(E.charla))}»`, 'Sale al publicarse, a la hora que sea, y solo si alguien lo publicó a mano: lo que cargan las agendas no avisa.'],
+          ['mié 7', '7:30 pm', 's-plan', `<em>Su plan</em> «${esc(titulo(E.charla))}»`, 'Llega un día antes y dice «Mañana».'],
+          ['jue 8', '', 's-vacio', 'Nada', 'No hay resumen del fin de semana.'],
+          ['vie 9', '', 's-vacio', 'Nada', '«Me interesa» no recuerda: su taller de hoy pasa sin aviso.'],
+          ['sáb 10', '7:00 pm', 's-plan', `<em>Su plan</em> «${esc(titulo(E.lxs))}»`, 'Un día antes: «Mañana a las 7 pm».'],
+          ['dom 11', '', 's-vacio', 'Nada', ''],
+        ], '2 o 3 avisos, ninguno sobre el fin de semana.'),
+        propuesta: () => semana('La semana de Ana', 'Diagrama, no es una pantalla. ' + SEMANA_ANA, [
+          ['lun 5', '', 's-vacio', 'Nada', 'No hubo nada importante: no se manda nada.'],
+          ['mar 6', '9:00 am', 's-nuevo', `<em>Lo que sigue</em> «${esc(titulo(E.charla))}»`, 'Nuevo en un lugar que sigue.'],
+          ['mié 7', '9:00 am', 's-nuevo', `<em>Lo que sigue</em> «${esc(titulo(E.concierto))}»`, 'De un artista que sigue.'],
+          ['jue 8', '9:00 am', 's-plan', `<em>Su plan</em> «${esc(titulo(E.charla))}»`, 'Hoy a las 7:30 pm. No cuenta para el tope.'],
+          ['', '7:00 pm', 's-nuevo', '<em>Tu fin de semana</em> 3 planes', 'El único de hoy que no es de sus planes.'],
+          ['vie 9', '9:00 am', 's-plan', `<em>Le interesa</em> «${esc(titulo(E.taller))}»`, 'Es hoy a las 5 pm. Con plan, no hay sugerencia.'],
+          ['sáb 10', '10:00 am', 's-nuevo', `<em>Sugerencia de hoy</em> «${esc(titulo(E.delirium))}»`, 'Le gusta el teatro. Iba en su fin de semana y no la contestó.'],
+          ['dom 11', '9:00 am', 's-plan', `<em>Su plan</em> «${esc(titulo(E.lxs))}»`, 'Hoy a las 7 pm. Con plan, no hay sugerencia.'],
+        ], '7 avisos: 3 de sus planes y 4 elegidos para ella. Nunca más de uno al día fuera de sus planes; de 9 pm a 9 am, silencio.'),
+        ve: { hoy: ['Lo que le llega hoy a Ana en esa semana: lo nuevo de lo que sigue (solo si se publicó a mano) y el recordatorio de cada «Voy», un día antes.', 'El jueves y el fin de semana, nada. Es lo que pediste y no se construyó.'], propuesta: ['La misma semana con las reglas nuevas. En verde, lo de sus planes; en morado, lo que la app elige para ella.', 'Entre semana solo lo importante; el jueves en la tarde, el fin de semana; viernes a domingo, una sugerencia si no tiene plan.', 'Las pantallas que siguen enseñan cómo se ve cada uno en el teléfono.'] } },
+      { id: 'a-entre', nombre: 'b · Lunes a jueves', persona: 'ana', base: () => {},
+        hoy: () => bloqueo({ hora: '12:10', fecha: 'jueves 8 de octubre', grupo: 'Centro de notificaciones', avisos: [conHora(T.hoyRecCharla, 'ayer 7:30 pm'), conHora(T.sigues, 'mar 11:40 pm')] }),
+        propuesta: () => bloqueo({ hora: '12:10', fecha: 'jueves 8 de octubre', grupo: 'Centro de notificaciones', avisos: [conHora(T.recCharla, '9:00 am'), conHora(T.artista, 'ayer 9:00 am'), conHora(T.sigues, 'mar 9:00 am')] }),
+        tabla: () => textos('Así se escribe cada aviso. El segundo es un ejemplo de «últimos días»: sale tres días antes del cierre de una exposición.', T.sigues, T.ultimos),
+        ve: { hoy: ['El centro de notificaciones de Ana el jueves a mediodía, hoy: lo nuevo llegó el martes a las 11:40 pm, cuando se publicó (no hay horario de silencio).', 'El recordatorio llegó la noche anterior y dice «Mañana».'], propuesta: ['El mismo jueves: un aviso por día, a las 9 am. El de hoy es su plan (el recordatorio pasa al día del evento).', 'Entre semana solo entra lo importante: lo nuevo de lo que sigues, lo destacado y los últimos días de una exposición (abajo, cómo se escribe).', 'La forma es la firmada en octubre: el título es el evento, la razón va debajo y la fecha abre el cuerpo.'] } },
+      { id: 'a-finde', nombre: 'c · Jueves 7 pm', persona: 'ana', base: () => {},
+        hoy: () => bloqueo({ hora: '7:00', fecha: 'jueves 8 de octubre', noche: true, nada: 'Sin notificaciones' }),
+        propuesta: () => bloqueo({ hora: '7:00', fecha: 'jueves 8 de octubre', noche: true, avisos: [conHora(T.finde, 'ahora')] }),
+        tabla: () => textos('Así se escribe. En la web y en Android no hay subtítulo: los tres planes van en el cuerpo.', T.finde),
+        ve: { hoy: ['Jueves, 7 pm: hoy no llega nada.'], propuesta: ['Un aviso a la semana con 3 planes para el fin de semana: primero lo de lo que sigues, luego lo de tus gustos, luego lo destacado. Nada que ya te llegó o ya contestaste.', 'Si no hay 3 que valgan, esa semana no sale. <i>Tócalo</i>: abre Inicio con esos tres.', 'El título no lleva la ciudad para que no se corte (mira la medida).'] } },
+      { id: 'a-finde-largo', nombre: 'c · Con la ciudad (se corta)', persona: 'ana', base: () => {},
+        hoy: () => bloqueo({ hora: '7:00', fecha: 'jueves 8 de octubre', noche: true, nada: 'Sin notificaciones' }),
+        propuesta: () => bloqueo({ hora: '7:00', fecha: 'jueves 8 de octubre', noche: true, avisos: [conHora(T.findeLargo, 'ahora')] }),
+        ve: { hoy: ['Jueves, 7 pm: hoy no llega nada.'], propuesta: ['El mismo aviso con el título que te propuse al principio, «Tu fin de semana en San Luis Potosí»: no cabe en una línea y el teléfono lo corta.', 'Por eso la recomendación es el título corto de la pantalla anterior.'] } },
+      { id: 'a-finde-abre', nombre: 'c · Al tocarlo', persona: 'ana', base: () => {}, hoy: cruda('bv-inicio-sesion'), propuesta: finDeSemana,
+        ve: { hoy: ['Hoy no hay aviso que abrir. Inicio con sesión enseña lo mismo que a cualquiera.'], propuesta: ['El aviso abre Inicio con sus tres planes y nada más: cada uno con su día, su porqué y su «Voy» ahí mismo.', 'No es una pantalla nueva: es Inicio filtrado. «Ver todo el fin de semana» quita el filtro. <i>Toca «Delirium Pollum»</i>: abre su ficha.', 'La exposición entra por nueva; ya lo dice su línea.'] } },
+      { id: 'a-hoy', nombre: 'd · Vie a dom, 10 am', persona: 'ana', base: () => {},
+        hoy: () => bloqueo({ hora: '10:00', fecha: 'sábado 10 de octubre', nada: 'Sin notificaciones' }),
+        propuesta: () => bloqueo({ hora: '10:00', fecha: 'sábado 10 de octubre', avisos: [conHora(T.sugerencia, 'ahora')] }),
+        tabla: () => textos('Así se escribe: el título es el evento, la razón va debajo y la fecha abre el cuerpo.', T.sugerencia),
+        ve: { hoy: ['Sábado, 10 am: hoy no llega nada.'], propuesta: ['Una sugerencia para hoy, con su porqué en el subtítulo. Solo con algo que empiece después de mediodía y que no hayas contestado.', 'No sale si ese día ya tienes plan, ni si no hay nada que valga. <i>Tócalo</i>: abre la ficha.', 'Es el único aviso que hay que pedir: viene apagado.'] } },
+      { id: 'a-planes', nombre: 'e · Tus planes', persona: 'ana', base: () => {},
+        hoy: () => bloqueo({ hora: '7:00', fecha: 'sábado 10 de octubre', noche: true, avisos: [conHora(T.hoyRecLxs, 'ahora')] }),
+        propuesta: () => bloqueo({ hora: '9:00', fecha: 'domingo 11 de octubre', grupo: 'Centro de notificaciones', avisos: [conHora(T.recLxs, 'ahora'), conHora(T.interesa, 'vie 9:00 am')] }),
+        tabla: () => textos('Así se escriben los dos recordatorios.', T.recLxs, T.interesa),
+        ve: { hoy: ['El recordatorio de un «Voy» llega 24 horas antes: el sábado a las 7 pm para algo del domingo. «Me interesa» no recibe nada.', 'Y quien publicó el evento no recibe ni el recordatorio de su propio «Voy».'], propuesta: ['El recordatorio del «Voy» pasa al día del evento, a las 9 am (lo firmado en octubre).', 'Nuevo: «Me interesa» también recuerda, la mañana del día, y lo dice («Te interesa · es hoy…»).', 'Los avisos de tus planes no cuentan para el tope de uno al día. Quien publicó el evento también los recibe.'] } },
+      { id: 'a-ficha', nombre: 'f · «Me interesa» recuerda', persona: 'ana', base: () => {}, hoy: () => ({ app: fichaCruda('bv-evento').body.innerHTML }), propuesta: fichaEvento,
+        ve: { hoy: ['La ficha del evento. «Me interesa» lo guarda, pero no te recuerda nada: solo avisa si cambia o se cancela.'], propuesta: ['La ficha de siempre, abierta el jueves desde «Tu fin de semana». <i>Toca «Me interesa»</i>: ahora dice cuándo te lo va a recordar.', '«Voy» recuerda igual: el día a las 9 am. Si llegas aquí desde la sugerencia del sábado, el evento ya es hoy y solo dice la hora.'] } },
+    ] },
+    { id: 'ajustes', nombre: '3 · Ajustes', estados: [
+      { id: 'j-lista', nombre: 'a · La lista de avisos', persona: 'ana', base: () => {}, hoy: cruda('bv-ajustes', 'li:has(> [aria-label="Avisos en el teléfono"])'), propuesta: () => ajustes({ encendido: true }),
+        ve: { hoy: ['Dos interruptores: uno de un boletín que todavía no existe y otro que es todo o nada.', 'No dice qué avisos hay ni cuándo llegan.'], propuesta: ['Una lista llana con los cuatro avisos, cada uno con su cuándo y su palanca. <i>Tócalas</i>.', '«En el teléfono» sigue siendo la llave de este teléfono. «Ciudad» abre la hoja de ciudades.', 'El boletín sale de aquí hasta que exista.'] } },
+      { id: 'j-apagado', nombre: 'b · Apagados aquí', persona: 'ana', base: () => { S.permiso = 'no'; }, hoy: cruda('bv-ajustes', 'li:has(> [aria-label="Avisos en el teléfono"])'), propuesta: () => ajustes({ encendido: false }),
+        ve: { hoy: ['Igual que la anterior.'], propuesta: ['Sin permiso en este teléfono, la lista se ve pero no se toca, y una línea dice qué hacer.', 'Lo que habías elegido se conserva para cuando los enciendas.'] } },
+    ] },
+    { id: 'perfil', nombre: '4 · Perfil', estados: [
+      { id: 'p-sabemos', nombre: 'a · Lo que sabemos de ti', persona: 'ana', base: () => {}, hoy: cruda('bv-perfil'), propuesta: () => perfil(),
+        ve: { hoy: ['Perfil enseña tus planes y cómo te ve la gente. Lo que la app usa para ordenar no está en ningún lado, porque hoy no usa nada.'], propuesta: ['Un grupo nuevo con las cuatro cosas que la app sabe de ti, cada una con su valor y su camino para cambiarla. <i>Toca «Te gusta»</i>.', 'Es la misma lista de Ajustes: no hay nada guardado que no se vea aquí.'] } },
+      { id: 'p-gustos', nombre: 'b · Cambiar tus gustos', persona: 'ana', base: () => { S.elegidos = new Set(S.gustos); }, hoy: cruda('bv-perfil'), propuesta: () => perfil({ hoja: true }),
+        ve: { hoy: ['No existe.'], propuesta: ['La hoja de la app con la misma pregunta de la bienvenida. <i>Cambia los chips y toca «Listo»</i>.', 'Quitar los tres también vale: Inicio vuelve a su orden de siempre.'] } },
+    ] },
+    { id: 'retoques', nombre: '5 · Retoques', estados: [
+      { id: 'r-filtros', nombre: 'a · Filtros con disciplina', persona: 'ana', base: () => {}, hoy: cruda('bv-filtros'), propuesta: filtros,
+        ve: { hoy: ['Filtros deja elegir qué (eventos, exposiciones…) y cuánto cuesta. No deja decir «solo música».'], propuesta: ['Un grupo más, «Disciplina», con las siete; las tuyas van primero. <i>Tócalas</i>: el botón cuenta lo que queda.'] } },
+      { id: 'r-buscar', nombre: 'b · Buscar con atajos', persona: 'ana', base: () => {}, hoy: cruda('bv-buscar'), propuesta: buscar,
+        ve: { hoy: ['Buscar abre casi vacío: tres atajos y nada tuyo.'], propuesta: ['Los atajos de siempre más los tuyos: lo que te gusta, lo que sigues y lo que buscaste (esto último vive en el teléfono).', '«Cerca de mí» pide la ubicación al tocarlo.'] } },
+      { id: 'r-entrar', nombre: 'c · Entrar dice qué ganas', persona: 'nueva', base: () => {}, hoy: cruda('bv-entrar'), propuesta: () => entrar('bv-entrar'),
+        ve: { hoy: ['Entrar desde Perfil: un título, cómo se entra y el campo.'], propuesta: ['Las mismas tres líneas de la bienvenida: qué ganas con la cuenta, antes de pedir el correo.'] } },
+      { id: 'r-voy', nombre: 'd · «Voy» con su palabra', persona: 'nueva', base: () => {}, hoy: cruda('bv-inicio', 'main button[aria-label^="Voy — "]'), propuesta: voyConPalabra,
+        ve: { hoy: ['En los renglones, «Voy» es una palomita sola. Quien llega por primera vez no sabe qué hace.'], propuesta: ['Las primeras veces la palomita lleva su palabra. Después de tres «Voy» vuelve a ser solo la palomita, que ocupa menos.'] } },
+      { id: 'r-distancia', nombre: 'e · Distancia', persona: 'ana', base: () => {}, hoy: () => ({ app: fichaCruda('bv-lugar').body.innerHTML }), propuesta: distancia,
+        ve: { hoy: ['«Distancia —»: el recuadro ya se puede tocar para calcularla, pero la raya no lo dice.'], propuesta: ['El recuadro dice lo que hace. <i>Tócalo</i>: pide la ubicación y pone la distancia.'] } },
+    ] },
+  ];
+  const ESTADOS = PARTES.flatMap((p) => p.estados.map((e) => ({ ...e, parte: p })));
+  const estadoDe = (id) => ESTADOS.find((e) => e.id === id);
+
+  // ---------- El armazón ----------
+  const INICIAL = { version: 'propuesta', id: 'b-donde' };
+  let actual = { ...INICIAL };
+  try { Object.assign(actual, JSON.parse(localStorage.getItem('proto-bienvenida-y-avisos') || '{}')); } catch {}
+  if (!estadoDe(actual.id) || !['hoy', 'propuesta'].includes(actual.version)) actual = { ...INICIAL };
+  const guardar = () => { try { localStorage.setItem('proto-bienvenida-y-avisos', JSON.stringify(actual)); } catch {} };
+  const tel = $('tel');
+  let pintado = Promise.resolve();
+  let tDicho = null;
+  function decir(texto) { const d = $('dicho'); d.textContent = texto; d.hidden = false; clearTimeout(tDicho); tDicho = setTimeout(() => { d.hidden = true; }, 4500); }
+  const documento = (v) => v.os !== undefined
+    ? `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>${CSS_OS}</style></head><body>${v.os}</body></html>`
+    : `<!doctype html>${HTML_TAG}<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>${HOJAS}</style><style>${PROPIAS}${CSS_ALERTA}</style></head><body>${v.app}</body></html>`;
+  /** Pinta la pantalla actual. `persona`: si hay que empezar de cero con la persona de esa pantalla (al llegar por los selectores). */
+  function pintar({ persona = false } = {}) {
+    guardar();
+    const e = estadoDe(actual.id);
+    if (persona) { S = e.persona === 'ana' ? ANA() : NUEVA(); }
+    e.base();
+    const v = actual.version === 'hoy' ? e.hoy() : e.propuesta();
+    pintado = new Promise((ok) => {
+      tel.addEventListener('load', async () => {
+        const doc = tel.contentDocument;
+        conectar(doc);
+        try { await doc.fonts.ready; } catch {}
+        const foco = v.enfocar ? doc.querySelector(v.enfocar) : null; // sin `scrollIntoView`, que también movería la página de fuera
+        if (foco) { const r = foco.getBoundingClientRect(), w = doc.defaultView; w.scrollTo(0, Math.max(0, r.top + w.scrollY - (w.innerHeight - r.height) / 2)); }
+        v.despues?.(doc);
+        medir(doc);
+        document.documentElement.dataset.pintado = `${actual.version}-${actual.id}`;
+        ok(doc);
+      }, { once: true });
+      tel.srcdoc = documento(v);
+    });
+    botones('sel-version', [['hoy', 'Hoy'], ['propuesta', 'Propuesta']], actual.version, (x) => { actual.version = x; pintar({ persona: true }); });
+    botones('sel-seccion', PARTES.map((p) => [p.id, p.nombre]), e.parte.id, (x) => ir(PARTES.find((p) => p.id === x).estados[0].id));
+    botones('sel-estado', e.parte.estados.map((x) => [x.id, x.nombre]), e.id, (x) => ir(x));
+    const i = ESTADOS.indexOf(e);
+    $('anterior').disabled = i === 0; $('siguiente').disabled = i === ESTADOS.length - 1;
+    $('etiqueta').innerHTML = `<b>${esc(e.nombre)}</b> · ${esc(e.parte.nombre.replace(/^\d · /, ''))} · ${i + 1} de ${ESTADOS.length}`;
+    $('texto-pantalla').innerHTML = e.ve[actual.version].map((x) => `<li>${x}</li>`).join('');
+    $('tabla-pantalla').innerHTML = actual.version === 'propuesta' && e.tabla ? e.tabla() : '';
+    $('texto-persona').textContent = PERSONA[e.persona];
+    return pintado;
+  }
+  function botones(id, opciones, elegido, alElegir) {
+    const caja = $(id);
+    caja.innerHTML = opciones.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${v === elegido}">${esc(t)}</button>`).join('');
+    caja.onclick = (ev) => { const b = ev.target.closest('button[data-v]'); if (b) alElegir(b.dataset.v); };
+  }
+  /** A otra pantalla. Desde los selectores se empieza de cero con su persona; desde un toque dentro del teléfono se conserva lo contestado. */
+  function ir(id, { conservar = false, version } = {}) {
+    actual.id = id;
+    if (version) actual.version = version;
+    return pintar({ persona: !conservar });
+  }
+  $('anterior').onclick = () => ir(ESTADOS[Math.max(0, ESTADOS.indexOf(estadoDe(actual.id)) - 1)].id);
+  $('siguiente').onclick = () => ir(ESTADOS[Math.min(ESTADOS.length - 1, ESTADOS.indexOf(estadoDe(actual.id)) + 1)].id);
+
+  // ---------- Los toques dentro del teléfono ----------
+  let tHecho = null, deshacer = null;
+  function hecho(doc, texto, alDeshacer) {
+    doc.querySelector('[data-p-hecho]')?.remove();
+    const a = doc.createElement('p');
+    a.className = K.hecho; a.setAttribute('role', 'status'); a.dataset.pHecho = '';
+    a.innerHTML = `<span>${esc(texto)}</span>${alDeshacer ? '<button type="button" data-p="deshacer">Deshacer</button>' : ''}`;
+    doc.body.append(a);
+    deshacer = alDeshacer ?? null;
+    clearTimeout(tHecho); tHecho = setTimeout(() => a.remove(), 7000);
+  }
+  function abrirCiudades(doc) {
+    doc.querySelector('[data-p-hoja]')?.remove();
+    const fondo = doc.importNode(HOJA_CIUDAD, true);
+    fondo.dataset.pHoja = '';
+    fondo.querySelector('button[aria-label="Cerrar"]').dataset.p = 'hoja-cerrar';
+    fondo.querySelector('button[aria-busy]').dataset.p = 'ubicacion';
+    const ciudad = fondo.querySelector('ul button');
+    ciudad.dataset.p = 'ciudad-elegir';
+    if (!S.ciudad) { ciudad.removeAttribute('aria-current'); ciudad.querySelector('svg:last-child')?.remove(); }
+    doc.body.append(fondo);
+  }
+  function contarFiltros(doc) {
+    const ver = doc.querySelector('[data-p-ver]');
+    if (!ver) return;
+    if (!S.filtros.size) { ver.textContent = 'Ver 17 eventos y 2 exposiciones'; return; }
+    const slugs = [...new Set([...F.agenda.querySelectorAll('main li > a[href^="/eventos/"]')].map(slugDe))].filter((s) => S.filtros.has(DISCIPLINA[s]));
+    const expos = slugs.filter((s) => s === E.reflejo || s === E.mundo).length, eventos = slugs.length - expos;
+    const partes = [eventos ? `${eventos} ${eventos === 1 ? 'evento' : 'eventos'}` : '', expos ? `${expos} ${expos === 1 ? 'exposición' : 'exposiciones'}` : ''].filter(Boolean);
+    ver.textContent = partes.length ? 'Ver ' + partes.join(' y ') : 'Nada con esa disciplina';
+  }
+  function conectar(doc) {
+    doc.addEventListener('submit', (ev) => ev.preventDefault(), true);
+    doc.addEventListener('click', (ev) => {
+      if (ev.target.closest('summary')) return;
+      if (ev.target.matches('[data-p-hoja]')) { ev.target.remove(); return; }
+      const nota = ev.target.closest('[data-abre]');
+      if (nota) { S.dia = actual.id === 'a-hoy' ? 'sabado' : 'jueves'; return void ir(nota.dataset.abre, { conservar: true }); }
+      const el = ev.target.closest('a, button, input, [role="button"]');
+      if (!el) return;
+      ev.preventDefault();
+      const accion = el.dataset.p, v = el.dataset.v;
+      if (actual.version === 'propuesta' && actual.id === 'a-finde-abre' && !accion && el.matches('a[href^="/eventos/"]')) {
+        if (slugDe(el) !== E.delirium) return decir('En la app abre su ficha. Aquí está armada la de «Delirium Pollum».');
+        S.dia = 'jueves';
+        return void ir('a-ficha', { conservar: true });
+      }
+      if (actual.version === 'hoy' || !accion) {
+        const href = el.getAttribute('href') ?? '';
+        if (el.closest('.s-aviso')) return decir('En el teléfono, tocar el aviso abre el evento en la app.');
+        return decir(href && href !== '#' ? `En la app, esto lleva a ${href.split('?')[0]}` : 'En la app, este botón hace lo de siempre.');
+      }
+      // La bienvenida.
+      if (accion === 'ubicacion') { doc.querySelector('[data-p-hoja]')?.remove(); doc.body.insertAdjacentHTML('beforeend', ALERTA_UBICACION); return; }
+      if (accion === 'alerta-si' || accion === 'alerta-no') {
+        const cual = el.closest('[data-p-alerta]').dataset.pAlerta, si = accion === 'alerta-si';
+        el.closest('[data-p-alerta]').remove();
+        if (cual === 'avisos') { S.permiso = si ? 'si' : 'no'; return void ir(si ? 'b-listo' : 'j-apagado', { conservar: true }); }
+        if (actual.id === 'r-distancia') { if (si) { S.distancia = true; doc.querySelector('[data-p="distancia"] b').textContent = '1.2 km'; } return; }
+        if (!si) { S.negado = true; return void (actual.id === 'b-donde' ? pintar() : decir('Sin permiso, la ciudad se elige a mano.')); }
+        S.ciudad = CIUDAD; S.gps = true; S.negado = false;
+        if (actual.id === 'b-donde') return void ir('b-gustos', { conservar: true });
+        return decir('La app pone la ciudad más cercana con eventos: San Luis Potosí.');
+      }
+      if (accion === 'ciudad-campo') return abrirCiudades(doc);
+      if (accion === 'ciudad-elegir') { S.ciudad = CIUDAD; S.negado = false; doc.querySelector('[data-p-hoja]')?.remove(); if (actual.id === 'b-donde') return void ir('b-gustos', { conservar: true }); return decir('Guardada: San Luis Potosí.'); }
+      if (accion === 'hoja-cerrar') return void doc.querySelector('[data-p-hoja]')?.remove();
+      if (accion === 'gusto') {
+        if (S.elegidos.has(v)) S.elegidos.delete(v); else if (S.elegidos.size < 3) S.elegidos.add(v); else return decir('Hasta tres: quita uno para poner otro.');
+        el.setAttribute('aria-pressed', String(S.elegidos.has(v))); el.classList.toggle(CHIP_SI, S.elegidos.has(v));
+        return;
+      }
+      if (accion === 'gustos-listo') {
+        if (!S.elegidos.size) return decir('Elige al menos uno, o cierra con la ✕.');
+        S.gustos = Object.keys(ROTULO).filter((g) => S.elegidos.has(g));
+        return void ir('b-medida', { conservar: true }).then((d) => hecho(d, `Listo: primero verás ${lista(S.gustos.map((g) => NOMBRE[g]))}`));
+      }
+      if (accion === 'hoja-listo') { S.gustos = Object.keys(ROTULO).filter((g) => S.elegidos.has(g)); return void ir('p-sabemos', { conservar: true }).then((d) => hecho(d, S.gustos.length ? `Listo: primero verás ${lista(S.gustos.map((g) => NOMBRE[g]))}` : 'Listo: Inicio vuelve a su orden de siempre')); }
+      if (accion === 'gustos-cambiar') { S.elegidos = new Set(S.gustos); S.gustos = []; S.cerrada = false; return void ir('b-gustos', { conservar: true }); }
+      if (accion === 'cerrar-tarjeta') { S.cerrada = true; el.closest('[data-p-tarjeta]')?.remove(); return decir('Cerrada: no vuelve en 30 días. Se puede contestar después en Perfil.'); }
+      if (accion === 'voy') {
+        const slug = el.dataset.slug;
+        if (!S.sesion) { S.pendiente = slug; return void ir('b-entrar', { conservar: true }); }
+        const si = !S.voy.has(slug);
+        const poner = (x) => { x ? S.voy.add(slug) : S.voy.delete(slug); for (const b of doc.querySelectorAll('[data-p="voy"]')) if (b.dataset.slug === slug) decidir(b, x); };
+        poner(si);
+        if (si) hecho(doc, `Vas a «${tituloDe(slug)}»`, () => poner(false)); else doc.querySelector('[data-p-hecho]')?.remove();
+        return;
+      }
+      if (accion === 'deshacer') { deshacer?.(); deshacer = null; doc.querySelector('[data-p-hecho]')?.remove(); return; }
+      if (accion === 'entrar-mandar') {
+        if (actual.id !== 'b-entrar') return decir('En la app llega un código a tu correo y entras.');
+        S.sesion = true; S.voy.add(S.pendiente); S.cerrada = false;
+        decir('Aquí se salta el paso del código que llega a tu correo.');
+        return void ir('b-avisos', { conservar: true });
+      }
+      if (accion === 'aviso-chip') { S.avisos[v] = !S.avisos[v]; el.setAttribute('aria-pressed', String(S.avisos[v])); el.classList.toggle(CHIP_SI, S.avisos[v]); return; }
+      if (accion === 'avisos-activar') return void ir('b-permiso', { conservar: true });
+      if (accion === 'app-store') return decir('Abre la ficha de Somos Nosotrxs en el App Store.');
+      if (accion === 'instalar') return decir('Abre la hoja «Instalar la app» de hoy, con sus 5 toques.');
+      // Avisos, Ajustes y Perfil.
+      if (accion === 'ver-todo') return decir('En la app quita el filtro y enseña todo Inicio.');
+      if (accion === 'interesa' || accion === 'voy-ficha') {
+        const si = el.getAttribute('aria-pressed') !== 'true';
+        el.setAttribute('aria-pressed', String(si));
+        const texto = el.lastChild;
+        if (accion === 'interesa') { texto.textContent = si ? 'Te interesa' : 'Me interesa'; el.querySelector('svg').setAttribute('fill', si ? 'currentColor' : 'none'); }
+        else texto.textContent = si ? 'Vas' : 'Voy';
+        const cuando = S.dia === 'sabado' ? 'es hoy a las 6 pm' : 'te lo recordamos el sábado a las 9 am';
+        if (si) hecho(doc, `${accion === 'interesa' ? 'Te interesa' : 'Vas'}: ${cuando}`, () => el.click()); else doc.querySelector('[data-p-hecho]')?.remove();
+        return;
+      }
+      if (accion === 'palanca') {
+        const clave = el.dataset.clave;
+        if (clave === 'telefono') { S.permiso = S.permiso === 'si' ? 'no' : 'si'; return void ir(S.permiso === 'si' ? 'j-lista' : 'j-apagado', { conservar: true }); }
+        S.avisos[clave] = !S.avisos[clave]; el.setAttribute('aria-checked', String(S.avisos[clave]));
+        return;
+      }
+      if (accion === 'sabemos-gustos') { S.elegidos = new Set(S.gustos); return void ir('p-gustos', { conservar: true }); }
+      if (accion === 'sabemos-avisos') return void ir(S.permiso === 'si' ? 'j-lista' : 'j-apagado', { conservar: true });
+      if (accion === 'sabemos-sigues') return decir('En la app abre tu lista de seguidos, la de la pestaña «Sigo».');
+      // Retoques.
+      if (accion === 'filtro-chip') { S.filtros.has(v) ? S.filtros.delete(v) : S.filtros.add(v); el.setAttribute('aria-pressed', String(S.filtros.has(v))); el.classList.toggle(CHIP_SI, S.filtros.has(v)); return contarFiltros(doc); }
+      if (accion === 'distancia') { if (S.distancia) return decir('Ya calculada. La app no guarda dónde estás.'); doc.body.insertAdjacentHTML('beforeend', ALERTA_UBICACION); return; }
+      decir('En la app, este botón hace lo de siempre.');
+    }, true);
+  }
+
+  // ---------- La medida ----------
+  const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  function medir(doc) {
+    const r = { alto: doc.documentElement.scrollHeight, seSale: doc.documentElement.scrollWidth > doc.documentElement.clientWidth };
+    if (doc.querySelector('.s-pantalla, .s-semana')) {
+      const cortes = [];
+      for (const a of doc.querySelectorAll('.s-aviso')) {
+        for (const [sel, que] of [['.s-titulo', 'título'], ['.s-sub', 'subtítulo']]) { const p = a.querySelector(sel); if (p && p.scrollWidth > p.clientWidth + 1) cortes.push(que); }
+        const c = a.querySelector('.s-cuerpo'); if (c && c.scrollHeight > c.clientHeight + 1) cortes.push('cuerpo');
+      }
+      Object.assign(r, { tipo: 'sistema', avisos: doc.querySelectorAll('.s-aviso').length, cortes });
+    } else {
+      const t = doc.querySelector('[data-p-tarjeta]');
+      const nav = doc.querySelector('nav[aria-label="Secciones"]');
+      const pie = nav && visible(nav) ? nav.getBoundingClientRect().height : 0;
+      const toques = [...doc.querySelectorAll('[data-p]')].filter((x) => x.matches('button, a, input') && visible(x) && !x.closest('.s-alerta')).map((x) => { const c = (x.matches('input') ? x.closest('label') ?? x : x).getBoundingClientRect(); const antes = getComputedStyle(x, '::before'); const extra = antes.content !== 'none' && antes.position === 'absolute' ? Math.abs(parseFloat(antes.top) || 0) * 2 : 0; return Math.round(Math.min(c.height + extra, Math.max(c.width, c.height + extra))); });
+      const nuevos = [...doc.querySelectorAll('[data-p-razon], [data-p-nuevo], [data-p-tarjeta] p, [data-p-tarjeta] button')].filter(visible);
+      Object.assign(r, { tipo: 'app', tarjeta: t ? Math.round(t.getBoundingClientRect().height) : null, queda: t ? Math.max(0, Math.round(doc.defaultView.innerHeight - pie - (t.getBoundingClientRect().bottom + doc.defaultView.scrollY))) : null,
+        toque: toques.length ? Math.min(...toques) : null, razones: doc.querySelectorAll('[data-p-razon]').length, cortes: nuevos.filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflow !== 'visible').length });
+    }
+    const cifra = (rotulo, valor, pie = '', clase = '') => `<div class="cifra"><small>${rotulo}</small><b${clase ? ` class="${clase}"` : ''}>${valor}</b><i>${pie}</i></div>`;
+    const pantallas = (px) => (Math.round(px / doc.defaultView.innerHeight * 10) / 10).toLocaleString('es-MX');
+    if (r.tipo === 'sistema') {
+      $('cifras').innerHTML = cifra('Avisos a la vista', r.avisos) + cifra('Se corta', r.cortes.length ? r.cortes.join(', ') : 'nada', '', r.cortes.length ? 'mal' : 'bien') + cifra('Se sale de 390', r.seSale ? 'sí' : 'no', '', r.seSale ? 'mal' : 'bien') + cifra('Ancho', '390', 'px');
+      $('pie-medida').textContent = 'Dibujo aproximado del iPhone a 390 de ancho. «Se corta»: lo que no cabe en su línea y el teléfono termina con «…». El título de un evento lo recorta antes el servidor a 40 letras, por palabra entera.';
+    } else {
+      $('cifras').innerHTML = cifra('Alto', pantallas(r.alto), 'pantallas') + cifra('Tarjeta', r.tarjeta ?? '—', r.tarjeta ? `px · quedan ${r.queda} de agenda` : 'no hay') + cifra('Toque más chico', r.toque ?? '—', r.toque ? 'px (mínimo 44)' : '', r.toque && r.toque < 44 ? 'mal' : 'bien') + cifra('Se corta o se sale', r.cortes || r.seSale ? (r.seSale ? 'se sale' : r.cortes) : 'nada', r.razones ? `${r.razones} con su porqué` : '', r.cortes || r.seSale ? 'mal' : 'bien');
+      $('pie-medida').textContent = 'Medido dentro del marco de 390 × 844. «Toque más chico»: el menor de los controles que la propuesta conecta en esta pantalla, contando su zona de toque.';
+    }
+    return r;
+  }
+  $('n-disciplina').textContent = DATOS.conDisciplina; $('n-eventos').textContent = DATOS.eventos;
+
+  window.prototipo = {
+    ir: (id, version) => ir(id, { version }),
+    estados: () => ESTADOS.map((e) => ({ id: e.id, nombre: e.nombre, parte: e.parte.nombre })),
+    estado: () => ({ ...actual }),
+    medir: () => medir(tel.contentDocument),
+    listo: () => pintado,
+  };
+  pintar({ persona: true });
+})();
+</script>
+</body>
+</html>

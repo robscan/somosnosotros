@@ -16,6 +16,9 @@
 // OL-477: con `RESPALDO_INSTAGRAM_SEMANA=1` además, las fichas completas de la semana de Instagram y sus portadas dibujadas; los carteles de
 // siempre (`imagenes.json`, públicos) sí se piden, como en el prototipo de OL-458:
 //   RESPALDO_HISTORIAL=1 RESPALDO_INSTAGRAM_SEMANA=1 node scripts/ops/auditoria-ui/maqueta-pantalla.mjs <carpeta> --solo=igc-
+// OL-544: con `MAQUETA_CARTELES=dibujados`, cada imagen de fuera de 127.0.0.1 (los carteles de Storage) se dibuja aquí (`carteles-dibujados.mjs`) y
+// nada más sale: para guardar pantallas donde la red no alcanza Storage (una sesión en la nube), sin fotos a medio pintar:
+//   MAQUETA_CARTELES=dibujados node scripts/ops/auditoria-ui/maqueta-pantalla.mjs <carpeta> --solo=bv-
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -23,6 +26,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import os from "node:os";
 import { ADMIN, cookie, cookieDe, LLAVE_SERVICIO } from "./respaldo-local/fixture.mjs";
+import { cartelDibujado } from "./respaldo-local/carteles-dibujados.mjs";
 
 const AQUI = path.dirname(new URL(import.meta.url).pathname);
 const RAIZ = path.resolve(AQUI, "../../..");
@@ -30,6 +34,8 @@ const { chromium } = createRequire(path.join(RAIZ, "package.json"))("playwright-
 const NEXT = path.join(RAIZ, "node_modules/next/dist/bin/next");
 const MAC = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const AHORA = "2026-10-07T16:00:00Z"; // el mismo reloj fijo que `medir`
+// OL-544: Safari de un iPhone (`agente: "iphone"` en una pantalla); sin él, el Chrome de siempre.
+const SAFARI_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 const SALIDA = process.argv[2];
 const solo = (process.argv.find((a) => a.startsWith("--solo=")) ?? "").slice(7);
 if (!SALIDA) { console.error("uso: maqueta-pantalla.mjs <carpeta> [--solo=texto]"); process.exit(1); }
@@ -158,6 +164,25 @@ const PANTALLAS = [
   { id: "simple-ig-hoja-ciudad", reloj: true, url: "/admin/instagram", sesion: true, cuenta: "admin", paso: "admin-hoja-ciudad" },
   { id: "simple-hoja-titulo", reloj: true, url: "/admin/ciudades/oaxaca", sesion: true, cuenta: "admin", paso: "admin-ciudades-hoja" },
   { id: "simple-corridas", reloj: true, url: "/admin/corridas", sesion: true, cuenta: "admin" },
+  // OL-544 (con `MAQUETA_CARTELES=dibujados` donde la red no alcanza Storage): lo que vive en la app para la bienvenida en Inicio y los avisos
+  // por calendario. Inicio sin sesión (la primera visita) y con la de Ana, sus hojas de ciudades y de Filtros, Entrar (desde Perfil y como llega
+  // quien toca «Voy» sin cuenta), la ficha de un evento (sin sesión y con ella) y la de un lugar, Buscar, Perfil, Ajustes, Novedades (por el
+  // renglón con su razón encima) y Agenda. `agente: "iphone"`: el navegador se presenta como Safari de un iPhone, para que Ajustes y Novedades
+  // digan lo que dicen ahí («En el teléfono», «Instala la app para recibirlos», «Instalar la app»).
+  { id: "bv-inicio", reloj: true, agente: "iphone", url: "/" },
+  { id: "bv-inicio-sesion", reloj: true, agente: "iphone", url: "/", sesion: true },
+  { id: "bv-hoja-ciudad", reloj: true, agente: "iphone", url: "/", paso: "hoja-ciudad" },
+  { id: "bv-filtros", reloj: true, agente: "iphone", url: "/", paso: "hoja-filtros" },
+  { id: "bv-entrar", reloj: true, agente: "iphone", url: "/entrar" },
+  { id: "bv-entrar-voy", reloj: true, agente: "iphone", url: "/entrar?siguiente=%2Feventos%2Fdelirium-pollum-clown-y-pantomima-con-pimpolina%3Faccion%3Dvoy" },
+  { id: "bv-evento-sin", reloj: true, agente: "iphone", url: "/eventos/delirium-pollum-clown-y-pantomima-con-pimpolina" },
+  { id: "bv-evento", reloj: true, agente: "iphone", url: "/eventos/delirium-pollum-clown-y-pantomima-con-pimpolina", sesion: true },
+  { id: "bv-lugar", reloj: true, agente: "iphone", url: "/lugares/teatro-de-la-paz", sesion: true },
+  { id: "bv-buscar", reloj: true, agente: "iphone", url: "/buscar", sesion: true },
+  { id: "bv-perfil", reloj: true, agente: "iphone", url: "/perfil", sesion: true },
+  { id: "bv-ajustes", reloj: true, agente: "iphone", url: "/ajustes", sesion: true },
+  { id: "bv-novedades", reloj: true, agente: "iphone", url: "/novedades", sesion: true },
+  { id: "bv-agenda", reloj: true, agente: "iphone", url: "/agenda", sesion: true },
 ];
 // OL-466: los dos carteles que se suben (inventados, dibujados aquí) y lo que «leería» el modelo de cada uno. Las fechas salen del reloj fijo
 // (`AHORA`, mié 7 de oct): la Noche de danzón es pasado mañana (vie 9) a las 20:00 y Feleal el mié 14 a las 19:00, los dos en el Teatro de la Paz.
@@ -315,11 +340,17 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE || (fs.existsSync(MAC) ? MAC : undefined), headless: true, args: ["--hide-scrollbars"] });
   fs.mkdirSync(SALIDA, { recursive: true });
   for (const p of PANTALLAS.filter((x) => !solo || solo.split(",").some((t) => x.id.includes(t)))) {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "es-MX" });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "es-MX", ...(p.agente === "iphone" ? { userAgent: SAFARI_IPHONE } : {}) });
     if (p.reloj) await ctx.clock.setFixedTime(new Date(AHORA));
     if (p.sesion) await ctx.addCookies([{ name: "sb-127-auth-token", value: p.cuenta === "admin" ? cookieDe(ADMIN) : cookie, url: base }]);
     // OL-469: con el historial grande, nada sale de 127.0.0.1 (las imágenes del respaldo de siempre son de Storage: se quedan sin pintar).
     if (process.env.RESPALDO_HISTORIAL === "1" && process.env.RESPALDO_INSTAGRAM_SEMANA !== "1") await ctx.route((u) => u.hostname !== "127.0.0.1", (q) => q.abort());
+    // OL-544: donde la red no alcanza Storage, cada imagen de fuera se dibuja aquí (con permiso de lectura para meterla en el HTML); lo demás no sale.
+    if (process.env.MAQUETA_CARTELES === "dibujados") {
+      await ctx.route((u) => u.hostname !== "127.0.0.1", (q) => (/\.(jpe?g|png|webp)(\?|$)/i.test(q.request().url())
+        ? q.fulfill({ contentType: "image/svg+xml", headers: { "Access-Control-Allow-Origin": "*" }, body: cartelDibujado(q.request().url()) })
+        : q.abort()));
+    }
     const page = await ctx.newPage();
     await page.goto(base + p.url, { waitUntil: "networkidle" });
     // Si un paso no llega, la captura de cómo se quedó va al lado, con «-fallo».
