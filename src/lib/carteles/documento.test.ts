@@ -98,7 +98,7 @@ describe("las páginas del documento (OL-396)", () => {
     expect(textos(1)).toContain(`2 / ${carta.paginas.length}`);
     const a4 = await dibujarDocumento({ documento: d, formato: "a4", foto: null, soloSvg: true });
     expect([a4.ancho, a4.alto]).toEqual([1240, 1754]);
-  });
+  }, 20_000); // OL-546: dibuja las páginas enteras a 150 ppp (de 2,5 a 4,5 s en el corredor de GitHub); el límite de 5 s la paró el 2026-12-24
 
   it("la presentación: nada se sale ni se encima, en carta y en A4", async () => {
     await dibujarYRevisar(presentacion(3, 1), "carta", "presentacion-corta");
