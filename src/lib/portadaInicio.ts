@@ -160,6 +160,20 @@ export function partirDia<T>(piezas: readonly T[]): { vista: T[]; resto: T[] } {
 type Expo = Pick<EventoAgenda, "id" | "titulo" | "inicio" | "fin" | "zona" | "clase" | "creado_en" | "horario">;
 
 /**
+ * ¿Una exposición está en sus últimos días (cierra en 7 días o menos) o es nueva (abrió o se publicó en los últimos 7)? Null si es una más de las
+ * abiertas. La misma regla en la portada de Inicio y en «Tu fin de semana» (OL-547).
+ */
+export function momentoDeExposicion(e: Pick<Expo, "inicio" | "fin" | "zona" | "creado_en">, ahora: Date): "ultimos" | "nueva" | null {
+  const hoy = diaLocal(ahora, e.zona);
+  const visita = visitaDeEvento(e.inicio, e.fin, e.zona);
+  const cierra = diasEntre(hoy, visita.hasta);
+  if (cierra >= 0 && cierra <= DIAS_EXPOSICION) return "ultimos";
+  const abrio = diasEntre(visita.desde, hoy);
+  const publicada = ahora.getTime() - Date.parse(e.creado_en);
+  return (abrio >= 0 && abrio <= DIAS_EXPOSICION) || (publicada >= 0 && publicada <= DIAS_EXPOSICION * DIA_MS) ? "nueva" : null;
+}
+
+/**
  * Por qué una exposición se ve sin abrir nada: cierra pronto, es nueva, la marcaste o está destacada. «cierraAntes» es la que sube para completar
  * el mínimo a la vista, sin cumplir nada de lo anterior (OL-542).
  */
@@ -198,13 +212,7 @@ export function exposicionesDeLaPortada<T extends Expo>(
   const aLaVista: { evento: T; motivo: MotivoALaVista }[] = [];
   const plegadas: T[] = [];
   for (const e of vigentes) {
-    const hoy = diaLocal(ahora, e.zona);
-    const visita = visitaDeEvento(e.inicio, e.fin, e.zona);
-    const cierra = diasEntre(hoy, visita.hasta);
-    const abrio = diasEntre(visita.desde, hoy);
-    const publicada = ahora.getTime() - Date.parse(e.creado_en);
-    const motivo: MotivoALaVista | null =
-      cierra >= 0 && cierra <= DIAS_EXPOSICION ? "ultimos" : (abrio >= 0 && abrio <= DIAS_EXPOSICION) || (publicada >= 0 && publicada <= DIAS_EXPOSICION * DIA_MS) ? "nueva" : marcada(e.id) ? "marcada" : destacadas.has(e.id) ? "destacada" : null;
+    const motivo: MotivoALaVista | null = momentoDeExposicion(e, ahora) ?? (marcada(e.id) ? "marcada" : destacadas.has(e.id) ? "destacada" : null);
     if (motivo) aLaVista.push({ evento: e, motivo });
     else plegadas.push(e);
   }

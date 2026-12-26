@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import type { EventoAgenda } from "./agenda";
+import { elegirFinDeSemana, fraseDeLosTres, planesGuardados, porqueDe, type EleccionFinde } from "./finDeSemana";
+import { finDeSemanaDe } from "./cuando";
+import { localAIso } from "./fechas";
+
+const ZONA = "America/Mexico_City";
+const a = (dia: string, hora: string) => localAIso(`${dia}T${hora}`, ZONA)!;
+// Jueves 8 de octubre de 2026, 7 pm. Viernes 9, sábado 10, domingo 11.
+const AHORA = new Date(a("2026-10-08", "19:00"));
+const SEMANA = finDeSemanaDe("2026-10-08");
+const VIE = "2026-10-09", SAB = "2026-10-10", DOM = "2026-10-11";
+
+const evento = (id: string, dia: string, extra: Partial<EventoAgenda> = {}): EventoAgenda => ({
+  id, slug: id, titulo: `Título ${id}`, inicio: a(dia, "20:00"), fin: null, zona: ZONA, imagen: null, precio: null, lugar_id: "foro", lugar: { nombre: "Foro", portada: null },
+  sitio_texto: null, sitio_reservado: false, creado_en: a("2026-09-01", "10:00"), ciudad: "San Luis Potosí", van: 0, ...extra,
+} as EventoAgenda);
+const expo = (id: string, desde: string, hasta: string, extra: Partial<EventoAgenda> = {}) => evento(id, desde, { clase: "exposicion", inicio: a(desde, "00:00"), fin: a(hasta, "23:59"), horario: [], ...extra });
+const elegir = (eventos: EventoAgenda[], extra: Partial<EleccionFinde> = {}) =>
+  elegirFinDeSemana({ eventos, semana: SEMANA, destacados: new Set(eventos.map((e) => e.id)), motivos: {}, fuera: new Set(), ahora: AHORA, ...extra });
+const ids = (r: ReturnType<typeof elegir>) => r?.map((p) => p.evento_id) ?? null;
+
+describe("«Tu fin de semana»: qué tres planes (OL-547)", () => {
+  it("viernes, sábado y una exposición nueva, como el aviso firmado", () => {
+    const r = elegir([expo("expo", "2026-10-06", "2026-11-15"), evento("sab", SAB), evento("vie", VIE)], { destacados: new Set(["vie", "sab"]) });
+    expect(r?.map((p) => [p.evento_id, p.prefijo, p.dia, p.razon])).toEqual([["vie", "Vie", VIE, "destacado"], ["sab", "Sáb", SAB, "destacado"], ["expo", "Expo nueva", VIE, "exposicion"]]);
+  });
+  it("primero lo que sigue; luego lo destacado; luego las exposiciones nuevas o por cerrar", () => {
+    const eventos = [evento("sigo", DOM), evento("dest1", VIE), evento("dest2", SAB), expo("cierra", "2026-08-01", "2026-10-12")];
+    const base = { destacados: new Set(["dest1", "dest2"]), motivos: { sigo: "lugar" } };
+    expect(ids(elegir(eventos, base))).toEqual(["dest1", "dest2", "sigo"]); // la exposición, última razón, se queda fuera
+    expect(elegir(eventos, { ...base, destacados: new Set(["dest1"]) })?.map((p) => p.prefijo)).toEqual(["Vie", "Dom", "Últimos días"]);
+    expect(elegir(eventos, base)?.find((p) => p.evento_id === "sigo")).toMatchObject({ razon: "sigue", motivo: "lugar" });
+  });
+  it("lo que no se sigue, ni está destacado, ni es una exposición nueva o por cerrar no es una razón", () => {
+    const eventos = [evento("vie", VIE), evento("sab", SAB), evento("comun", DOM), expo("vieja", "2026-08-01", "2026-12-20")];
+    expect(elegir(eventos, { destacados: new Set(["vie", "sab"]) })).toBeNull();
+  });
+  it("lo contestado no vuelve («Voy», «Me interesa», «Ya fui», «No me interesa»), y sin tres no sale nada", () => {
+    const eventos = [evento("vie", VIE), evento("sab", SAB), evento("dom", DOM), evento("otro", SAB, { inicio: a(SAB, "21:00") })];
+    expect(ids(elegir(eventos))).toEqual(["vie", "sab", "dom"]);
+    expect(ids(elegir(eventos, { fuera: new Set(["sab"]) }))).toEqual(["vie", "otro", "dom"]);
+    expect(elegir(eventos, { fuera: new Set(["sab", "vie"]) })).toBeNull();
+    expect(elegir([])).toBeNull();
+  });
+  it("quien publica también recibe lo suyo: el autor no cuenta para nada", () => {
+    const eventos = [evento("vie", VIE), evento("sab", SAB), evento("dom", DOM)].map((e) => ({ ...e, creado_por: "yo" }) as EventoAgenda);
+    expect(ids(elegir(eventos))).toHaveLength(3);
+  });
+  it("solo de viernes a domingo: ni el jueves de hoy ni el lunes", () => {
+    expect(ids(elegir([evento("jue", "2026-10-08", { inicio: a("2026-10-08", "21:00") }), evento("lun", "2026-10-12"), evento("vie", VIE), evento("sab", SAB)]))).toBeNull();
+  });
+  it("con la misma razón, primero lo que cubre otro día", () => {
+    const eventos = [evento("v1", VIE, { inicio: a(VIE, "17:00") }), evento("v2", VIE, { inicio: a(VIE, "18:00") }), evento("v3", VIE), evento("s", SAB), evento("d", DOM)];
+    expect(ids(elegir(eventos))).toEqual(["v1", "s", "d"]);
+  });
+  it("de un festival, un acto y nunca su marco; y no la exposición junto con el acto que la inaugura", () => {
+    const fest = evento("fest", VIE, { clase: "festival", fin: a(DOM, "22:00"), programa: { registrados: 3 } });
+    const actos = [evento("a1", VIE, { evento_padre_id: "fest" }), evento("a2", SAB, { evento_padre_id: "fest" }), evento("a3", DOM, { evento_padre_id: "fest" })];
+    expect(elegir([fest, ...actos])).toBeNull();
+    expect(ids(elegir([fest, ...actos, evento("s", SAB), evento("d", DOM)]))).toEqual(["a1", "s", "d"]);
+    const inaugura = evento("acto", VIE), muestra = expo("muestra", VIE, "2026-11-20", { inaugura_id: "acto" });
+    expect(ids(elegir([inaugura, muestra, evento("s", SAB), evento("s2", SAB, { inicio: a(SAB, "21:00") })]))).toEqual(["acto", "s", "s2"]);
+  });
+  it("una exposición de un lugar que sigues, abierta desde hace meses, no se repite cada jueves", () => {
+    const vieja = expo("vieja", "2026-08-01", "2026-12-20");
+    const otros = [evento("vie", VIE), evento("sab", SAB)];
+    expect(elegir([vieja, ...otros], { destacados: new Set(["vie", "sab"]), motivos: { vieja: "lugar" } })).toBeNull();
+    expect(elegir([vieja, ...otros], { motivos: { vieja: "lugar" } })?.at(-1)).toMatchObject({ evento_id: "vieja", prefijo: "Expo", razon: "sigue" });
+  });
+  it("una exposición solo si abre algún día del fin de semana, en el primero que abre", () => {
+    const horario = (dias: number[]) => [{ dias, abre: "10:00", cierra: "18:00" }] as unknown as EventoAgenda["horario"];
+    const otros = [evento("vie", VIE), evento("sab", SAB)];
+    const de = (dias: number[]) => elegir([expo("x", "2026-10-06", "2026-11-15", { horario: horario(dias) }), ...otros]);
+    expect(de([1, 2, 3, 4])).toBeNull();
+    expect(de([7])?.at(-1)).toMatchObject({ evento_id: "x", dia: DOM });
+  });
+  it("un taller sale por su primera sesión; si ya empezó, no", () => {
+    const sesiones = (...dias: string[]) => dias.map((d) => ({ inicio: a(d, "10:00"), fin: a(d, "12:00") }));
+    const taller = (...dias: string[]) => evento("t", dias[0], { clase: "taller", inicio: a(dias[0], "10:00"), fin: a(dias.at(-1)!, "12:00"), sesiones: sesiones(...dias) });
+    const otros = [evento("vie", VIE), evento("dom", DOM)];
+    expect(ids(elegir([taller(SAB, "2026-10-17"), ...otros]))).toEqual(["vie", "t", "dom"]);
+    expect(elegir([taller("2026-10-03", SAB, "2026-10-17"), ...otros])).toBeNull();
+  });
+});
+
+describe("lo que dice la pantalla", () => {
+  it("el porqué, solo de lo que sigue", () => {
+    expect(porqueDe({ motivo: "artista:Luna Hermoso" })).toBe("Sigues a Luna Hermoso");
+    expect(porqueDe({ motivo: "lugar" })).toBe("Sigues este lugar");
+    expect(porqueDe({ motivo: null })).toBeNull();
+  });
+  it("la frase nombra solo las razones de estos tres", () => {
+    expect(fraseDeLosTres([{ razon: "exposicion" }, { razon: "sigue" }])).toBe("Tres planes elegidos por lo que sigues y las exposiciones de estos días.");
+    expect(fraseDeLosTres([{ razon: "destacado" }])).toBe("Tres planes elegidos por lo más destacado de tu ciudad.");
+  });
+  it("lo guardado se lee sin fiarse de su forma", () => {
+    const r = elegir([evento("vie", VIE), evento("sab", SAB), evento("dom", DOM)])!;
+    expect(planesGuardados(JSON.parse(JSON.stringify(r)))).toEqual(r);
+    expect(planesGuardados(r.slice(1))).toBeNull();
+    expect(planesGuardados([{ ...r[0], razon: "x" }, r[1], r[2]])).toBeNull();
+    expect(planesGuardados(null)).toBeNull();
+  });
+});

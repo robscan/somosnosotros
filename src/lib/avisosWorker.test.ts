@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { EventoAgenda } from "./agenda";
 import { aparatoDe, codigoDeExcepcion, drenarAvisos, drenarAvisosAdmin, mensajeSeguro, procesarEntrega, procesarEntregaAdmin, type Claim, type ClaimAdmin,
   type DependenciasAvisos, type Entrega, type EntregaAdmin } from "./avisosWorker";
 
@@ -31,7 +32,7 @@ function banco(filas = [entrega()]) {
   const correo = vi.fn(async () => { orden.push("RED"); return { estado: "enviada" as const, codigo: "aceptado" }; });
   const push = vi.fn(async () => ({ estado: "enviada" as const, codigo: "aceptado" }));
   const correoDe = vi.fn(async () => "persona@example.invalid");
-  const d: DependenciasAvisos = { rpc: rpc as DependenciasAvisos["rpc"], correo, push, correoDe, ahora: () => NOW, baja: () => "https://example.invalid/baja" };
+  const d: DependenciasAvisos = { rpc: rpc as DependenciasAvisos["rpc"], correo, push, correoDe, ahora: () => NOW, finde: async () => { throw new Error("sin_finde"); }, baja: () => "https://example.invalid/baja" };
   return { d, rpc, correo, push, correoDe, estados, orden };
 }
 
@@ -68,7 +69,7 @@ describe("worker durable sin red real", () => {
     b.d.rpc = async (n, a) => { if (n === "avisos_terminar" && fallo) { fallo = false; throw new Error("ack perdido"); } return original(n, a); };
     await procesarEntrega(claim(), b.d);
     b.d.baja = () => "https://example.invalid/otra";
-    f.evento.titulo = "Otra plantilla";
+    f.evento!.titulo = "Otra plantilla";
     await procesarEntrega(claim(), b.d);
     expect(b.correo).toHaveBeenCalledTimes(2);
     expect(b.correo.mock.calls[0].slice(0, 2)).toEqual(b.correo.mock.calls[1].slice(0, 2));
@@ -82,7 +83,7 @@ describe("worker durable sin red real", () => {
     });
     b.d.rpc = async (n, a) => { if (n === "avisos_terminar" && fallo) { fallo = false; throw new Error("ack perdido"); } return original(n, a); };
     await procesarEntrega(claim("push-1"), b.d);
-    f.evento.titulo = "Plantilla posterior";
+    f.evento!.titulo = "Plantilla posterior";
     await procesarEntrega(claim("push-1"), b.d);
     expect(cuerpos).toHaveLength(2);
     expect(cuerpos[0]).toBe(cuerpos[1]);
@@ -215,7 +216,7 @@ function bancoAdmin(filas = [entregaAdmin()]) {
   const push = vi.fn((async () => ({ estado: "enviada" as const, codigo: "aceptado" })) as DependenciasAvisos["push"]);
   const correo = vi.fn(async () => ({ estado: "enviada" as const, codigo: "aceptado" }));
   const correoDe = vi.fn(async () => "persona@example.invalid");
-  const d: DependenciasAvisos = { rpc: rpc as DependenciasAvisos["rpc"], correo, push, correoDe, ahora: () => NOW, baja: () => "https://example.invalid/baja" };
+  const d: DependenciasAvisos = { rpc: rpc as DependenciasAvisos["rpc"], correo, push, correoDe, ahora: () => NOW, finde: async () => { throw new Error("sin_finde"); }, baja: () => "https://example.invalid/baja" };
   return { d, rpc, push, estados, orden };
 }
 
@@ -318,5 +319,67 @@ describe("OL-476: lo que se guarda en codigo cuando algo lanza", () => {
     expect(m).toMatch(/^SyntaxError: /);
     expect(m).not.toContain("persona@example.invalid");
     expect(m).not.toContain("ab".repeat(32));
+  });
+});
+
+describe("OL-547: «Tu fin de semana» en la misma pasada", () => {
+  // Jueves 3 de octubre de 2030, 7 pm del centro de México.
+  const JUEVES = Date.parse("2030-10-04T01:00:00Z");
+  const evento = (id: string, dia: string) => ({ id, titulo: `Plan ${id}`, inicio: `${dia}T02:00:00Z`, fin: null, zona: "America/Mexico_City", creado_en: "2030-09-01T00:00:00Z" }) as EventoAgenda;
+  // Viernes 4, sábado 5 y domingo 6 a las 8 pm.
+  const eventos = [evento("vie", "2030-10-05"), evento("sab", "2030-10-06"), evento("dom", "2030-10-07")];
+  const persona = (id: string, extra = {}) => ({ usuario_id: id, ciudad: "San Luis Potosí", zona: "America/Mexico_City", semana: "2030-10-04", motivos: {}, fuera: [], ...extra });
+  function pasada(personas: unknown[]) {
+    const b = banco([]);
+    b.d.ahora = () => JUEVES;
+    const finde = vi.fn(async () => ({ eventos, semana: { desde: "2030-10-04", hasta: "2030-10-06" }, destacados: new Set(["vie", "sab", "dom"]) }));
+    b.d.finde = finde;
+    const original = b.d.rpc;
+    const creados: { usuario_id: string; contenido: { ciudad: string; planes: { evento_id: string }[] } }[] = [];
+    b.d.rpc = async <T>(n: string, a?: Record<string, unknown>) => {
+      if (n === "avisos_finde_pendientes") { b.orden.push(n); return personas as T; }
+      if (n === "avisos_finde_crear") { b.orden.push(n); creados.push(...(a!.p_avisos as typeof creados)); return creados.length as T; }
+      return original<T>(n, a);
+    };
+    return { ...b, finde, creados };
+  }
+  it("elige los tres de cada quien, lee la ciudad una sola vez y crea los que juntaron tres", async () => {
+    const p = pasada([persona("a"), persona("b"), persona("c", { fuera: ["sab"] })]);
+    await drenarAvisos({ recordatorios: true }, p.d);
+    expect(p.creados.map((x) => x.usuario_id)).toEqual(["a", "b"]); // a «c» le quedan dos: esta vez no sale nada
+    expect(p.creados[0].contenido).toMatchObject({ ciudad: "san-luis-potosi", planes: [{ evento_id: "vie" }, { evento_id: "sab" }, { evento_id: "dom" }] });
+    expect(p.finde).toHaveBeenCalledTimes(1);
+    expect(p.orden.indexOf("avisos_finde_crear")).toBeLessThan(p.orden.indexOf("avisos_expandir"));
+  });
+  it("solo en la pasada del cron, no al publicar un evento; y sin nadie a quien le toque no lee nada", async () => {
+    const p = pasada([persona("a")]);
+    await drenarAvisos({}, p.d);
+    expect(p.orden).not.toContain("avisos_finde_pendientes");
+    const q = pasada([]);
+    await drenarAvisos({ recordatorios: true }, q.d);
+    expect([q.finde.mock.calls.length, q.creados.length]).toEqual([0, 0]);
+  });
+  it("si falla, los demás avisos salen igual", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const b = banco();
+    const original = b.d.rpc;
+    b.d.rpc = async (n, a) => { if (n === "avisos_finde_pendientes") throw new Error("avisos_base_finde_pendientes_PGRST202"); return original(n, a); };
+    expect((await drenarAvisos({ recordatorios: true }, b.d)).enviados).toBe(1);
+    const p = pasada([persona("a")]);
+    p.finde.mockRejectedValue(new Error("avisos_finde_lectura"));
+    await expect(drenarAvisos({ recordatorios: true }, p.d)).resolves.toBeDefined();
+    expect(p.creados).toEqual([]);
+    error.mockRestore();
+  });
+  it("la entrega se arma con los tres planes, distinta en la app y en la web, y una guardada no cambia", async () => {
+    const planes = ["Vie", "Sáb", "Expo nueva"].map((prefijo, i) => ({ evento_id: String(i), titulo: `Plan ${i}`, inicio: "", dia: "", prefijo, motivo: null, razon: "destacado" as const }));
+    const fila = (id: string, suscripcion: unknown): Entrega => ({ ...entrega(id, "push"), suscripcion, tipo: "fin_de_semana", evento: null, finde: { ciudad: "san-luis-potosi", planes } });
+    const b = banco([fila("a", { apns: { token: "a".repeat(64), entorno: "produccion" } }), fila("w", { endpoint: "https://fcm.googleapis.com/fcm/send/w" })]);
+    const cuerpos: string[] = [];
+    b.d.push = vi.fn(async (_s: unknown, cuerpo: string) => { cuerpos.push(cuerpo); return { estado: "enviada" as const, codigo: "aceptado" }; });
+    expect(await procesarEntrega(claim("a"), b.d)).toBe(true);
+    expect(await procesarEntrega(claim("w"), b.d)).toBe(true);
+    expect(JSON.parse(cuerpos[0])).toMatchObject({ titulo: "Tu fin de semana", subtitulo: "Vie · Plan 0", cuerpo: "Sáb · Plan 1\nExpo nueva · Plan 2", tag: "aviso-job" });
+    expect(JSON.parse(cuerpos[1])).toMatchObject({ titulo: "Tu fin de semana", cuerpo: "Vie · Plan 0\nSáb · Plan 1\nExpo nueva · Plan 2", tag: "fin-de-semana", aviso: "job" });
   });
 });
