@@ -112,7 +112,7 @@ describe("atajosDeLaSemana: tres fijos que llevan a Agenda con el filtro que ya 
   it("Hoy, Fin de semana y Gratis, en ese orden", () => {
     expect(atajosDeLaSemana("2026-09-29", null)).toEqual([
       { etiqueta: "Hoy", href: "/agenda?desde=2026-09-29" },
-      { etiqueta: "Fin de semana", href: "/agenda?desde=2026-10-03&hasta=2026-10-04" },
+      { etiqueta: "Fin de semana", href: "/agenda?desde=2026-10-02&hasta=2026-10-04" },
       { etiqueta: "Gratis", href: "/agenda?cuanto=gratis" },
     ]);
   });

@@ -2,6 +2,7 @@ import { agruparPorDia, corteNuevos, eventosNuevos, type EventoAgenda, type Grup
 import { componerDia, esMarco, exposicionesVigentes, marcosDe, porCierre, type PiezaDelDia } from "./agendaPorClase";
 import { sumarDiasIso } from "./calendario";
 import { diaDeSemana, visitaDeEvento } from "./claseEvento";
+import { finDeSemanaDe } from "./cuando";
 import { nombreDeFestival, type Destacado, type TarjetaConFecha } from "./destacados";
 import { grupoDe } from "./series";
 import { tarjetaDeInicio } from "./tarjetaInicio";
@@ -99,16 +100,14 @@ export function ventanaDeDias(claves: readonly string[], hoy: string, extra = 0)
 }
 
 /**
- * ¿Un día va abierto? El primer día con eventos después de hoy («Mañana» o su fecha), y de jueves a domingo, el sábado y el domingo de esta semana
- * (el domingo que cierra la semana de hoy; si hoy es domingo, ese es hoy). Los demás, plegados.
+ * ¿Un día va abierto? El primer día con eventos después de hoy («Mañana» o su fecha), y de jueves a domingo, los que falten del fin de
+ * semana (viernes, sábado y domingo, `finDeSemanaDe`, OL-532; el domingo que cierra la semana de hoy; si hoy es domingo, ese es hoy). Los demás, plegados.
  */
 export function diaAbierto(clave: string, hoy: string, primerDia: string | undefined): boolean {
   if (clave === primerDia) return true;
-  const hoyEs = diaDeSemana(hoy);
-  if (hoyEs < 4) return false;
-  const domingo = sumarDiasIso(hoy, 7 - hoyEs);
-  const es = diaDeSemana(clave);
-  return (es === 6 || es === 7) && clave > hoy && clave <= domingo;
+  if (diaDeSemana(hoy) < 4) return false;
+  const { desde, hasta } = finDeSemanaDe(hoy);
+  return clave > hoy && clave >= desde && clave <= hasta;
 }
 
 /** «9 eventos», «1 evento». */

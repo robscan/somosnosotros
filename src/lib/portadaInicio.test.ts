@@ -238,8 +238,10 @@ describe("portada: los días", () => {
     expect(diaAbierto("2026-12-13", HOY, "2026-12-08")).toBe(false);
     expect(diaAbierto("2026-12-12", "2026-12-09", "2026-12-10")).toBe(false);
   });
-  it("de jueves a domingo, también el sábado y el domingo de esta semana; no los de la que sigue", () => {
+  it("de jueves a domingo, también lo que falte del fin de semana (viernes, sábado y domingo, OL-532); no el de la que sigue", () => {
     const jueves = "2026-12-10";
+    expect(diaAbierto("2026-12-11", jueves, "2026-12-11")).toBe(true);
+    expect(diaAbierto("2026-12-11", "2026-12-09", "2026-12-10")).toBe(false); // el miércoles aún no
     expect(diaAbierto("2026-12-12", jueves, "2026-12-11")).toBe(true);
     expect(diaAbierto("2026-12-13", jueves, "2026-12-11")).toBe(true);
     expect(diaAbierto("2026-12-14", jueves, "2026-12-11")).toBe(false);

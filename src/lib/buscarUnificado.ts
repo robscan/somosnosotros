@@ -145,7 +145,7 @@ export function hrefEnMapa(e: Encontrado): string {
 
 /**
  * Los atajos de «Esta semana» en Buscar (founder, 2026-09-29): tres fijos, en este orden, sin consulta. Cada uno lleva a Agenda con el
- * filtro que ya existe puesto (los de la hoja Cuándo y Filtros): Hoy, Fin de semana (el sábado y el domingo de esta semana) y Gratis.
+ * filtro que ya existe puesto (los de la hoja Cuándo y Filtros): Hoy, Fin de semana (viernes, sábado y domingo de esta semana, OL-532) y Gratis.
  * `hoy` es YYYY-MM-DD en la zona de la ciudad y `ciudad` su slug en la URL (null es la inicial).
  */
 export function atajosDeLaSemana(hoy: string, ciudad: string | null): { etiqueta: string; href: string }[] {
