@@ -96,6 +96,7 @@ const ANON_PERMITIDAS = new Map([
 
 // authenticated (con sesión) ejecuta además estas, por grupos con su razón.
 const AUTH_GRUPOS = [
+  ["OL-547: lo que cada quien quiere recibir (sus palancas de avisos, por su RLS) y los valores por omisión, que no son de nadie", ["mis_avisos()", "avisos_omision()"]],
   ["administración: cada una exige es_admin() (o el origen) por dentro y devuelve vacío, null o sin_permiso al resto", [
     "aceptar_propuesta(uuid,jsonb)", "admin_asignar_ficha(text,uuid,uuid)", "admin_buscar_fichas(text,uuid,integer)",
     "admin_quitar_ficha(text,uuid,uuid)", "borrar_lugar_excepcional_admin(uuid,text,text)",
