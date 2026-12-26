@@ -1,8 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { after } from "next/server";
-import { intentarDrenarAvisos } from "@/lib/avisosWorker";
 import { periodoDeVisita } from "@/lib/claseEvento";
 import { esClase } from "@/lib/eventos";
 import { sumarDiasIso } from "@/lib/calendario";
@@ -243,7 +241,6 @@ export async function publicarExposicionSugerida(id: string, datos: { titulo: st
   const hecho = data as { id: string; slug: string | null } | null;
   if (error || !hecho) return { ok: false, error: error?.code === "23505" ? "Esta inauguración ya tiene su exposición." : "No se pudo publicar la exposición. Intenta de nuevo." };
   revalidar([id, hecho.id], (inaug as { lugar_id: string | null }).lugar_id);
-  after(intentarDrenarAvisos);
   return { ok: true, creado: { id: hecho.id, href: href(hecho.id, hecho.slug) } };
 }
 

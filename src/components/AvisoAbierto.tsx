@@ -28,8 +28,9 @@ function contar(tipo: TipoAvisoAbierto, esperado = 0) {
 /**
  * OL-480 (bitácora 512): al abrir la app desde un aviso al teléfono (`?desde=aviso&tipo=…`), cuenta la apertura una vez, sin saber quién
  * (`lib/avisoAbierto`), y quita esos dos datos de la dirección con `replaceState` (la pantalla no cambia ni se apila nada): recargar no cuenta
- * otra vez y compartir la ficha no los lleva. Lee la dirección de la barra, no la del render: así la segunda pasada del efecto (o la vuelta del
- * router tras limpiar) ya no encuentra nada. No pinta nada.
+ * otra vez y compartir la ficha no los lleva. Con estado nulo, como en los listados: así también se entera el router de Next, que si no los vuelve a poner
+ * en cuanto refresca la pantalla (al decir «Voy», al abrir Novedades; OL-549). Lee la dirección de la barra, no la del render: así la segunda pasada del
+ * efecto ya no encuentra nada. No pinta nada.
  */
 export default function AvisoAbierto() {
   const ruta = usePathname();
@@ -38,7 +39,7 @@ export default function AvisoAbierto() {
     const { tipo, limpia } = leerAvisoAbierto(window.location.href);
     if (limpia === null) return;
     try {
-      window.history.replaceState(window.history.state, "", limpia);
+      window.history.replaceState(null, "", limpia);
     } catch {
       // sin historial: se queda la dirección
     }

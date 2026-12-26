@@ -22,10 +22,12 @@ export type Novedad = {
   /** Cuándo pasó (ISO): ordena y agrupa por día. */
   fecha: string;
   nueva: boolean;
+  /** En lo nuevo de lo que sigues, su lugar en el orden del aviso (`lo_nuevo_de`): el que empieza antes, primero; lo que ya abrió, después. */
+  orden?: number;
 };
 export type GrupoNovedades = { clave: string; titulo: string; novedades: Novedad[] };
 
-/** Cuántos días atrás se mira. */
+/** Cuántos días atrás se mira; `lo_nuevo_de` usa los mismos en la base. */
 export const DIAS_NOVEDADES = 14;
 
 /** "Hoy", "Ayer", "Esta semana", "Hace más": el título del grupo según cuándo pasó. */
@@ -38,13 +40,16 @@ export function tituloDia(fecha: string, ahora: Date = new Date()): string {
 }
 
 /**
- * De más reciente a más antigua, en grupos por día (Hoy · Ayer · Esta semana · Hace más). Lo que pasó a la vez va en
- * orden de agenda (hora del evento, título) y por clave, para que dos cargas no lo traigan distinto (bitácora 062).
+ * Arriba, lo nuevo de lo que sigues que no has visto: lo mismo que cuenta su aviso y en el mismo orden (OL-549), aunque se publicara hace días. Debajo, lo
+ * demás de más reciente a más antiguo, en grupos por día (Hoy · Ayer · Esta semana · Hace más). Lo que pasó a la vez va en orden de agenda (hora del
+ * evento, título) y por clave, para que dos cargas no lo traigan distinto (bitácora 062).
  */
 export function agruparNovedades(lista: Novedad[], ahora: Date = new Date()): GrupoNovedades[] {
   const orden = ["Hoy", "Ayer", "Esta semana", "Hace más"];
   const grupos = new Map<string, GrupoNovedades>();
-  for (const n of [...lista].sort((a, b) => b.fecha.localeCompare(a.fecha) || a.inicio.localeCompare(b.inicio) || compararNombres(a.titulo, b.titulo) || a.clave.localeCompare(b.clave))) {
+  const sinVer = (n: Novedad) => n.tipo === "nuevo" && n.nueva;
+  const nuevas = lista.filter(sinVer).sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
+  for (const n of lista.filter((x) => !sinVer(x)).sort((a, b) => b.fecha.localeCompare(a.fecha) || a.inicio.localeCompare(b.inicio) || compararNombres(a.titulo, b.titulo) || a.clave.localeCompare(b.clave))) {
     const titulo = tituloDia(n.fecha, ahora);
     let g = grupos.get(titulo);
     if (!g) {
@@ -53,7 +58,8 @@ export function agruparNovedades(lista: Novedad[], ahora: Date = new Date()): Gr
     }
     g.novedades.push(n);
   }
-  return [...grupos.values()].sort((a, b) => orden.indexOf(a.titulo) - orden.indexOf(b.titulo));
+  const porDia = [...grupos.values()].sort((a, b) => orden.indexOf(a.titulo) - orden.indexOf(b.titulo));
+  return nuevas.length ? [{ clave: "nuevas", titulo: "Nuevo de lo que sigues", novedades: nuevas }, ...porDia] : porDia;
 }
 
 /** "Cambió la fecha" · "Cambió el lugar" · "Cambió la fecha y el lugar". */
