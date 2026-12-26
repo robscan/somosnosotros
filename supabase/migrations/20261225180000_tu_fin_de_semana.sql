@@ -458,7 +458,7 @@ revoke all on function public.avisos_quiere(uuid, text), public.avisos_zona_ciud
   public.avisos_finde_autorizar(public.avisos_entregas, public.avisos_jobs, public.perfiles),
   public.avisos_expandir(), public.avisos_autorizar(uuid, uuid), public.avisos_preparar(uuid, uuid, text), public.avisos_contar_abierto(text)
 from public, anon, authenticated, service_role;
-grant execute on function public.avisos_finde_persona(uuid, text), public.avisos_finde_pendientes(uuid, timestamptz),
+grant execute on function public.avisos_zona_ciudad(text), public.avisos_finde_persona(uuid, text), public.avisos_finde_pendientes(uuid, timestamptz),
   public.avisos_finde_crear(jsonb, timestamptz), public.avisos_expandir(), public.avisos_autorizar(uuid, uuid),
   public.avisos_preparar(uuid, uuid, text), public.avisos_contar_abierto(text) to service_role;
 revoke all on function public.panel_avisos() from public, anon;
