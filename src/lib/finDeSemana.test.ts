@@ -62,11 +62,28 @@ describe("«Tu fin de semana»: qué tres planes (OL-547)", () => {
     const inaugura = evento("acto", VIE), muestra = expo("muestra", VIE, "2026-11-20", { inaugura_id: "acto" });
     expect(ids(elegir([inaugura, muestra, evento("s", SAB), evento("s2", SAB, { inicio: a(SAB, "21:00") })]))).toEqual(["acto", "s", "s2"]);
   });
-  it("una exposición de un lugar que sigues, abierta desde hace meses, no se repite cada jueves", () => {
+  it("una exposición abierta de un lugar que sigues entra por eso, aunque no sea nueva ni esté por cerrar", () => {
     const vieja = expo("vieja", "2026-08-01", "2026-12-20");
     const otros = [evento("vie", VIE), evento("sab", SAB)];
-    expect(elegir([vieja, ...otros], { destacados: new Set(["vie", "sab"]), motivos: { vieja: "lugar" } })).toBeNull();
-    expect(elegir([vieja, ...otros], { motivos: { vieja: "lugar" } })?.at(-1)).toMatchObject({ evento_id: "vieja", prefijo: "Expo", razon: "sigue" });
+    const r = elegir([vieja, ...otros], { destacados: new Set(["vie", "sab"]), motivos: { vieja: "lugar" } });
+    expect(r?.at(-1)).toMatchObject({ evento_id: "vieja", prefijo: "Expo", razon: "sigue", motivo: "lugar" });
+  });
+  it("un fin de semana de puras exposiciones junta tres para quien sigue esos lugares", () => {
+    const expos = ["x1", "x2", "x3"].map((id) => expo(id, "2026-08-01", "2026-12-20"));
+    expect(ids(elegir(expos, { destacados: new Set(), motivos: { x1: "lugar", x2: "lugar", x3: "lugar" } }))).toEqual(["x1", "x2", "x3"]);
+    expect(elegir(expos, { destacados: new Set() })).toBeNull(); // sin seguirlos, abiertas y sin novedad no son una razón
+  });
+  it("lo que ya le llegó otra semana no vuelve: entra la que sigue, o no sale nada", () => {
+    const expos = ["x1", "x2", "x3", "x4"].map((id) => expo(id, "2026-08-01", "2026-12-20"));
+    const datos = { destacados: new Set<string>(), motivos: { x1: "lugar", x2: "lugar", x3: "lugar", x4: "lugar" } };
+    expect(ids(elegir(expos, { ...datos, fuera: new Set(["x1"]) }))).toEqual(["x2", "x3", "x4"]);
+    expect(elegir(expos, { ...datos, fuera: new Set(["x1", "x2", "x3"]) })).toBeNull();
+  });
+  it("entre exposiciones de la misma razón: últimos días, nueva, abierta; a igualdad, la que cierra antes (no el id)", () => {
+    const expos = [expo("a-abierta-tarde", "2026-08-01", "2026-12-20"), expo("b-abierta-pronto", "2026-08-01", "2026-11-29"), expo("c-nueva", "2026-10-06", "2026-11-15"), expo("d-cierra", "2026-08-01", "2026-10-12")];
+    const motivos = Object.fromEntries(expos.map((e) => [e.id, "lugar"]));
+    expect(ids(elegir(expos, { motivos }))).toEqual(["d-cierra", "c-nueva", "b-abierta-pronto"]);
+    expect(ids(elegir(expos.slice(0, 3), { motivos }))).toEqual(["c-nueva", "b-abierta-pronto", "a-abierta-tarde"]);
   });
   it("una exposición solo si abre algún día del fin de semana, en el primero que abre", () => {
     const horario = (dias: number[]) => [{ dias, abre: "10:00", cierra: "18:00" }] as unknown as EventoAgenda["horario"];

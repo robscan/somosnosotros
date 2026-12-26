@@ -122,6 +122,16 @@ describe("prueba de humo de los avisos a la app (OL-476)", () => {
       expect(m.guardar.mock.calls[0][0]).toMatchObject({ usuario_id: PERSONA, ciudad: "San Luis Potosí", planes: [{ evento_id: "e0" }, { evento_id: "e1" }, { evento_id: "e2" }] });
       expect(m.rpc.mock.calls.map((c) => c[0])).not.toContain("avisos_finde_crear");
     });
+    it("lo que ya le llegó otra semana tampoco sale en la prueba, y pregunta por la semana que calcula", async () => {
+      m.finde.mockImplementation(conTres);
+      m.rpc.mockImplementation((nombre: string) => nombre === "avisos_omision" ? { maybeSingle: async () => ({ data: { ciudad: "San Luis Potosí" }, error: null }) }
+        : Promise.resolve({ data: nombre === "avisos_zona_ciudad" ? "America/Mexico_City" : { motivos: {}, fuera: ["e1"] }, error: null }));
+      expect((await pedir({ usuario_id: PERSONA, fin_de_semana: true })).status).toBe(404);
+      const semanas = m.rpc.mock.calls.filter((c) => c[0] === "avisos_finde_persona").map((c) => c[1].p_semana);
+      expect(semanas).toEqual(m.finde.mock.calls.map((c) => c[3]));
+      expect(new Set(semanas).size).toBe(2);
+      expect(m.guardar).not.toHaveBeenCalled();
+    });
     it("si este fin de semana no junta tres, mira el que sigue; si tampoco, lo dice y no manda nada", async () => {
       m.finde.mockResolvedValue({ eventos: [], semana: { desde: "2026-10-09", hasta: "2026-10-11" }, destacados: new Set() });
       const res = await pedir({ usuario_id: PERSONA, fin_de_semana: true });

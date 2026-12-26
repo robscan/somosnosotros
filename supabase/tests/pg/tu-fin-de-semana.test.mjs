@@ -140,6 +140,39 @@ export async function run({ as, check, connection, expectError, query }) {
   check(await crear([pedido(APP)]) === 0, "no con los mismos tres");
   check(await crear([pedido(APP, contenido([planes[0], planes[1], contestado]))]) === 1 && (await guardados(APP))[0].planes[2].evento_id === contestado.id, "sí con otros, que sustituyen a los guardados");
 
+  // ---------- lo que ya te llegó no vuelve; la semana que se calcula no cuenta ----------
+  const fueraDe = async (p, semana) => (await servicio("select public.avisos_finde_persona($1,$2,$3::date) as r", [p, CIUDAD, semana])).rows[0].r.fuera;
+  const siguiente = (await query("select ($1::date + 7)::text as r", [viernes])).rows[0].r;
+  const otroJueves = new Date(new Date(ahora).getTime() + 7 * 86400000);
+  const enviados = [planes[0].id, planes[1].id, contestado.id];
+  check(!(await fueraDe(APP, viernes)).some((x) => enviados.includes(x)), "la misma semana puede rehacerse con los mismos", await fueraDe(APP, viernes));
+  const deApp2 = (await pendientes(otroJueves)).find((x) => x.usuario_id === APP);
+  check(deApp2?.semana === siguiente && enviados.every((x) => deApp2.fuera.includes(x)), "el segundo jueves no repite lo del primero", deApp2);
+  check(!deApp2.fuera.includes(quitado.id), "y lo que no le llegó sigue libre", deApp2.fuera);
+  check(!(await fueraDe(LEJOS, siguiente)).some((x) => enviados.includes(x)), "lo que le llegó a otra persona no cuenta");
+  // La prueba del martes guarda los planes de esa semana: no se los quita al aviso del jueves.
+  await query("insert into public.avisos_fin_de_semana(usuario_id,semana,ciudad,planes) values($1,$2,$3,$4)", [CALLADA, viernes, CIUDAD, JSON.stringify(contenido().planes)]);
+  check((await fueraDe(CALLADA, viernes)).length === 0 && (await fueraDe(CALLADA, siguiente)).includes(planes[0].id), "una prueba no le quita planes al aviso de su misma semana; a la siguiente, sí cuenta");
+
+  // ---------- a los 30 días se borran, sin que haya a quién avisar ----------
+  await query("delete from public.avisos_fin_de_semana where usuario_id=$1", [CALLADA]);
+  const guardarHace = async (dias, semanas) => {
+    await query(`insert into public.avisos_fin_de_semana(usuario_id,semana,ciudad,planes,creado_en) values($1,$2::date-7*$3::int,$4,$5,clock_timestamp()-make_interval(days=>$6::int))`,
+      [CALLADA, viernes, semanas, CIUDAD, JSON.stringify(contenido().planes), dias]);
+    await query(`insert into public.avisos_jobs(usuario_id,semana,clave,tipo,revision,vence,estado,expandido,creado_en)
+      values($1,$2::date-7*$3::int,$4,'fin_de_semana',now(),now(),'obsoleto',true,clock_timestamp()-make_interval(days=>$5::int))`, [CALLADA, viernes, semanas, `finde-vieja-${dias}`, dias]);
+  };
+  await guardarHace(31, 5);
+  await guardarHace(29, 4);
+  const deCallada = async () => (await query(`select (select count(*) from public.avisos_fin_de_semana where usuario_id=$1)::int as planes,
+    (select count(*) from public.avisos_jobs where usuario_id=$1 and tipo='fin_de_semana')::int as jobs`, [CALLADA])).rows[0];
+  const antesDeApp = (await guardados(APP)).length;
+  check(await crear([]) === 0 && (await deCallada()).planes === 2, "crear avisos ya no borra nada");
+  check((await servicio("select public.avisos_finde_limpiar() as r")).rows[0].r === 2, "los planes y el trabajo de hace 31 días desaparecen sin nadie a quien avisar");
+  const quedan = await deCallada();
+  check(quedan.planes === 1 && quedan.jobs === 1 && (await guardados(APP)).length === antesDeApp, "los de hace 29 días y los de ahora se quedan", quedan);
+  check((await servicio("select public.avisos_finde_limpiar() as r")).rows[0].r === 0, "la segunda vez no hay nada que borrar");
+
   // ---------- «Mis planes» y «Lo que sigo» en la cola de siempre ----------
   // Publica LEJOS: AUTORA ya pasó el tope de eventos con aviso por día con los de arriba.
   const publicar = async (titulo) => {
@@ -185,8 +218,8 @@ export async function run({ as, check, connection, expectError, query }) {
   check((await query("select coalesce(sum(n),0)::int as r from public.avisos_abiertos where tipo='fin_de_semana'")).rows[0].r === 1, "sus abiertos se cuentan con su tipo");
 
   // ---------- permisos ----------
-  const privadas = ["avisos_quiere(uuid,text)", "avisos_zona_ciudad(text)", "avisos_finde_momento(text,timestamptz)", "avisos_finde_personas(timestamptz)", "avisos_finde_persona(uuid,text)",
-    "avisos_finde_pendientes(uuid,timestamptz)", "avisos_finde_vigente(jsonb)", "avisos_finde_crear(jsonb,timestamptz)", "avisos_finde_autorizar(public.avisos_entregas,public.avisos_jobs,public.perfiles)",
+  const privadas = ["avisos_quiere(uuid,text)", "avisos_zona_ciudad(text)", "avisos_finde_momento(text,timestamptz)", "avisos_finde_personas(timestamptz)", "avisos_finde_persona(uuid,text,date)",
+    "avisos_finde_pendientes(uuid,timestamptz)", "avisos_finde_vigente(jsonb)", "avisos_finde_crear(jsonb,timestamptz)", "avisos_finde_limpiar()", "avisos_finde_autorizar(public.avisos_entregas,public.avisos_jobs,public.perfiles)",
     "avisos_expandir()", "avisos_autorizar(uuid,uuid)", "avisos_preparar(uuid,uuid,text)", "avisos_contar_abierto(text)"];
   const abiertas = (await query(`select f, r from unnest($1::text[]) f, unnest(array['anon','authenticated']) r where has_function_privilege(r, 'public.'||f, 'execute')`, [privadas])).rows;
   check(abiertas.length === 0, "ninguna función de la cola se puede llamar desde la app", abiertas);

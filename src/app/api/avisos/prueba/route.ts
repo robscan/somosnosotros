@@ -26,15 +26,15 @@ async function pruebaDeFinde(admin: NonNullable<ReturnType<typeof clienteAdmin>>
   ]);
   const ciudad = preferencias.data?.ciudad ?? omision.data?.ciudad;
   if (preferencias.error || omision.error || !ciudad) return { error: "base", estado: 503 };
-  const [zona, persona] = await Promise.all([
-    admin.rpc("avisos_zona_ciudad", { p_ciudad: ciudad }),
-    admin.rpc("avisos_finde_persona", { p_usuario: usuarioId, p_ciudad: ciudad }),
-  ]);
-  if (zona.error || persona.error) return { error: "base", estado: 503 };
-  const { motivos, fuera } = persona.data as { motivos: Record<string, string>; fuera: string[] };
+  const zona = await admin.rpc("avisos_zona_ciudad", { p_ciudad: ciudad });
+  if (zona.error) return { error: "base", estado: 503 };
   const ahora = new Date();
   const viernes = finDeSemanaDe(diaLocal(ahora, zona.data as string)).desde;
   for (const semana of [viernes, sumarDiasIso(viernes, 7)]) {
+    // Con su semana: lo que ya le llegó en una anterior no vuelve, tampoco aquí.
+    const persona = await admin.rpc("avisos_finde_persona", { p_usuario: usuarioId, p_ciudad: ciudad, p_semana: semana });
+    if (persona.error) return { error: "base", estado: 503 };
+    const { motivos, fuera } = persona.data as { motivos: Record<string, string>; fuera: string[] };
     const planes = elegirFinDeSemana({ ...(await cargarFinde(admin, ciudad, zona.data as string, semana, ahora)), motivos, fuera: new Set(fuera), ahora });
     if (!planes) continue;
     const { error } = await admin.from("avisos_fin_de_semana").upsert({ usuario_id: usuarioId, semana, ciudad, planes }, { onConflict: "usuario_id,semana" });

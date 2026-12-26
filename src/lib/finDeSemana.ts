@@ -1,6 +1,7 @@
 import type { EventoAgenda } from "./agenda";
 import { esExposicion, esMarcoConPrograma, paraVisitarEseDia } from "./agendaPorClase";
 import { sumarDiasIso } from "./calendario";
+import { visitaDeEvento } from "./claseEvento";
 import type { Cuando } from "./cuando";
 import { eventoPaso, horasDelEvento } from "./fechas";
 import { ocurrenciaPaso, ocurrenciasDe, ocurrenciasDeLista, type ConOcurrencia } from "./ocurrencias";
@@ -40,7 +41,7 @@ export type EleccionFinde = {
   destacados: ReadonlySet<string>;
   /** Lo de esta persona: qué eventos son de lo que sigue, y por qué. */
   motivos: Readonly<Record<string, string>>;
-  /** Lo que nunca entra: lo que ya contestó («Voy», «Me interesa», «Ya fui», «No me interesa») y lo de quien bloqueó. */
+  /** Lo que nunca entra: lo que ya contestó («Voy», «Me interesa», «Ya fui», «No me interesa»), lo de quien bloqueó y lo que ya le llegó otra semana. */
   fuera: ReadonlySet<string>;
   ahora: Date;
 };
@@ -49,11 +50,11 @@ type Candidato = { evento: EventoAgenda; dia: string; inicio: string; expo: "ult
 
 /**
  * EL ORDEN DE LAS RAZONES, en un solo sitio: un plan entra por la primera que cumple, y todo lo de una razón va antes que lo de la siguiente. Los
- * gustos (pieza 4) y la disciplina (pieza 3) se añaden aquí como un renglón más. Una exposición de un lugar que sigues entra por eso solo si es
- * noticia (nueva, en sus últimos días o destacada): dura meses y si no, sería el mismo plan cada jueves.
+ * gustos (pieza 4) y la disciplina (pieza 3) se añaden aquí como un renglón más. Una exposición abierta de un lugar que sigues también entra por
+ * eso; que no sea la misma cada jueves lo cuida la memoria de lo ya enviado (`fuera`, de `avisos_finde_persona`).
  */
 const RAZONES: readonly { razon: Razon; vale: (c: Candidato) => boolean }[] = [
-  { razon: "sigue", vale: (c) => c.motivo !== null && (c.expo !== "abierta" || c.destacado) },
+  { razon: "sigue", vale: (c) => c.motivo !== null },
   { razon: "destacado", vale: (c) => c.destacado },
   { razon: "exposicion", vale: (c) => c.expo === "nueva" || c.expo === "ultimos" },
 ];
@@ -61,6 +62,12 @@ export const razonDe = (c: Candidato): Razon | null => RAZONES.find((r) => r.val
 
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const PREFIJO_EXPO = { nueva: "Expo nueva", ultimos: "Últimos días", abierta: "Expo" } as const;
+/** Entre exposiciones de la misma razón: la que está en sus últimos días, la nueva, la abierta; a igualdad, la que cierra antes. */
+const TURNO_EXPO = { ultimos: 0, nueva: 1, abierta: 2 } as const;
+const cierra = ({ evento: e }: Candidato) => visitaDeEvento(e.inicio, e.fin, e.zona).hasta;
+const antes = (a: Candidato, b: Candidato): number => (a.expo && b.expo
+  ? TURNO_EXPO[a.expo] - TURNO_EXPO[b.expo] || cierra(a).localeCompare(cierra(b))
+  : Number(!!a.expo) - Number(!!b.expo) || Date.parse(a.inicio) - Date.parse(b.inicio));
 const prefijoDe = (c: Candidato): string => (c.expo ? PREFIJO_EXPO[c.expo] : DIAS[new Date(`${c.dia}T12:00:00Z`).getUTCDay()]);
 
 /** Lo que se puede hacer ese fin de semana, cada evento una vez (en su primera función o sesión). */
@@ -87,7 +94,7 @@ function candidatos({ eventos, semana, destacados, motivos, fuera, ahora }: Elec
 
 /**
  * Los tres planes de una persona, en el orden en que se leen (los días y, al final, las exposiciones), o null si no hay tres que valgan. Se toman por
- * razón (`RAZONES`) y, dentro de la misma, primero lo que cubre un día que aún no sale (o la primera exposición) y luego lo más temprano. De un mismo
+ * razón (`RAZONES`) y, dentro de la misma, primero lo que cubre un día que aún no sale (o la primera exposición) y luego lo más temprano; entre exposiciones, `antes`. De un mismo
  * festival, uno; y no la exposición junto con el acto que la inaugura.
  */
 export function elegirFinDeSemana(datos: EleccionFinde): PlanDeAviso[] | null {
@@ -101,7 +108,7 @@ export function elegirFinDeSemana(datos: EleccionFinde): PlanDeAviso[] | null {
   while (elegidos.length < PLANES && quedan.length) {
     const cubiertos = new Set(elegidos.map(hueco));
     const siguiente = quedan.toSorted((a, b) => a.orden - b.orden || Number(cubiertos.has(hueco(a))) - Number(cubiertos.has(hueco(b)))
-      || Number(!!a.expo) - Number(!!b.expo) || (a.expo && b.expo ? 0 : Date.parse(a.inicio) - Date.parse(b.inicio)) || a.evento.id.localeCompare(b.evento.id))[0];
+      || antes(a, b) || a.evento.id.localeCompare(b.evento.id))[0];
     elegidos.push(siguiente);
     const usados = new Set(familia(siguiente.evento));
     quedan = quedan.filter((c) => !familia(c.evento).some((id) => usados.has(id)));

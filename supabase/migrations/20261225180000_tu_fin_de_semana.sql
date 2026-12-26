@@ -6,7 +6,8 @@
 --   1. `avisos_preferencias`: qué avisos quiere cada quien («Mis planes», «Lo que sigo», «Mi fin de semana») y de qué ciudad. Nulo es «no ha elegido» y
 --      vale lo de por omisión, que vive en UNA sola función: `avisos_omision()`. Privada: cada quien lee y escribe solo lo suyo.
 --   2. `avisos_fin_de_semana`: los tres planes de cada aviso, para que quien lo toque el sábado vea los mismos. Privada: cada quien lee solo los
---      suyos y solo el servidor los escribe. Se borran a los 30 días.
+--      suyos y solo el servidor los escribe. Es también la memoria de «lo que ya te llegó no vuelve». Se borran a los 30 días, haya o no avisos nuevos
+--      (`avisos_finde_limpiar`, una vez al día desde `/api/purgar-sitios-privados`).
 --   3. `avisos_jobs` admite el tipo `fin_de_semana`, de una persona y una semana en vez de un evento: `evento_id` pasa a poder ir vacío SOLO en ese
 --      tipo (lo exige un `check`), y hay `usuario_id` y `semana`. Un índice único deja uno por persona y semana.
 --   4. Funciones nuevas de la semana (`avisos_finde_*`), solo para el servidor. La elección de los planes es de la app (`src/lib/finDeSemana.ts`).
@@ -142,11 +143,16 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Lo que hace falta saber de una persona para elegirle planes en una ciudad: qué eventos por venir son de lo que sigue (`artista:<nombre>`, el
--- primero del cartel, antes que `lugar`) y cuáles nunca entran: lo que ya contestó y lo de quien bloqueó.
-create function public.avisos_finde_persona(p_usuario uuid, p_ciudad text) returns jsonb
+-- primero del cartel, antes que `lugar`) y cuáles nunca entran: lo que ya contestó, lo de quien bloqueó y lo que ya le llegó en el aviso de una semana
+-- anterior a `p_semana` (lo que siga guardado: el plazo lo pone `avisos_finde_limpiar`). La semana que se calcula no cuenta: así la prueba del martes
+-- no le quita planes al aviso del jueves, y un aviso obsoleto puede rehacer su misma semana.
+create function public.avisos_finde_persona(p_usuario uuid, p_ciudad text, p_semana date) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with vigentes as (
     select e.id, e.lugar_id, e.creado_por from public.eventos e where e.visible and e.ciudad = p_ciudad and e.termina >= now()
+  ), enviados as materialized (
+    select x->>'evento_id' as id from public.avisos_fin_de_semana f cross join lateral jsonb_array_elements(f.planes) x
+    where f.usuario_id = p_usuario and f.semana < p_semana
   )
   select jsonb_build_object(
     'motivos', coalesce((select jsonb_object_agg(m.id, m.motivo) from (
@@ -160,14 +166,15 @@ language sql stable security definer set search_path = '' as $$
     'fuera', coalesce((select jsonb_agg(v.id) from vigentes v where
       exists (select 1 from public.asistencias a where a.usuario_id = p_usuario and a.evento_id = v.id)
       or exists (select 1 from public.respuestas_evento r where r.usuario_id = p_usuario and r.evento_id = v.id)
-      or exists (select 1 from public.bloqueos b where b.quien = p_usuario and b.bloqueado = v.creado_por)), '[]'::jsonb))
+      or exists (select 1 from public.bloqueos b where b.quien = p_usuario and b.bloqueado = v.creado_por)
+      or v.id::text in (select n.id from enviados n)), '[]'::jsonb))
 $$;
 
 -- Hasta 100 personas a las que les toca, en orden, después de `p_despues`: el servidor les elige los planes y llama a `avisos_finde_crear`.
 create function public.avisos_finde_pendientes(p_despues uuid default null, p_ahora timestamptz default clock_timestamp()) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('usuario_id', x.usuario_id, 'ciudad', x.ciudad, 'zona', x.zona, 'semana', x.semana)
-    || public.avisos_finde_persona(x.usuario_id, x.ciudad) order by x.usuario_id), '[]'::jsonb)
+    || public.avisos_finde_persona(x.usuario_id, x.ciudad, x.semana) order by x.usuario_id), '[]'::jsonb)
   from (select * from public.avisos_finde_personas(p_ahora) f where p_despues is null or f.usuario_id > p_despues order by f.usuario_id limit 100) x
 $$;
 
@@ -189,8 +196,6 @@ create function public.avisos_finde_crear(p_avisos jsonb, p_ahora timestamptz de
 language plpgsql security definer set search_path = '' as $$
 declare a record; v_job uuid; n integer := 0;
 begin
-  delete from public.avisos_fin_de_semana where semana < current_date - 30;
-  delete from public.avisos_jobs where tipo = 'fin_de_semana' and semana < current_date - 30;
   for a in
     select f.usuario_id, f.ciudad, f.semana, f.vence, x.contenido
     from jsonb_to_recordset(p_avisos) as x(usuario_id uuid, semana date, ciudad text, contenido jsonb)
@@ -216,6 +221,19 @@ begin
     n := n + 1;
   end loop;
   return n;
+end $$;
+
+-- Borra los planes y los trabajos de estos avisos con más de 30 días y dice cuántas filas quitó. La llama una vez al día el servidor
+-- (`/api/purgar-sitios-privados`), haya o no a quién avisar. ESTE ES EL ÚNICO SITIO DEL PLAZO: mientras un plan sigue guardado, no se repite.
+create function public.avisos_finde_limpiar() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v_antes timestamptz := clock_timestamp() - interval '30 days'; v_planes integer; v_jobs integer;
+begin
+  delete from public.avisos_fin_de_semana where creado_en < v_antes;
+  get diagnostics v_planes = row_count;
+  delete from public.avisos_jobs where tipo = 'fin_de_semana' and creado_en < v_antes;
+  get diagnostics v_jobs = row_count;
+  return v_planes + v_jobs;
 end $$;
 
 -- La parte de `avisos_autorizar` para este tipo (la llama solo ella, con la entrega ya tomada y bloqueada). Si un plan dejó de valer y a la persona
@@ -453,13 +471,13 @@ end $$;
 -- ---------- permisos ----------
 -- Lo nuevo de la cola, solo para el servidor; lo de siempre, como estaba.
 revoke all on function public.avisos_quiere(uuid, text), public.avisos_zona_ciudad(text), public.avisos_finde_momento(text, timestamptz),
-  public.avisos_finde_personas(timestamptz), public.avisos_finde_persona(uuid, text), public.avisos_finde_pendientes(uuid, timestamptz),
-  public.avisos_finde_vigente(jsonb), public.avisos_finde_crear(jsonb, timestamptz),
+  public.avisos_finde_personas(timestamptz), public.avisos_finde_persona(uuid, text, date), public.avisos_finde_pendientes(uuid, timestamptz),
+  public.avisos_finde_vigente(jsonb), public.avisos_finde_crear(jsonb, timestamptz), public.avisos_finde_limpiar(),
   public.avisos_finde_autorizar(public.avisos_entregas, public.avisos_jobs, public.perfiles),
   public.avisos_expandir(), public.avisos_autorizar(uuid, uuid), public.avisos_preparar(uuid, uuid, text), public.avisos_contar_abierto(text)
 from public, anon, authenticated, service_role;
-grant execute on function public.avisos_zona_ciudad(text), public.avisos_finde_persona(uuid, text), public.avisos_finde_pendientes(uuid, timestamptz),
-  public.avisos_finde_crear(jsonb, timestamptz), public.avisos_expandir(), public.avisos_autorizar(uuid, uuid),
+grant execute on function public.avisos_zona_ciudad(text), public.avisos_finde_persona(uuid, text, date), public.avisos_finde_pendientes(uuid, timestamptz),
+  public.avisos_finde_crear(jsonb, timestamptz), public.avisos_finde_limpiar(), public.avisos_expandir(), public.avisos_autorizar(uuid, uuid),
   public.avisos_preparar(uuid, uuid, text), public.avisos_contar_abierto(text) to service_role;
 revoke all on function public.panel_avisos() from public, anon;
 grant execute on function public.panel_avisos() to authenticated;

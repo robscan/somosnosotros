@@ -7,7 +7,7 @@ import type { Destacado } from "./destacados";
 import { localAIso } from "./fechas";
 import { planesGuardados, type EleccionFinde, type PlanDeAviso } from "./finDeSemana";
 
-/** A quién le toca (`avisos_finde_pendientes`): su ciudad, la zona de esa ciudad, el viernes y lo suyo (lo que sigue y lo que nunca entra). */
+/** A quién le toca (`avisos_finde_pendientes`): su ciudad, la zona de esa ciudad, el viernes y lo suyo (lo que sigue y lo que nunca entra, también lo ya enviado). */
 export type PersonaFinde = { usuario_id: string; ciudad: string; zona: string; semana: string; motivos: Record<string, string>; fuera: string[] };
 
 const TOPE = 500;
