@@ -49,6 +49,7 @@ export async function run({ as, check, expectError, query, connection }) {
   check((await query("select 1 from public.dispositivos_apns where token=$1", [TOKEN])).rowCount === 0, "borrar la cuenta borra sus dispositivos APNs (cascade)");
 
   // ---------- Integración con el motor de avisos fiables (bitácora 113): quien SOLO tiene la app también recibe ----------
+  // OL-549: publicar ya no avisa al momento; se prueba con el cambio de fecha de algo a lo que van.
   const AUTHOR = randomUUID(), SOLO_APP = randomUUID(), CON_AMBOS = randomUUID();
   await query(`insert into auth.users(id,email) values ($1,'apns-author@local.test'),($2,'apns-solo-app@local.test'),($3,'apns-ambos@local.test')`,
     [AUTHOR, SOLO_APP, CON_AMBOS]);
@@ -57,7 +58,6 @@ export async function run({ as, check, expectError, query, connection }) {
     `insert into public.artistas(nombre,disciplina,creado_por) values('Artista APNs','musica',auth.uid()) returning id`,
   ))).rows[0].id;
   await query("update public.perfiles set avisos_push=true where id=any($1::uuid[])", [[SOLO_APP, CON_AMBOS]]);
-  await query("insert into public.seguimientos(usuario_id,artista_id) values($1,$2),($3,$2)", [SOLO_APP, artist, CON_AMBOS]);
   await as("authenticated", SOLO_APP, () => query(INSERT, [TOKEN, SOLO_APP, "sandbox"]));
   const key = Buffer.concat([Buffer.from([4]), Buffer.alloc(64)]).toString("base64url"), auth = Buffer.alloc(16).toString("base64url");
   await as("authenticated", CON_AMBOS, () => query(
@@ -71,10 +71,14 @@ export async function run({ as, check, expectError, query, connection }) {
     lugar_id: null, sitio_texto: "Zona pública", sitio_lat: 22.15, sitio_lng: -100.98, sitio_reservado: false,
     sitio_revelar_desde: null, ciudad: "Prueba", zona: "America/Mexico_City", descripcion: null, imagen: null, precio: null, enlace: null };
   // p_evento=null crea un evento nuevo con el id de p_operacion (no de p_evento; ver guardar_evento_completo).
-  await as("authenticated", AUTHOR, () => query(
-    "select public.guardar_evento_con_avisos(null,$1::jsonb,null,$2::jsonb,null,$3) as r",
-    [JSON.stringify(datos), JSON.stringify([{ id: artist, nombre: "Artista APNs" }]), op],
+  const guardar = (id, campos, revision, operacion) => as("authenticated", AUTHOR, () => query(
+    "select public.guardar_evento_con_avisos($1,$2::jsonb,null,$3::jsonb,$4,$5) as r",
+    [id, JSON.stringify({ ...datos, ...campos }), JSON.stringify([{ id: artist, nombre: "Artista APNs" }]), revision, operacion],
   ));
+  await guardar(null, {}, null, op);
+  await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$3,'voy'),($2,$3,'voy')", [SOLO_APP, CON_AMBOS, op]);
+  const revision = (await query("select actualizado_en::text as r from public.eventos where id=$1", [op])).rows[0].r;
+  await guardar(op, { inicio: new Date(Date.now() + 4 * 86400000).toISOString() }, revision, randomUUID());
   const expandir = async () => { for (let n = 0; n < 100; n++) if (!(await query("select public.avisos_expandir() as r")).rows[0].r) return; throw new Error("expansion no termina"); };
   await expandir();
 
