@@ -18,8 +18,11 @@ contaba de viernes a domingo: no se tocó. Inicio sigue abriendo sus días de ju
 **2. El aviso.** Cada jueves a las 7 pm, hora de la ciudad de la persona, tres planes de viernes a domingo en esa ciudad.
 
 - **Cuáles** (`src/lib/finDeSemana.ts`; el orden vive en una sola lista, `RAZONES`): primero lo de un lugar o artista que sigues; luego lo destacado (lo
-  eligió la administración o ya va gente); luego exposiciones nuevas o en últimos días. A igual razón, se reparten los días. Nunca lo contestado
-  («Voy», «Me interesa», «Ya fui», «No me interesa»). Sin tres, no sale nada. Quien publica también lo recibe.
+  eligió la administración o ya va gente); luego exposiciones nuevas o en últimos días. Lo de un lugar que sigues incluye sus exposiciones abiertas,
+  aunque no tengan novedad. A igual razón, se reparten los días; entre exposiciones, primero la que está en sus últimos días, luego la nueva, luego la
+  abierta, y a igualdad la que cierra antes. Nunca lo contestado («Voy», «Me interesa», «Ya fui», «No me interesa»).
+- **Lo que ya te llegó no vuelve.** Un plan que salió en tu aviso de una semana anterior no entra otra vez mientras siga guardado (30 días). La semana
+  que se calcula no cuenta: una prueba el martes no le quita planes al aviso del jueves. Vale igual en la ruta de prueba. Sin tres, no sale nada. Quien publica también lo recibe.
 - **Cuándo.** Lo mira la pasada de cada 5 minutos que ya existe, solo jueves de 7 a 9 pm en la zona de la ciudad. Después de las 9 pm ya no sale. Si a
   las 7 no hay tres, se vuelve a mirar hasta las 9.
 - **Uno por persona y semana**, lo cuida un índice único en la base. **Con la app del iPhone y la web a la vez**, va solo a la app; sin app, a sus
@@ -38,7 +41,7 @@ ya no sale; lo que cada quien eligió sigue en la base. «Mis planes» apagada c
 **5. La medida.** Los abiertos cuentan con su propio tipo («Tu fin de semana») y el cuadro «Avisos abiertos» de Administración dice, por palanca, cuántas
 cuentas con avisos la tienen apagada. Solo conteos, sin la administración.
 
-**6. `/privacidad`** dice que se guardan las palancas, la ciudad y los tres planes por 30 días; fecha al 25 de diciembre.
+**6. `/privacidad`** dice que se guardan las palancas, la ciudad y los tres planes por 30 días, y para qué: ver los mismos al tocar el aviso y no repetirlos; fecha al 25 de diciembre.
 
 ## Cómo probarlo antes del jueves
 
@@ -72,7 +75,11 @@ las 7 pm, esperar el de verdad.
 
 - `avisos_preferencias` (las tres palancas y la ciudad; vacío es «no ha elegido»). Reglas por fila: cada quien lee, pone y cambia **solo lo suyo**; sin
   sesión, nada.
-- `avisos_fin_de_semana` (los tres planes de cada aviso). Cada quien lee **solo los suyos**; escribe solo el servidor. Se borran a los 30 días.
+- `avisos_fin_de_semana` (los tres planes de cada aviso). Cada quien lee **solo los suyos**; escribe solo el servidor. Es también la memoria de «lo que ya
+  te llegó no vuelve».
+- `avisos_finde_limpiar()`, solo del servidor: borra planes y trabajos de este tipo con más de 30 días. La llama una vez al día
+  `/api/purgar-sitios-privados` (la purga diaria que ya existe, 09:00 UTC), haya o no a quién avisar. El plazo está solo ahí: borrar y no repetir son el
+  mismo número. Si ese borrado falla, las direcciones reservadas se purgan igual y la ruta contesta 503 para que se note; y al revés.
 - En `avisos_jobs`: `usuario_id`, `semana` y el tipo `fin_de_semana`. `evento_id` ahora puede ir vacío, solo en ese tipo (lo exige un `check`).
 - Funciones: `avisos_omision()` (los valores por omisión, sin datos de nadie) y `mis_avisos()` (con los permisos de quien llama) para personas con sesión.
   `avisos_quiere`, `avisos_zona_ciudad` y `avisos_finde_*` son solo del servidor; las que leen datos de personas van con `security definer`,
@@ -103,22 +110,38 @@ el código viejo no sabe armar: reintentan y caducan a las 9 pm, sin mandar nada
 **Decidido al construir:**
 
 6. Con la app viva, el aviso va solo a la app: quien además usa la web en una computadora no lo recibe ahí.
-7. Una exposición de un lugar que sigues entra por eso solo si es nueva, está en sus últimos días o es destacada; si no, se repetiría cada jueves. De un
-   festival entra un solo acto; un taller ya empezado, no; ni la exposición junto con su inauguración.
+7. **Una exposición abierta de un lugar que sigues sí entra por eso** (cambió en la revisión del gestor; antes solo si era nueva, estaba en sus últimos
+   días o era destacada). Por qué: en la agenda pública, el fin de semana del 1 al 3 de enero en San Luis Potosí tiene 10 exposiciones abiertas, un
+   taller y ningún evento de un solo día; con la regla anterior, a quien sigue varios de esos lugares le salían dos planes y no tres, y el primer jueves
+   no le llegaba nada. Que no sea la misma cada jueves lo cuida la memoria de lo ya enviado, no un veto. De un festival entra un solo acto; un taller ya empezado, no; ni la exposición junto con su inauguración.
 8. «Destacado» es lo elegido por la administración o lo que tiene a alguien que va; no cuentan «Me interesa» ni las veces que se vio.
 9. Lo publicado por alguien a quien bloqueaste no sale.
-10. En Inicio desde el aviso no se añadió botón para salir: la salida es la pestaña Inicio, como en la captura firmada.
+10. La memoria cuenta lo guardado al crear el aviso, también si al final no salió (se apagó el teléfono, se pasaron las 9 pm) y también lo que mandó una
+    prueba de una semana anterior.
+11. En Inicio desde el aviso no se añadió botón para salir: la salida es la pestaña Inicio, como en la captura firmada.
+
+## Límites conocidos
+
+- **Quien sigue pocos lugares puede quedarse un jueves sin aviso** cuando ya le llegaron sus exposiciones abiertas y no hay nada nuevo: sin tres, no sale.
+- **«Destacado» sale de la tira de 12 de la ciudad** (`tira_destacados`), no de lo destacado de ese fin de semana. Si la administración elige más de 12
+  eventos por venir, un evento del fin de semana con gente que va puede quedar fuera.
 
 ## Verificación
 
+Repetida entera tras la revisión del gestor:
+
+
 - `npm run lint`: `✖ 2 problems (0 errors, 2 warnings)`; los dos avisos son de archivos que esta pieza no toca.
 - `npm run typecheck`: `✓ Types generated successfully`, sin errores.
-- `npm test`: `Test Files 342 passed (342) · Tests 5483 passed (5483)`.
+- `npm test`: `Test Files 342 passed (342) · Tests 5490 passed (5490)`.
 - `npm run inventario`: `inventario: sin novedades` (bajó de 328 a 326 medidas en duro; anotado).
-- `npm run medir`: `medidas: 65 pantallas × 4 anchos en 183 s, sin novedades`.
-- `npm run test:db`: `ok 3334 pruebas: 0 fallaron`.
+- `npm run medir`: `medidas: 65 pantallas × 4 anchos en 177 s, sin novedades`.
+- `npm run test:db`: `ok 3343 pruebas: 0 fallaron`. Nuevas: dos jueves seguidos sin repetir, la misma semana se puede rehacer, la prueba no le quita planes a su
+  semana, y lo de hace 31 días se borra sin nadie a quien avisar.
 - `npm run test:componentes`, entera: `tests 839 · pass 839 · fail 0`.
-- `capturar-tu-fin-de-semana.mjs`: `todas las comprobaciones pasaron`.
+- `capturar-tu-fin-de-semana.mjs`: `todas las comprobaciones pasaron` (antes de la revisión). La pantalla no cambió y las capturas son las mismas; se miró
+  aparte, a 390 y 320, con tres exposiciones de lugares que sigues: la abierta dice «Hasta el dom 8 de nov» y el pie «Tres planes elegidos por lo que
+  sigues.»
 
 `medir` pasaba del presupuesto en Ajustes (92 elementos; ahora 109) por las cuatro filas nuevas: se subió 17 en cada ancho. En los componentes, la prueba
 del atajo «Fin de semana» esperaba el sábado como primer día: ahora espera el viernes (OL-532).
@@ -153,4 +176,4 @@ destacado de tu ciudad y las exposiciones de estos días»); la letra es la de l
 
 ## Pendiente
 
-- Revisión del gestor y «publica» del founder. Al publicar: **primero la migración, luego el código**; después, la prueba de arriba.
+- «Publica» del founder. Al publicar: **primero la migración, luego el código**; después, la prueba de arriba.
