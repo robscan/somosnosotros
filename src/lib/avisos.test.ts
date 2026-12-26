@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contenidoPush, contenidoPushAdmin, cuerpoPush, LARGO_CUERPO, LARGO_TITULO, lotes, recortar, pendientesDeAviso, superoTopeAvisos, TOPE_AVISOS_POR_AUTOR_DIA, ventanaRecordatorio, type Canales, type EventoParaAviso } from "./avisos";
+import { avisoDeFinde, contenidoPush, contenidoPushAdmin, cuerpoPush, LARGO_CUERPO, LARGO_TITULO, lotes, recortar, pendientesDeAviso, superoTopeAvisos, TOPE_AVISOS_POR_AUTOR_DIA, ventanaRecordatorio, type Canales, type EventoParaAviso } from "./avisos";
 
 // "ahora" fijo para que los textos con fecha no dependan del día en que corre la prueba.
 const AHORA = new Date("2026-09-19T16:00:00Z"); // sábado 19 sep 2026, 10:00 hora de la ciudad
@@ -182,5 +182,35 @@ describe("contenidoPushAdmin (OL-115)", () => {
     const c = contenidoPushAdmin({ registro: 1 });
     expect(c.url).toBe("/admin");
     expect(c.cuerpo).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/); // sin uuid colado
+  });
+});
+
+describe("OL-547: el aviso «Tu fin de semana»", () => {
+  const plan = (prefijo: string, titulo: string) => ({ evento_id: titulo, titulo, inicio: "2026-10-10T02:00:00Z", dia: "2026-10-09", prefijo, motivo: null, razon: "destacado" as const });
+  const ejemplo = { ciudad: "san-luis-potosi", planes: [plan("Vie", "Cine de barrio: ciclo Fellini"), plan("Sáb", "Delirium Pollum, clown y circo para toda la familia"), plan("Expo nueva", "Reflejo atemporal: pintura y grabado contemporáneo")] };
+  it("en iPhone: el primero de subtítulo y los otros dos en el cuerpo, cada uno en su renglón", () => {
+    const a = avisoDeFinde(ejemplo, "app", "j1");
+    expect([a.titulo, a.subtitulo, a.cuerpo]).toEqual(["Tu fin de semana", "Vie · Cine de barrio: ciclo Fellini", "Sáb · Delirium Pollum, clown y circo…\nExpo nueva · Reflejo atemporal: pintura…"]);
+    expect([a.tag, a.hilo]).toEqual(["aviso-j1", "fin-de-semana"]);
+  });
+  it("en Android y en la web, sin subtítulo: los tres en el cuerpo", () => {
+    const w = avisoDeFinde(ejemplo, "web", "j1");
+    expect(w.subtitulo).toBeUndefined();
+    expect([w.titulo, w.cuerpo]).toEqual(["Tu fin de semana", "Vie · Cine de barrio: ciclo Fellini\nSáb · Delirium Pollum, clown y…\nExpo nueva · Reflejo atemporal…"]);
+    expect([w.tag, w.aviso]).toEqual(["fin-de-semana", "j1"]);
+  });
+  it("con títulos muy largos cabe en 40 y 110 y siempre salen los tres renglones", () => {
+    const largo = { ciudad: "x", planes: ["Vie", "Últimos días", "Expo nueva"].map((p) => plan(p, "Palabras y más palabras que no caben de ninguna manera ".repeat(4))) };
+    const a = avisoDeFinde(largo, "app", "j"), w = avisoDeFinde(largo, "web", "j");
+    expect(a.subtitulo!.length).toBeLessThanOrEqual(LARGO_TITULO);
+    expect(a.cuerpo.split("\n")).toHaveLength(2);
+    expect(w.cuerpo.split("\n")).toHaveLength(3);
+    for (const t of [a.cuerpo, w.cuerpo]) {
+      expect(t.length).toBeLessThanOrEqual(LARGO_CUERPO);
+      for (const l of t.split("\n")) expect(l).toMatch(/ (Palabras|más|palabras|que|no|y)…$/);
+    }
+  });
+  it("abre Inicio en su ciudad con esos tres, y dice de qué aviso viene", () => {
+    expect(avisoDeFinde(ejemplo, "app", "j").url).toBe("https://somosnosotros.org/?ciudad=san-luis-potosi&ver=tu-fin-de-semana&desde=aviso&tipo=fin_de_semana");
   });
 });

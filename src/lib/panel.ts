@@ -108,21 +108,28 @@ export function leerAportes(d: unknown): Aportes | null {
  * Lo que devuelve `panel_avisos()` (OL-480, migración 20261029170000): los avisos al teléfono que salieron (entregas enviadas, sin contar a la
  * administración) y los que se abrieron (conteo por día y tipo, sin saber quién), de los últimos 7 días y de los 7 anteriores.
  */
-export type TipoAvisoPanel = "nuevo" | "cambio" | "recordatorio" | "cancelado";
+export type TipoAvisoPanel = "nuevo" | "cambio" | "recordatorio" | "cancelado" | "fin_de_semana";
+/** Las tres palancas de Ajustes (OL-547): cuántas cuentas con avisos encendidos hay y cuántas tienen apagada cada una. Nunca quién. */
+export type PalancasPanel = Record<"cuentas" | "mis_planes" | "lo_que_sigo" | "mi_fin_de_semana", number>;
 export type AvisosPanel = {
   mandados: number;
   mandados_antes: number;
   abiertos: number;
   abiertos_antes: number;
   tipos: Record<TipoAvisoPanel, { mandados: number; abiertos: number }>;
+  /** Null si la base todavía no las trae (la migración de OL-547 va antes que el código). */
+  palancas: PalancasPanel | null;
 };
-const TIPOS_AVISO_PANEL: TipoAvisoPanel[] = ["nuevo", "cambio", "recordatorio", "cancelado"];
+const TIPOS_AVISO_PANEL: TipoAvisoPanel[] = ["nuevo", "cambio", "recordatorio", "cancelado", "fin_de_semana"];
 
 export function leerAvisos(d: unknown): AvisosPanel | null {
-  const a = d as (Partial<Record<"mandados" | "mandados_antes" | "abiertos" | "abiertos_antes", unknown>> & { tipos?: Record<string, { mandados?: unknown; abiertos?: unknown }> }) | null;
+  const a = d as (Partial<Record<"mandados" | "mandados_antes" | "abiertos" | "abiertos_antes", unknown>> & { tipos?: Record<string, { mandados?: unknown; abiertos?: unknown }>; palancas?: Partial<Record<keyof PalancasPanel, unknown>> | null }) | null;
   if (!a || typeof a !== "object" || !a.tipos || typeof a.tipos !== "object") return null;
   const numeros = [a.mandados, a.mandados_antes, a.abiertos, a.abiertos_antes, ...TIPOS_AVISO_PANEL.flatMap((t) => [a.tipos?.[t]?.mandados, a.tipos?.[t]?.abiertos])];
-  return numeros.every(esCuenta) ? (a as AvisosPanel) : null;
+  if (!numeros.every(esCuenta)) return null;
+  const p = a.palancas;
+  const palancas = p && [p.cuentas, p.mis_planes, p.lo_que_sigo, p.mi_fin_de_semana].every(esCuenta) ? (p as PalancasPanel) : null;
+  return { ...(a as AvisosPanel), palancas };
 }
 
 export function leerFichas(d: unknown): FichasVinculadas | null {
@@ -445,7 +452,8 @@ export function notaFichas(lista: Indicador[]): string {
 }
 
 /** La nota bajo "Últimos 7 días": sin ninguna comparación posible, lo dice. */
-const NOMBRE_TIPO_AVISO: Record<TipoAvisoPanel, string> = { nuevo: "Evento nuevo", cambio: "Cambio de fecha o lugar", recordatorio: "Recordatorio", cancelado: "Se canceló" };
+const NOMBRE_PALANCA = { mis_planes: "Mis planes", lo_que_sigo: "Lo que sigo", mi_fin_de_semana: "Mi fin de semana" } as const;
+const NOMBRE_TIPO_AVISO: Record<TipoAvisoPanel, string> = { nuevo: "Evento nuevo", cambio: "Cambio de fecha o lugar", recordatorio: "Recordatorio", cancelado: "Se canceló", fin_de_semana: "Tu fin de semana" };
 
 /**
  * «Avisos abiertos» (OL-480, lo firmado en OL-478): cuántos avisos al teléfono se tocaron de los que salieron en 7 días, con su desglose por tipo
@@ -460,7 +468,11 @@ export function indicadorAvisos(a: AvisosPanel): Indicador {
     cambio: textoCambio(a.abiertos, a.abiertos_antes),
     serie: null,
     que: "Avisos al teléfono que se tocaron en los últimos 7 días, de los que salieron (sin contar a la administración). Se cuentan por día y tipo, nunca por persona. Se compara con los 7 días anteriores.",
-    partes: TIPOS_AVISO_PANEL.filter((t) => a.tipos[t].mandados || a.tipos[t].abiertos).map((t) => `${NOMBRE_TIPO_AVISO[t]}: ${a.tipos[t].abiertos} de ${a.tipos[t].mandados}`),
+    partes: [
+      ...TIPOS_AVISO_PANEL.filter((t) => a.tipos[t].mandados || a.tipos[t].abiertos).map((t) => `${NOMBRE_TIPO_AVISO[t]}: ${a.tipos[t].abiertos} de ${a.tipos[t].mandados}`),
+      // OL-547: cuánta gente tiene apagada cada palanca de Ajustes, de las cuentas con avisos encendidos.
+      ...(a.palancas ? (["mis_planes", "lo_que_sigo", "mi_fin_de_semana"] as const).map((k) => `«${NOMBRE_PALANCA[k]}» apagada: ${a.palancas![k]} de ${a.palancas!.cuentas}`) : []),
+    ],
     vacio: "No salió ningún aviso en los últimos 7 días",
   };
 }

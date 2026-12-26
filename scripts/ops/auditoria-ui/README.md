@@ -120,6 +120,11 @@ empezado: las dos respuestas y todas sus sesiones fuera; sin empezar: solo «No 
 `RESPALDO_ARTISTAS_SEMANA=1` (cuatro exposiciones en San Luis: tres a la vista y una plegada). Respaldo en el puerto 8897; `SIN_COMPILAR=1`
 reutiliza la compilación.
 
+«Tu fin de semana» (OL-547, bitácora 581): el respaldo trae los tres planes guardados de Ana (se ven solo en `/?ver=tu-fin-de-semana`) y guarda en memoria
+`avisos_preferencias` (las palancas de Ajustes › Avisos). `capturar-tu-fin-de-semana.mjs <carpeta>` recorre con toques reales, a 390 y 320, Inicio abierto
+desde el aviso (el jueves y, en otro arranque, el sábado) y Ajustes con las palancas, la ciudad y el teléfono apagado. Respaldo en el puerto 8898;
+`SIN_COMPILAR=1` reutiliza la compilación.
+
 El espejo a Facebook (OL-461, bitácora 493): el mismo `/graph/v23.0/…` hace de página de Facebook DE MENTIRA (`/{página}/photos` con o sin
 `published=false`, `/{página}/photo_stories` y el enlace de `<página>_<publicación>`), apunta en el registro lo que llega a la página (`  facebook:
 {url, message, published}`) y falla con `FACEBOOK_FALLA=permiso|imagen` o, sin reiniciar, con `/__falla-facebook?clave=permiso` (vacío la quita). Lo

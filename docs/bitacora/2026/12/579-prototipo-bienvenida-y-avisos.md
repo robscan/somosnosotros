@@ -1,8 +1,9 @@
-# 579 · OL-544 · Prototipo «A tu medida: bienvenida y avisos»: tres preguntas dentro de Inicio y avisos por calendario (por firmar)
+# 579 · OL-544 · Prototipo «A tu medida: bienvenida y avisos»: tres preguntas dentro de Inicio y avisos por calendario (firmado el 25 de diciembre)
 
 **Fecha:** 2026-12-24. **Rama:** `claude/happy-hopper-m5kbam` (desde `origin/main` `319bd52`). **Quién:** un chat de Claude Code en la nube, abierto
 por el founder fuera del chat gestor. **Sin código de la app ni migración.** **Producción:** no se tocó ni se leyó (esta sesión no la alcanza).
-**Estado:** por firmar.
+**Estado:** **firmado por el founder el 2026-12-25: «Firmo»** (a la pregunta «¿Firmas el prototipo "A tu medida: bienvenida y avisos" con "Tu fin
+de semana" como primera pieza?», en el chat local que retomó el plan ese día).
 
 **Números sin reservar.** Este chat no alcanza el chat de gestión ni el buzón; trabajó por orden directa del founder. La bitácora 579 y los OL-544 y
 OL-545 salieron de `scripts/ops/siguiente-bitacora.sh` sobre `319bd52`, sin pasar por el gestor: si chocan con una reserva, el gestor los cambia al
@@ -166,6 +167,9 @@ con forma de llave o un correo real.
 
 ## Por confirmar con el founder
 
+Al firmar (25 de diciembre) no cambió ninguno de estos puntos: quedan como están escritos (se le dijo: «Si firmas sin tocarlos, quedan como los
+propone la bitácora»). Cada uno se le recuerda al entregar la pieza que lo toca.
+
 - **La sugerencia de viernes a domingo viene apagada**; la enciende quien la quiere. Es la decisión que más mueve cuántos avisos salen.
 - **¿Puede repetir un plan del jueves?** Propuesta: sí, una vez y solo si no lo contestaste. La alternativa es no repetir nunca y aceptar sábados
   sin sugerencia.
@@ -191,6 +195,11 @@ con forma de llave o un correo real.
 
 - **El diagnóstico con cifras reales que pide OL-531** (cuántos avisos salieron, a cuánta gente, cuántos se abrieron): no hay acceso a producción.
   Queda para quien sí lo tenga, antes de fijar el tope por semana.
+  **Hecho el 2026-12-25** por el chat local, leyendo producción en solo lectura (un intento de escribir falló; no se cambió nada). Versión
+  pública; el completo está en `~/Proyectos/somosnosotros/privado/investigaciones/avisos-cifras-2026-12-25/` (regla 10). Estado operativo: la
+  cola y su tarea de cada 5 minutos funcionan; lo que falta no es la hora, sino avisos que salgan (el «evento nuevo» depende de que alguien
+  publique a mano y el recordatorio, de un «Voy» vigente). Con eso se le recomendó al founder empezar por «Tu fin de semana», y así lo firmó.
+  El tope por semana queda en el propuesto; se recomendó revisarlo con el primer mes de medición.
 - **Las pantallas de producción con sus fotos**: por eso los carteles dibujados.
 - **Avisar al chat de gestión** (regla 0): este chat no lo alcanza. El founder lo lleva.
 
@@ -259,12 +268,15 @@ alcanza. `CHROME_EXECUTABLE` dice dónde está Chrome si no es el de la Mac.
   la llave inventada del respaldo local y el guion la quita).
 - La página privada del founder abre bien en el visor de Claude (comprobado).
 
-## Las piezas de código (orden propuesto; lo fija el gestor con el founder al firmar)
+## Las piezas de código (una a la vez; orden fijado al firmar)
 
-1. **Los avisos de hoy, a su hora.** Silencio de 9 pm a 9 am, un aviso al día como máximo y el recordatorio el día a las 9 am. No pide datos
-   nuevos ni pantallas: es lo que arregla la queja y por eso va primero. Quien publica vuelve a recibir sus recordatorios.
-2. **«Tu fin de semana», los jueves a las 7 pm**, con Inicio filtrado al abrirlo. Va con OL-532 (el fin de semana empieza el viernes). Con él,
-   las palancas de Ajustes (Mis planes, Lo que sigo, Mi fin de semana).
+El founder fijó la primera al firmar; las demás conservan el orden que tenían.
+
+1. **OL-547 · «Tu fin de semana», los jueves a las 7 pm**, con Inicio filtrado al abrirlo. Va con OL-532 (el fin de semana empieza el viernes)
+   y con las palancas de Ajustes (Mis planes, Lo que sigo, Mi fin de semana). Va primero porque es lo que hace que llegue un aviso: sale de toda
+   la agenda y no depende de que alguien publique a mano ni de tener un «Voy».
+2. **Los avisos de hoy, a su hora** (era la primera). Silencio de 9 pm a 9 am, un aviso al día como máximo y el recordatorio el día a las 9 am.
+   No pide datos nuevos ni pantallas. Quien publica vuelve a recibir sus recordatorios.
 3. **La disciplina del evento** en el alta y en la carga de agendas (la pieza 3 de OL-520).
 4. **«¿Qué te mueve?» y el porqué** en tarjetas y renglones (va con la pieza 4 de OL-520).
 5. **«¿Dónde estás?»** en vez de dar por hecha una ciudad (doc 57).
@@ -275,6 +287,21 @@ alcanza. `CHROME_EXECUTABLE` dice dónde está Chrome si no es el de la Mac.
    Distancia.
 
 Con cada pieza de avisos, su medida: cuántos se abren y cuántos se apagan, por tipo.
+
+### Lo que la firma no cubre (por decidir con el founder)
+
+- **A quien ya tiene los avisos encendidos, ¿le llega «Tu fin de semana» sin volver a preguntarle?** La tarjeta «¿Cuándo te avisamos?» lo trae
+  encendido, pero es la pieza 6 y llega después; lo que esa gente aceptó fue otra cosa («¿Te recordamos ese día?», «¿Te avisamos de sus
+  eventos?») y en octubre se firmó «con permiso propio» (OL-478). Mientras el founder no diga otra cosa vale lo de octubre: le llega a quien
+  lo encienda (la palanca «Mi fin de semana» nace apagada en las cuentas que ya existen). Se decide antes de publicar OL-547.
+- **De qué ciudad es el aviso de cada cuenta.** Hoy la cuenta no guarda ciudad. Propuesta: la que la persona tiene elegida en la app, guardada
+  en su cuenta al encender «Mi fin de semana» y a la vista en el renglón «Ciudad» de Ajustes (en octubre se aceptó «guardar la ciudad»,
+  OL-478). Se decide antes de publicar OL-547.
+- **«Lo nuevo de lo que sigues» tiene que contar lo que cargan las agendas** (recomendación del 25 de diciembre; hoy solo avisa lo publicado a
+  mano). Toca la pieza 2.
+- **«Nunca en frío» sigue como está** (regla 2): la pregunta de avisos sale tras el primer «Voy», «Me interesa» o «Seguir». El founder tuvo
+  delante lo que el diagnóstico dice de esa regla (privado) y al firmar no la cambió.
+- **El aviso del jueves necesita la agenda cargada antes del jueves**; las cargas son a pedido desde el 12 de diciembre (OL-529).
 
 ## Anotado aparte
 

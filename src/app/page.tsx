@@ -7,11 +7,13 @@ import { cargarCiudades } from "@/lib/ciudades";
 import { anotarConsulta } from "@/lib/ciudadesVistas";
 import { enmascararCorreo } from "@/lib/comunidad";
 import { diaLocal } from "@/lib/fechas";
+import { VER_FINDE } from "@/lib/finDeSemana";
+import { cargarMiFinde } from "@/lib/finDeSemanaServidor";
 import { clienteServidor, usuarioActual } from "@/lib/supabase/servidor";
 import plantilla from "@/components/ui/Plantilla.module.css";
 import { MARCA } from "@/lib/marca";
 
-type SearchParams = { ciudad?: string; desde?: string; hasta?: string; cuanto?: string; filtro?: string; que?: string };
+type SearchParams = { ciudad?: string; desde?: string; hasta?: string; cuanto?: string; filtro?: string; que?: string; ver?: string };
 
 /**
  * La app abre siempre en Inicio (OL-156, segunda vuelta): esta pantalla es la raíz del dominio. Título propio y canonical con la ciudad (mismo
@@ -37,7 +39,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
  * solo cuándo se eligió cada destacado (`conFechaDeDestacados`), para que un destacado deje de subir a los 7 días.
  */
 export default async function InicioPagina({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { ciudad: slug, desde, hasta, cuanto, filtro, que } = await searchParams;
+  const { ciudad: slug, desde, hasta, cuanto, filtro, que, ver } = await searchParams;
   const [ciudades, actual] = await Promise.all([cargarCiudades(true), usuarioActual()]);
   const ciudad = ciudadPorSlug(slug, ciudades);
   // Una consulta más para esta ciudad (OL-427), sin persona y después de responder: no espera ni cambia nada de la pantalla.
@@ -46,6 +48,9 @@ export default async function InicioPagina({ searchParams }: { searchParams: Pro
   const supabase = await clienteServidor();
   // Sin await: la promesa viaja tal cual y la espera la portada (o la lista con filtros) en su propio <Suspense>.
   const agenda = cargarAgenda(ciudad, usuarioId, supabase).then((a) => conFechaDeDestacados(a));
+  const hoy = diaLocal(new Date(), ciudad.zona);
+  // Desde el aviso del jueves (OL-547): sus tres planes, también sin esperarlos aquí.
+  const finde = ver === VER_FINDE ? cargarMiFinde(supabase, usuarioId, hoy) : null;
   const avisos = actual ? { cuenta: actual.perfil.id, preguntado: actual.perfil.avisos_preguntado ?? true, correo: actual.correo ? enmascararCorreo(actual.correo) : "tu correo", llavePush: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "" } : null;
 
   return (
@@ -54,9 +59,10 @@ export default async function InicioPagina({ searchParams }: { searchParams: Pro
         key={ciudad.slug}
         ciudad={ciudad}
         ciudades={ciudades}
-        hoy={diaLocal(new Date(), ciudad.zona)}
+        hoy={hoy}
         zona={ciudad.zona}
         agenda={agenda}
+        finde={finde}
         conSesion={!!actual}
         avisos={avisos}
         filtrosIniciales={filtrosDeUrl({ desde, hasta, cuanto, filtro, que })}

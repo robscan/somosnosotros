@@ -1,18 +1,23 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
-import { contenidoCorreo, contenidoPush, contenidoPushAdmin, cuerpoPush, type Cambio, type EventoParaAviso, type TipoCola } from "./avisos";
+import { avisoDeFinde, contenidoCorreo, contenidoPush, contenidoPushAdmin, cuerpoPush, type Cambio, type ContenidoFinde, type EventoParaAviso, type TipoCola } from "./avisos";
 import { urlBaja } from "./baja";
 import { cuerpoCorreo, enviarCorreoIdempotente, type ResultadoEnvio } from "./correo";
+import { elegirFinDeSemana, type EleccionFinde } from "./finDeSemana";
+import { cargarFinde, type PersonaFinde } from "./finDeSemanaServidor";
+import { slugDeCiudad } from "./ciudad";
 import { codigoSeguro, enviarPush } from "./push";
 import { clienteAdmin } from "./supabase/admin";
 import { configPublica } from "./config";
 
 export type Claim = { id: string; token: string; lease_hasta: string };
 export type Entrega = { id: string; job_id: string; usuario_id: string; canal: "correo" | "push";
-  cuerpo: string | null; evento: EventoParaAviso; tipo: TipoCola; cambio: Cambio;
+  cuerpo: string | null; cambio: Cambio;
   creado_en: string; vence: string; suscripcion: unknown;
   /** OL-480: por qué le llega (`artista:<nombre>` o `lugar`, de `avisos_entregas.motivo`), la descripción y la dirección del lugar (públicas). */
-  motivo?: string | null; descripcion?: string | null; direccion?: string | null };
+  motivo?: string | null; descripcion?: string | null; direccion?: string | null }
+  /** OL-547: «Tu fin de semana» no es de un evento: trae la ciudad y los tres planes de esa persona. */
+  & ({ tipo: TipoCola; evento: EventoParaAviso; finde?: undefined } | { tipo: "fin_de_semana"; evento: null; finde: ContenidoFinde });
 
 /** ¿Va a la app del iPhone (un token APNs) o a un navegador? La entrega lo sabe por la forma de su suscripción. */
 export function aparatoDe(suscripcion: unknown): "app" | "web" {
@@ -26,6 +31,8 @@ export type DependenciasAvisos = {
   // (push.ts) distingue la forma de `suscripcion` sin que este worker necesite saberlo (OL-213, bitácora 242).
   push: typeof enviarPush;
   baja: (id: string) => string;
+  /** OL-547: lo que hay ese fin de semana en una ciudad y qué está destacado. */
+  finde: (ciudad: string, zona: string, semana: string, ahora: Date) => Promise<Pick<EleccionFinde, "eventos" | "semana" | "destacados">>;
   ahora: () => number;
 };
 
@@ -55,6 +62,7 @@ function dependencias(): DependenciasAvisos {
       return user.email;
     },
     correo: enviarCorreoIdempotente, push: enviarPush, ahora: Date.now,
+    finde: (ciudad, zona, semana, ahora) => cargarFinde(admin, ciudad, zona, semana, ahora),
     baja: (id) => {
       return urlBaja(id, llave);
     },
@@ -105,7 +113,9 @@ export async function procesarEntrega(c: Claim, d: DependenciasAvisos, fin = d.a
     const entrega = await rpc<Entrega | null>("avisos_autorizar", args);
     if (!entrega) return false;
     let cuerpo = entrega.cuerpo;
-    if (entrega.canal === "correo") {
+    if (entrega.tipo === "fin_de_semana") {
+      cuerpo ??= JSON.stringify(avisoDeFinde(entrega.finde, aparatoDe(entrega.suscripcion), entrega.job_id));
+    } else if (entrega.canal === "correo") {
       // Auth falla cerrado en CADA intento, tambien con un cuerpo ya persistido.
       const para = await d.correoDe(entrega.usuario_id, plazo(d, fin, 1_000));
       if (cuerpo && (JSON.parse(cuerpo) as { to: string[] }).to[0] !== para) {
@@ -141,12 +151,50 @@ export async function procesarEntrega(c: Claim, d: DependenciasAvisos, fin = d.a
   }
 }
 
+/**
+ * OL-547 (bitácora 581): crea los avisos «Tu fin de semana» que tocan ahora. La base dice a quién (`avisos_finde_pendientes`: jueves de 7 a 9 pm en la
+ * zona de su ciudad, con la palanca encendida, un aparato vivo y sin el de esta semana), aquí se le eligen los tres planes y la base los crea, uno por
+ * persona y semana (`avisos_finde_crear`). Quien no junta tres se vuelve a mirar en la siguiente pasada: si alguien publica a las 7:30, le llega. Lo de
+ * cada ciudad se lee una vez por pasada.
+ */
+export async function crearFinesDeSemana(d: DependenciasAvisos, hasta: number): Promise<number> {
+  const deCiudad = new Map<string, Promise<Awaited<ReturnType<DependenciasAvisos["finde"]>> | null>>();
+  const ahora = new Date(d.ahora());
+  let creados = 0;
+  let despues: string | null = null;
+  while (d.ahora() < hasta - 1_000) {
+    const personas: PersonaFinde[] = await d.rpc<PersonaFinde[]>("avisos_finde_pendientes", { p_despues: despues }, plazo(d, hasta));
+    if (!personas?.length) break;
+    const avisos: { usuario_id: string; semana: string; ciudad: string; contenido: ContenidoFinde }[] = [];
+    for (const p of personas) {
+      if (!deCiudad.has(p.ciudad)) deCiudad.set(p.ciudad, d.finde(p.ciudad, p.zona, p.semana, ahora).catch((e) => {
+        // Una ciudad que no se pudo leer no deja sin aviso a las demás; se intenta otra vez en cinco minutos.
+        console.error(`avisos: no se pudo leer un fin de semana (${codigoDeExcepcion(e)})`);
+        return null;
+      }));
+      const lectura = await deCiudad.get(p.ciudad);
+      if (!lectura) continue;
+      const planes = elegirFinDeSemana({ ...lectura, motivos: p.motivos, fuera: new Set(p.fuera), ahora });
+      if (planes) avisos.push({ usuario_id: p.usuario_id, semana: p.semana, ciudad: p.ciudad, contenido: { ciudad: slugDeCiudad(p.ciudad), planes } });
+    }
+    if (avisos.length) creados += await d.rpc<number>("avisos_finde_crear", { p_avisos: avisos }, plazo(d, hasta));
+    if (personas.length < 100) break;
+    despues = personas[personas.length - 1].usuario_id;
+  }
+  return creados;
+}
+
 /** Presupuesto local mas cuatro slots SQL globales. No depende de que after sobreviva. */
 export async function drenarAvisos(opciones: { ms?: number; recordatorios?: boolean } = {}, inyectadas?: DependenciasAvisos) {
   const d = inyectadas ?? dependencias();
   const fin = d.ahora() + Math.max(3_000, Math.min(40_000, opciones.ms ?? 10_000));
   const trabajoHasta = fin - 1_000; // Informe final; cada entrega reserva otro segundo para su ACK.
   if (opciones.recordatorios) await d.rpc("avisos_recordatorios", undefined, plazo(d, trabajoHasta));
+  // «Tu fin de semana» en la misma pasada, con la mitad del tiempo como mucho; si falla (o la base aún no lo conoce), los demás avisos salen igual.
+  if (opciones.recordatorios) {
+    try { await crearFinesDeSemana(d, d.ahora() + (trabajoHasta - d.ahora()) / 2); }
+    catch (e) { console.error(`avisos: «Tu fin de semana» se aplaza (${codigoDeExcepcion(e)}) · ${mensajeSeguro(e)}`); }
+  }
   // Cada llamada avanza un cursor durable; el siguiente cron continua, sin truncar destinatarios.
   for (let i = 0; i < 10 && d.ahora() < trabajoHasta - 1_000; i++) if (!await d.rpc<boolean>("avisos_expandir", undefined, plazo(d, trabajoHasta))) break;
   let tomados = 0;

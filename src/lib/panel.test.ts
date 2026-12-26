@@ -447,9 +447,11 @@ describe("aportes de la semana (OL-326): Voy / Me interesa y primera vez que pub
 
 describe("Avisos abiertos (OL-480)", () => {
   const datos = { mandados: 48, mandados_antes: 40, abiertos: 11, abiertos_antes: 7,
-    tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 11, abiertos: 1 }, cancelado: { mandados: 0, abiertos: 0 } } };
+    tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 11, abiertos: 1 }, cancelado: { mandados: 0, abiertos: 0 }, fin_de_semana: { mandados: 0, abiertos: 0 } },
+    palancas: { cuentas: 20, mis_planes: 2, lo_que_sigo: 3, mi_fin_de_semana: 15 } };
   it("lee lo que devuelve panel_avisos y rechaza una respuesta a medias", () => {
     expect(leerAvisos(datos)).toEqual(datos);
+    expect(leerAvisos({ ...datos, palancas: undefined })?.palancas).toBeNull();
     expect(leerAvisos({ ...datos, abiertos: "11" })).toBeNull();
     expect(leerAvisos({ ...datos, tipos: { nuevo: datos.tipos.nuevo } })).toBeNull();
     expect(leerAvisos(null)).toBeNull();
@@ -457,7 +459,8 @@ describe("Avisos abiertos (OL-480)", () => {
   it("«11 · de 48 mandados, sin saber quién», contra la semana anterior, con el desglose por tipo y sin lista de personas", () => {
     const i = indicadorAvisos(datos);
     expect([i.nombre, i.valor, i.base, i.cambio]).toEqual(["Avisos abiertos", 11, "de 48 mandados, sin saber quién", "▲ 4 más"]);
-    expect(i.partes).toEqual(["Evento nuevo: 8 de 28", "Cambio de fecha o lugar: 2 de 9", "Recordatorio: 1 de 11"]);
+    expect(i.partes).toEqual(["Evento nuevo: 8 de 28", "Cambio de fecha o lugar: 2 de 9", "Recordatorio: 1 de 11",
+      "«Mis planes» apagada: 2 de 20", "«Lo que sigo» apagada: 3 de 20", "«Mi fin de semana» apagada: 15 de 20"]);
     expect(i.enlace).toBeUndefined();
     expect(i.que).toMatch(/nunca por persona/);
     expect(indicadorAvisos({ ...datos, mandados: 1 }).base).toBe("de 1 mandado, sin saber quién");
@@ -501,7 +504,7 @@ describe("Esta semana en números (OL-494)", () => {
     expect([uno[0].base, uno[2].base]).toEqual(["cuenta nueva, de 80", "en 1 de 1 lugar"]);
   });
   it("la hoja «Todos los números» no repite lo de arriba (OL-496): cinco, sin Voy y Me interesa ni la agenda", () => {
-    const avisos = { mandados: 48, mandados_antes: 40, abiertos: 11, abiertos_antes: 7, tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 11, abiertos: 1 }, cancelado: { mandados: 0, abiertos: 0 } } };
+    const avisos = { mandados: 48, mandados_antes: 40, abiertos: 11, abiertos_antes: 7, tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 11, abiertos: 1 }, cancelado: { mandados: 0, abiertos: 0 }, fin_de_semana: { mandados: 0, abiertos: 0 } }, palancas: null };
     const r = resumen(null);
     const hoja = indicadoresHoja(r, aportesPortada, avisos, HOY);
     expect(hoja.map((i) => i.nombre)).toEqual(["Personas activas", "Coincidencias", "Publica la comunidad", "Primera publicación", "Avisos abiertos"]);

@@ -2,6 +2,7 @@ import { agruparPorDia, corteNuevos, eventosNuevos, type EventoAgenda, type Grup
 import { componerDia, esMarco, exposicionesVigentes, marcosDe, porCierre, type PiezaDelDia } from "./agendaPorClase";
 import { sumarDiasIso } from "./calendario";
 import { diaDeSemana, visitaDeEvento } from "./claseEvento";
+import { finDeSemanaDe } from "./cuando";
 import { nombreDeFestival, type Destacado, type TarjetaConFecha } from "./destacados";
 import { grupoDe } from "./series";
 import { tarjetaDeInicio } from "./tarjetaInicio";
@@ -99,16 +100,14 @@ export function ventanaDeDias(claves: readonly string[], hoy: string, extra = 0)
 }
 
 /**
- * ¿Un día va abierto? El primer día con eventos después de hoy («Mañana» o su fecha), y de jueves a domingo, el sábado y el domingo de esta semana
- * (el domingo que cierra la semana de hoy; si hoy es domingo, ese es hoy). Los demás, plegados.
+ * ¿Un día va abierto? El primer día con eventos después de hoy («Mañana» o su fecha), y de jueves a domingo, los que falten del fin de
+ * semana (viernes, sábado y domingo, `finDeSemanaDe`, OL-532; el domingo que cierra la semana de hoy; si hoy es domingo, ese es hoy). Los demás, plegados.
  */
 export function diaAbierto(clave: string, hoy: string, primerDia: string | undefined): boolean {
   if (clave === primerDia) return true;
-  const hoyEs = diaDeSemana(hoy);
-  if (hoyEs < 4) return false;
-  const domingo = sumarDiasIso(hoy, 7 - hoyEs);
-  const es = diaDeSemana(clave);
-  return (es === 6 || es === 7) && clave > hoy && clave <= domingo;
+  if (diaDeSemana(hoy) < 4) return false;
+  const { desde, hasta } = finDeSemanaDe(hoy);
+  return clave > hoy && clave >= desde && clave <= hasta;
 }
 
 /** «9 eventos», «1 evento». */
@@ -161,6 +160,20 @@ export function partirDia<T>(piezas: readonly T[]): { vista: T[]; resto: T[] } {
 type Expo = Pick<EventoAgenda, "id" | "titulo" | "inicio" | "fin" | "zona" | "clase" | "creado_en" | "horario">;
 
 /**
+ * ¿Una exposición está en sus últimos días (cierra en 7 días o menos) o es nueva (abrió o se publicó en los últimos 7)? Null si es una más de las
+ * abiertas. La misma regla en la portada de Inicio y en «Tu fin de semana» (OL-547).
+ */
+export function momentoDeExposicion(e: Pick<Expo, "inicio" | "fin" | "zona" | "creado_en">, ahora: Date): "ultimos" | "nueva" | null {
+  const hoy = diaLocal(ahora, e.zona);
+  const visita = visitaDeEvento(e.inicio, e.fin, e.zona);
+  const cierra = diasEntre(hoy, visita.hasta);
+  if (cierra >= 0 && cierra <= DIAS_EXPOSICION) return "ultimos";
+  const abrio = diasEntre(visita.desde, hoy);
+  const publicada = ahora.getTime() - Date.parse(e.creado_en);
+  return (abrio >= 0 && abrio <= DIAS_EXPOSICION) || (publicada >= 0 && publicada <= DIAS_EXPOSICION * DIA_MS) ? "nueva" : null;
+}
+
+/**
  * Por qué una exposición se ve sin abrir nada: cierra pronto, es nueva, la marcaste o está destacada. «cierraAntes» es la que sube para completar
  * el mínimo a la vista, sin cumplir nada de lo anterior (OL-542).
  */
@@ -199,13 +212,7 @@ export function exposicionesDeLaPortada<T extends Expo>(
   const aLaVista: { evento: T; motivo: MotivoALaVista }[] = [];
   const plegadas: T[] = [];
   for (const e of vigentes) {
-    const hoy = diaLocal(ahora, e.zona);
-    const visita = visitaDeEvento(e.inicio, e.fin, e.zona);
-    const cierra = diasEntre(hoy, visita.hasta);
-    const abrio = diasEntre(visita.desde, hoy);
-    const publicada = ahora.getTime() - Date.parse(e.creado_en);
-    const motivo: MotivoALaVista | null =
-      cierra >= 0 && cierra <= DIAS_EXPOSICION ? "ultimos" : (abrio >= 0 && abrio <= DIAS_EXPOSICION) || (publicada >= 0 && publicada <= DIAS_EXPOSICION * DIA_MS) ? "nueva" : marcada(e.id) ? "marcada" : destacadas.has(e.id) ? "destacada" : null;
+    const motivo: MotivoALaVista | null = momentoDeExposicion(e, ahora) ?? (marcada(e.id) ? "marcada" : destacadas.has(e.id) ? "destacada" : null);
     if (motivo) aLaVista.push({ evento: e, motivo });
     else plegadas.push(e);
   }

@@ -17,17 +17,26 @@ export type Atajo = { etiqueta: string; cuando: Cuando };
 const diaDeLaSemana = (dia: string) => new Date(`${dia}T12:00:00Z`).getUTCDay();
 
 /**
- * Los atajos de la hoja Cuándo, contados desde hoy (YYYY-MM-DD en la zona de la ciudad). El fin de semana es el sábado y
- * el domingo de esta semana (de lunes a domingo); si ya empezó, va desde hoy.
+ * El fin de semana es viernes, sábado y domingo (OL-532; founder, 2026-12-12: «en el filtro de fechas por fin de semana se incluya el viernes. Ahora
+ * solo se incluye sábado y domingo»): los tres días enteros del de esta semana (de lunes a domingo), aunque ya haya empezado. Una sola definición:
+ * los atajos de Cuándo y de Buscar, los días que abre la portada de Inicio (`diaAbierto`) y el aviso de los jueves (`lib/finDeSemana`).
+ */
+export function finDeSemanaDe(hoy: string): Cuando {
+  const semana = diaDeLaSemana(hoy);
+  const viernes = sumarDiasIso(hoy, 5 - (semana === 0 ? 7 : semana));
+  return { desde: viernes, hasta: sumarDiasIso(viernes, 2) };
+}
+
+/**
+ * Los atajos de la hoja Cuándo, contados desde hoy (YYYY-MM-DD en la zona de la ciudad). El fin de semana (`finDeSemanaDe`), si ya empezó, va desde hoy.
  */
 export function atajosCuando(hoy: string): Atajo[] {
-  const semana = diaDeLaSemana(hoy);
-  const sabado = sumarDiasIso(hoy, semana === 0 ? -1 : 6 - semana);
+  const finde = finDeSemanaDe(hoy);
   const manana = sumarDiasIso(hoy, 1);
   return [
     { etiqueta: "Hoy", cuando: { desde: hoy, hasta: hoy } },
     { etiqueta: "Mañana", cuando: { desde: manana, hasta: manana } },
-    { etiqueta: "Fin de semana", cuando: { desde: sabado > hoy ? sabado : hoy, hasta: sumarDiasIso(sabado, 1) } },
+    { etiqueta: "Fin de semana", cuando: { desde: finde.desde > hoy ? finde.desde : hoy, hasta: finde.hasta } },
     { etiqueta: "Esta semana", cuando: { desde: hoy, hasta: sumarDiasIso(hoy, DIAS_ESTA_SEMANA - 1) } },
   ];
 }

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { cargarCiudades } from "@/lib/ciudades";
+import type { Palancas } from "@/lib/misAvisos";
 import { clienteServidor } from "@/lib/supabase/servidor";
 
 export type EleccionAvisos = { correo?: boolean; push?: boolean };
@@ -42,4 +44,26 @@ export async function elegirAvisos(eleccion: EleccionAvisos): Promise<boolean> {
     revalidatePath("/");
   });
   return true;
+}
+
+/**
+ * Las palancas de Ajustes › Avisos (OL-547): «Mis planes», «Lo que sigo», «Mi fin de semana», y la ciudad de los avisos (por su slug, de la lista de la
+ * app; una que no está no se guarda). Solo cambia lo que viene; lo demás se queda como estaba. La base solo deja escribir lo propio.
+ */
+export async function elegirMisAvisos(eleccion: Partial<Palancas> & { ciudad?: string }): Promise<boolean> {
+  const supabase = await clienteServidor();
+  const {
+    data: { user },
+  } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
+  if (!supabase || !user) return false;
+  const cambios: Record<string, unknown> = {};
+  for (const palanca of ["mis_planes", "lo_que_sigo", "mi_fin_de_semana"] as const) if (typeof eleccion[palanca] === "boolean") cambios[palanca] = eleccion[palanca];
+  if (eleccion.ciudad !== undefined) {
+    const ciudad = (await cargarCiudades(true)).find((c) => c.slug === eleccion.ciudad);
+    if (!ciudad) return false;
+    cambios.ciudad = ciudad.nombre;
+  }
+  if (!Object.keys(cambios).length) return false;
+  const { error } = await supabase.from("avisos_preferencias").upsert({ usuario_id: user.id, ...cambios, actualizado_en: new Date().toISOString() }, { onConflict: "usuario_id" });
+  return !error;
 }

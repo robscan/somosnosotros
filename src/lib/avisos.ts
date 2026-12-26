@@ -3,6 +3,7 @@ import { correoCambioEvento, correoNuevoEvento, correoRecordatorio } from "./com
 import { hrefEvento, nombreSitio, type CambioEvento } from "./eventos";
 import { conMayuscula, cuandoCorto, diaCorto, formatearCuando } from "./fechas";
 import type { TipoAvisoAbierto } from "./avisoAbierto";
+import type { PlanDeAviso } from "./finDeSemana";
 import type { AvisoPush } from "./push";
 
 /** `cancelado` todavía no lo crea la cola (fase 4 del plan de `docs/investigaciones/avisos-con-la-app-nativa.md`): su texto ya queda listo. */
@@ -106,7 +107,29 @@ export function cuerpoPush(forma: FormaAviso, aparato: "app" | "web", jobId: str
   return { titulo: forma.titulo, cuerpo: recortar(unir(forma.subtitulo, forma.cuerpo), LARGO_CUERPO), url: forma.url, tag: forma.hilo, aviso: jobId };
 }
 
-/** Los tipos que crea hoy la cola (`avisos_jobs.tipo`). */
+// ---------- OL-547 (bitácora 581): «Tu fin de semana», los jueves a las 7 pm (firmado en OL-544, bitácora 579) ----------
+
+/** Lo que la cola guarda del aviso de una persona (`avisos_jobs.contenido`): el slug de su ciudad y sus tres planes, en el orden en que se ven. */
+export type ContenidoFinde = { ciudad: string; planes: readonly PlanDeAviso[] };
+
+const TITULO_FINDE = "Tu fin de semana";
+/** En la web no hay subtítulo: los tres renglones van en el cuerpo y entre los tres, con sus dos saltos, no pasan de `LARGO_CUERPO`. */
+const LARGO_LINEA_WEB = Math.floor((LARGO_CUERPO - 2) / 3);
+
+/**
+ * El aviso de los jueves: título «Tu fin de semana», sin la ciudad (con ella se cortaba). En la app del iPhone, el primer plan de subtítulo y los otros
+ * dos en el cuerpo, uno por renglón; en Android y en la web, que no tienen subtítulo, los tres en el cuerpo. Cada renglón se corta por palabra entera
+ * por su cuenta: un título largo no se come el plan de abajo. Abre Inicio en su ciudad con esos mismos tres (`ver=tu-fin-de-semana`).
+ */
+export function avisoDeFinde({ ciudad, planes }: ContenidoFinde, aparato: "app" | "web", jobId: string): AvisoPush {
+  const lineas = planes.map((p) => `${p.prefijo} · ${p.titulo}`);
+  const url = `https://somosnosotros.org/?ciudad=${encodeURIComponent(ciudad)}&ver=tu-fin-de-semana&desde=aviso&tipo=fin_de_semana`;
+  const juntar = (ls: string[], largo: number) => ls.map((l) => recortar(l, largo)).join("\n");
+  if (aparato === "app") return { titulo: TITULO_FINDE, subtitulo: recortar(lineas[0], LARGO_TITULO), cuerpo: juntar(lineas.slice(1), LARGO_TITULO), url, tag: `aviso-${jobId}`, hilo: "fin-de-semana" };
+  return { titulo: TITULO_FINDE, cuerpo: juntar(lineas, LARGO_LINEA_WEB), url, tag: "fin-de-semana", aviso: jobId };
+}
+
+/** Los tipos de evento que crea hoy la cola (`avisos_jobs.tipo`); el otro, `fin_de_semana`, no es de un evento (`avisoDeFinde`). */
 export type TipoCola = Exclude<TipoAviso, "cancelado">;
 
 export function contenidoCorreo(tipo: TipoCola, evento: EventoParaAviso, cambio: Cambio, ahora: Date, bajaUrl: string) {

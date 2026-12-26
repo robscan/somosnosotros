@@ -567,6 +567,14 @@ const servidor = http.createServer(async (req, res) => {
     tablas.respuestas_evento = tablas.respuestas_evento.filter((fila) => !propios.every((c) => cumple(fila, c)));
     return responder(res, 200, []);
   }
+  // OL-547: las palancas de Ajustes › Avisos y la ciudad de los avisos se guardan en memoria, una fila por persona (upsert: solo cambia lo que viene).
+  if (tabla === "avisos_preferencias" && req.method === "POST") {
+    const f = Array.isArray(cuerpo) ? cuerpo[0] : cuerpo;
+    const suya = tablas.avisos_preferencias.find((x) => x.usuario_id === f.usuario_id);
+    if (suya) Object.assign(suya, f);
+    else tablas.avisos_preferencias.push({ ...f });
+    return responder(res, 201, []);
+  }
   // Y lo que `responderEvento` hace con el «Me interesa» de quien contesta, solo en sus dos formas (ninguna otra escritura de asistencias cambia el
   // respaldo): al contestar lo quita (DELETE filtrado por `estado=eq.me_interesa`) y al deshacer lo repone si no hay nada (`ignore-duplicates`).
   if (tabla === "asistencias" && req.method === "DELETE" && url.searchParams.get("estado") === "eq.me_interesa") {

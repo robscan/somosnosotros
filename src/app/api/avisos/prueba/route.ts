@@ -1,5 +1,11 @@
-import { contenidoPush, cuerpoPush, type EventoParaAviso } from "@/lib/avisos";
+import { avisoDeFinde, contenidoPush, cuerpoPush, type EventoParaAviso } from "@/lib/avisos";
 import { autorizadoPorSecreto } from "@/lib/autorizacionCron";
+import { sumarDiasIso } from "@/lib/calendario";
+import { slugDeCiudad } from "@/lib/ciudad";
+import { finDeSemanaDe } from "@/lib/cuando";
+import { diaLocal } from "@/lib/fechas";
+import { elegirFinDeSemana } from "@/lib/finDeSemana";
+import { cargarFinde } from "@/lib/finDeSemanaServidor";
 import { diagnosticoLlaveApns, enviarPushApns, huellaToken, marcarDireccionMuerta } from "@/lib/push";
 import { clienteAdmin } from "@/lib/supabase/admin";
 import type { EntornoApns } from "@/lib/dispositivosApns";
@@ -8,6 +14,35 @@ export const maxDuration = 30;
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Los tres planes de verdad de esa cuenta (OL-547): los de este fin de semana o, si ya no juntan tres, los del que sigue. Se guardan como los del aviso
+ * del jueves, para que al tocar la prueba Inicio abra esos mismos. No crea nada en la cola: el del jueves le llegará igual.
+ */
+async function pruebaDeFinde(admin: NonNullable<ReturnType<typeof clienteAdmin>>, usuarioId: string): Promise<{ cuerpo: string } | { error: string; estado: number }> {
+  const [preferencias, omision] = await Promise.all([
+    admin.from("avisos_preferencias").select("ciudad").eq("usuario_id", usuarioId).maybeSingle<{ ciudad: string | null }>(),
+    admin.rpc("avisos_omision").maybeSingle<{ ciudad: string }>(),
+  ]);
+  const ciudad = preferencias.data?.ciudad ?? omision.data?.ciudad;
+  if (preferencias.error || omision.error || !ciudad) return { error: "base", estado: 503 };
+  const zona = await admin.rpc("avisos_zona_ciudad", { p_ciudad: ciudad });
+  if (zona.error) return { error: "base", estado: 503 };
+  const ahora = new Date();
+  const viernes = finDeSemanaDe(diaLocal(ahora, zona.data as string)).desde;
+  for (const semana of [viernes, sumarDiasIso(viernes, 7)]) {
+    // Con su semana: lo que ya le llegó en una anterior no vuelve, tampoco aquí.
+    const persona = await admin.rpc("avisos_finde_persona", { p_usuario: usuarioId, p_ciudad: ciudad, p_semana: semana });
+    if (persona.error) return { error: "base", estado: 503 };
+    const { motivos, fuera } = persona.data as { motivos: Record<string, string>; fuera: string[] };
+    const planes = elegirFinDeSemana({ ...(await cargarFinde(admin, ciudad, zona.data as string, semana, ahora)), motivos, fuera: new Set(fuera), ahora });
+    if (!planes) continue;
+    const { error } = await admin.from("avisos_fin_de_semana").upsert({ usuario_id: usuarioId, semana, ciudad, planes }, { onConflict: "usuario_id,semana" });
+    if (error) return { error: "base", estado: 503 };
+    return { cuerpo: JSON.stringify(avisoDeFinde({ ciudad: slugDeCiudad(ciudad), planes }, "app", `prueba-${Date.now()}`)) };
+  }
+  return { error: "sin_tres_planes", estado: 404 };
+}
 
 type Dispositivo = { token: string; entorno: EntornoApns; muerta_en: string | null; actualizado_en: string };
 
@@ -23,6 +58,9 @@ type Dispositivo = { token: string; entorno: EntornoApns; muerta_en: string | nu
  * dirección con `?desde=aviso&tipo=nuevo`), y devuelve en `aviso` lo que se mandó (solo datos públicos del evento) para compararlo con la
  * pantalla del teléfono.
  *
+ * OL-547 (bitácora 581): con `fin_de_semana: true`, manda «Tu fin de semana» con su forma real y tres planes de verdad de esa cuenta
+ * (`pruebaDeFinde`), sin mirar el día, la hora ni la palanca. 404 `sin_tres_planes` si su ciudad no los junta.
+ *
  * OL-484 (bitácora 516): solo a cuentas de la administración. `CRON_SECRET` lo tienen también los crons y los latidos de la base; si se filtra,
  * que no sirva para mandar avisos a cualquier persona: si el `usuario_id` no es de un perfil con `rol = 'admin'`, 403 sin llamar a Apple.
  */
@@ -30,7 +68,8 @@ export async function POST(request: Request) {
   if (!autorizadoPorSecreto(request.headers, process.env.CRON_SECRET)) return new Response("No autorizado", { status: 401 });
   let usuarioId: unknown;
   let eventoId: unknown;
-  try { ({ usuario_id: usuarioId, evento_id: eventoId } = (await request.json()) as { usuario_id?: unknown; evento_id?: unknown }); } catch { /* cuerpo vacío o no JSON */ }
+  let finde: unknown;
+  try { ({ usuario_id: usuarioId, evento_id: eventoId, fin_de_semana: finde } = (await request.json()) as { usuario_id?: unknown; evento_id?: unknown; fin_de_semana?: unknown }); } catch { /* cuerpo vacío o no JSON */ }
   if (typeof usuarioId !== "string" || !UUID.test(usuarioId)) return Response.json({ ok: false, error: "falta_usuario_id" }, { status: 400 });
   if (eventoId !== undefined && (typeof eventoId !== "string" || !UUID.test(eventoId))) return Response.json({ ok: false, error: "evento_id_invalido" }, { status: 400 });
   const apns = diagnosticoLlaveApns();
@@ -46,7 +85,11 @@ export async function POST(request: Request) {
   const hora = new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
   let cuerpo = JSON.stringify({ titulo: `Prueba de avisos · ${hora}`, cuerpo: "Si ves esto, los avisos a la app ya llegan.",
     url: "https://somosnosotros.org/", tag: `prueba-avisos-${Date.now()}` });
-  if (typeof eventoId === "string") {
+  if (finde === true) {
+    const r = await pruebaDeFinde(admin, usuarioId).catch(() => ({ error: "base", estado: 503 }));
+    if ("error" in r) return Response.json({ ok: false, error: r.error, apns }, { status: r.estado });
+    cuerpo = r.cuerpo;
+  } else if (typeof eventoId === "string") {
     const { data: e, error: errorEvento } = await admin.from("eventos")
       .select("id, slug, titulo, inicio, fin, zona, sitio_texto, sitio_reservado, descripcion, visible, lugar:lugares(nombre, direccion, visible, privado)")
       .eq("id", eventoId).maybeSingle();
@@ -68,5 +111,5 @@ export async function POST(request: Request) {
     return { huella: huellaToken(d.token), entorno: d.entorno, actualizado_en: d.actualizado_en, muerta_antes: d.muerta_en !== null,
       estado: resultado.estado, codigo: resultado.codigo, marcada_muerta: marcada };
   }));
-  return Response.json({ ok: true, hora, apns, dispositivos, ...(typeof eventoId === "string" ? { aviso: JSON.parse(cuerpo) } : {}) });
+  return Response.json({ ok: true, hora, apns, dispositivos, ...(finde === true || typeof eventoId === "string" ? { aviso: JSON.parse(cuerpo) } : {}) });
 }

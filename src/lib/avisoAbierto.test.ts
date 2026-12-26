@@ -7,6 +7,10 @@ describe("leerAvisoAbierto (OL-480)", () => {
     expect(leerAvisoAbierto("https://somosnosotros.org/eventos/noche?desde=aviso&tipo=nuevo")).toEqual({ tipo: "nuevo", limpia: "/eventos/noche" });
     expect(leerAvisoAbierto("/eventos/noche?ciudad=queretaro&desde=aviso&tipo=cambio#mapa")).toEqual({ tipo: "cambio", limpia: "/eventos/noche?ciudad=queretaro#mapa" });
   });
+  it("el de «Tu fin de semana» (OL-547): se cuenta con su tipo y la dirección conserva la ciudad y lo que abre", () => {
+    expect(leerAvisoAbierto("https://somosnosotros.org/?ciudad=san-luis-potosi&ver=tu-fin-de-semana&desde=aviso&tipo=fin_de_semana"))
+      .toEqual({ tipo: "fin_de_semana", limpia: "/?ciudad=san-luis-potosi&ver=tu-fin-de-semana" });
+  });
   it("sin `desde=aviso` no hay nada que contar ni que quitar (un `tipo` de otra pantalla se queda)", () => {
     expect(leerAvisoAbierto("/agenda?tipo=nuevo")).toEqual({ tipo: null, limpia: null });
     expect(leerAvisoAbierto("/")).toEqual({ tipo: null, limpia: null });
