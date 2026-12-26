@@ -50,6 +50,7 @@ async function abrir(ruta) {
   const errores = [];
   page.on('pageerror', e => errores.push(e.message));
   await page.route('**/api/avisos/abierto', async r => { conteos.push({ cuerpo: r.request().postDataJSON() }); await r.fulfill({ status: 204 }); });
+  await page.addInitScript(() => history.replaceState({ __NA: true }, '')); // la marca con que Next reconoce lo que escribe él mismo en el historial
   await page.goto(origin + ruta);
   return { context, page, conteos, errores };
 }
@@ -62,6 +63,8 @@ test('desde un aviso: cuenta una vez con el tipo y nada más, y la dirección qu
   await page.waitForTimeout(400);
   assert.deepEqual(conteos.map(c => c.cuerpo), [{ tipo: 'recordatorio' }], 'un solo conteo, solo el tipo');
   assert.equal(await page.evaluate(() => history.length), 2, 'limpiar no apila una pantalla (la hoja en blanco de la prueba y la página)');
+  // OL-549: con su marca, el router creería que la escribió él, no se enteraría de la dirección limpia y repondría la otra al refrescar (al decir «Voy»).
+  assert.equal(await page.evaluate(() => history.state), null, 'el router de Next se entera de la dirección limpia');
   await page.reload();
   await page.waitForTimeout(600);
   assert.equal(conteos.length, 1, 'recargar no cuenta otra vez');

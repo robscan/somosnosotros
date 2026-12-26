@@ -108,7 +108,7 @@ export function leerAportes(d: unknown): Aportes | null {
  * Lo que devuelve `panel_avisos()` (OL-480, migración 20261029170000): los avisos al teléfono que salieron (entregas enviadas, sin contar a la
  * administración) y los que se abrieron (conteo por día y tipo, sin saber quién), de los últimos 7 días y de los 7 anteriores.
  */
-export type TipoAvisoPanel = "nuevo" | "cambio" | "recordatorio" | "cancelado" | "fin_de_semana";
+export type TipoAvisoPanel = "nuevo" | "cambio" | "recordatorio" | "cancelado" | "fin_de_semana" | "resumen";
 /** Las tres palancas de Ajustes (OL-547): cuántas cuentas con avisos encendidos hay y cuántas tienen apagada cada una. Nunca quién. */
 export type PalancasPanel = Record<"cuentas" | "mis_planes" | "lo_que_sigo" | "mi_fin_de_semana", number>;
 export type AvisosPanel = {
@@ -120,7 +120,7 @@ export type AvisosPanel = {
   /** Null si la base todavía no las trae (la migración de OL-547 va antes que el código). */
   palancas: PalancasPanel | null;
 };
-const TIPOS_AVISO_PANEL: TipoAvisoPanel[] = ["nuevo", "cambio", "recordatorio", "cancelado", "fin_de_semana"];
+const TIPOS_AVISO_PANEL: TipoAvisoPanel[] = ["nuevo", "cambio", "recordatorio", "cancelado", "fin_de_semana", "resumen"];
 
 export function leerAvisos(d: unknown): AvisosPanel | null {
   const a = d as (Partial<Record<"mandados" | "mandados_antes" | "abiertos" | "abiertos_antes", unknown>> & { tipos?: Record<string, { mandados?: unknown; abiertos?: unknown }>; palancas?: Partial<Record<keyof PalancasPanel, unknown>> | null }) | null;
@@ -453,7 +453,7 @@ export function notaFichas(lista: Indicador[]): string {
 
 /** La nota bajo "Últimos 7 días": sin ninguna comparación posible, lo dice. */
 const NOMBRE_PALANCA = { mis_planes: "Mis planes", lo_que_sigo: "Lo que sigo", mi_fin_de_semana: "Mi fin de semana" } as const;
-const NOMBRE_TIPO_AVISO: Record<TipoAvisoPanel, string> = { nuevo: "Evento nuevo", cambio: "Cambio de fecha o lugar", recordatorio: "Recordatorio", cancelado: "Se canceló", fin_de_semana: "Tu fin de semana" };
+const NOMBRE_TIPO_AVISO: Record<TipoAvisoPanel, string> = { nuevo: "Evento nuevo", cambio: "Cambio de fecha o lugar", recordatorio: "Recordatorio", cancelado: "Se canceló", fin_de_semana: "Tu fin de semana", resumen: "Lo nuevo de lo que sigues" };
 
 /**
  * «Avisos abiertos» (OL-480, lo firmado en OL-478): cuántos avisos al teléfono se tocaron de los que salieron en 7 días, con su desglose por tipo

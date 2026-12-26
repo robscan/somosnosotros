@@ -598,6 +598,24 @@ const seguimientos = [
   { id: "eeee0001-0000-4000-8000-000000000002", usuario_id: ANA, lugar_id: null, artista_id: A.osslp, creado_en: hace(5) },
   { id: "eeee0001-0000-4000-8000-000000000003", usuario_id: MARCOS, lugar_id: L.paz, artista_id: null, creado_en: hace(9) },
 ];
+// OL-549 (bitácora 582): lo nuevo de lo que sigue Ana, para ver Novedades abierta desde su aviso («3 nuevos de lo que sigues · Noche de danzón…»). Sigue
+// también el Teatro de la Paz y lleva dos días y medio sin abrir Novedades. Desde entonces entraron: un danzón que cargó una agenda con la firma de la
+// propia Ana (lo cargado no es suyo), un festival con dos actos en el Teatro (cuentan como uno) y una exposición que ya abrió; y un taller que publicó
+// ella, que no es novedad para ella. Todo inventado. Solo con `RESPALDO_LO_NUEVO=1`: `npm run medir` no lo pone, así ninguna pantalla medida cambia.
+if (process.env.RESPALDO_LO_NUEVO === "1") {
+  const FESTIVAL = "bbbb0549-0000-4000-8000-000000000002";
+  const nuevo = (n, slug, titulo, creadoHace, mas) => ({ ...evento({ id: `bbbb0549-0000-4000-8000-00000000000${n}`, slug, titulo, creadoHace, imagen: null, ...mas }), origen: mas.origen ?? null });
+  perfiles.find((p) => p.id === ANA).novedades_vistas_en = hace(2.5);
+  seguimientos.push({ id: "eeee0549-0000-4000-8000-000000000001", usuario_id: ANA, lugar_id: L.paz, artista_id: null, creado_en: hace(20) });
+  eventos.push(
+    nuevo(1, "noche-de-danzon", "Noche de danzón", 0.6, { dias: 2, hora: "20:00", dur: 3, lugar_id: L.paz, autor: ANA, origen: "rutina-agendas" }),
+    nuevo(2, "festival-de-jazz-del-centro", "Festival de Jazz del Centro", 1, { dias: 8, hora: "18:00", dur: 52, sitio: { texto: "Varias sedes", direccion: null, lat: 22.1515, lng: -100.9765 }, clase: "festival" }),
+    nuevo(3, "festival-de-jazz-trio-de-cuerdas", "Trío de cuerdas y contrabajo", 1, { dias: 8, hora: "20:00", lugar_id: L.paz, evento_padre_id: FESTIVAL }),
+    nuevo(4, "festival-de-jazz-gran-cierre", "Gran cierre con la big band", 1, { dias: 10, hora: "20:00", lugar_id: L.paz, evento_padre_id: FESTIVAL }),
+    nuevo(5, "barro-y-maiz", "Barro y maíz: piezas del barrio", 1.2, { dias: -4, hora: "10:00", dur: 608, lugar_id: L.miguelito, clase: "exposicion" }),
+    nuevo(6, "taller-de-encuadernacion", "Taller de encuadernación", 0.5, { dias: 6, hora: "17:00", lugar_id: L.paz, autor: ANA }),
+  );
+}
 const destacados = [E.colocaos, E.master, E.leonora, E.desierto].map((id, i) => ({ id: `ffff0001-0000-4000-8000-00000000000${i + 1}`, evento_id: id, lugar_id: null, artista_id: null, quitado: false, hasta: null, creado_en: hace(2) }));
 // OL-528: Pimpolina, elegida hace 2 días (la fila que la app lee con la llave de servicio para saber si sigue vigente).
 if (CON_ARTISTAS_SEMANA) destacados.push({ id: "ffff0528-0000-4000-8000-000000000001", evento_id: null, lugar_id: null, artista_id: A.pimpolina, quitado: false, hasta: hace(-12), creado_en: hace(2) });
@@ -1017,6 +1035,36 @@ export const rpcs = {
   // OL-547: las palancas de Ajustes › Avisos, con los mismos valores por omisión que `avisos_omision()` (los de verdad, en PostgreSQL:
   // `supabase/tests/pg/tu-fin-de-semana.test.mjs`), y un solo navegador dado de alta: el que lleva esta dirección inventada.
   mis_avisos: (_args, t, { sub } = {}) => ({ mis_planes: true, lo_que_sigo: true, mi_fin_de_semana: false, ciudad: null, ...Object.fromEntries(Object.entries(t.avisos_preferencias.find((f) => f.usuario_id === (sub ?? ANA)) ?? {}).filter(([k, v]) => ["mis_planes", "lo_que_sigo", "mi_fin_de_semana", "ciudad"].includes(k) && v !== null)) }),
+  // OL-549: lo nuevo de lo que sigue quien tiene la sesión, con la forma, el orden y la regla de la función de la base (los casos, en PostgreSQL:
+  // `supabase/tests/pg/avisos-a-su-hora.test.mjs`).
+  lo_nuevo_de: ({ p_usuario, p_vistas_en = null, p_ahora }, t, { sub } = {}) => {
+    const ms = Date.parse, yo = sub ?? p_usuario, ahora = p_ahora ? ms(p_ahora) : Date.now();
+    const siguen = new Map(); // de cada evento, por qué le toca (el artista antes que el lugar) y desde cuándo lo sigue
+    const toca = (id, motivo, rango, desde) => { const s = siguen.get(id); siguen.set(id, { ...(s && s.rango <= rango ? s : { motivo, rango }), desde: Math.min(desde, s?.desde ?? desde) }); };
+    for (const s of t.seguimientos.filter((x) => x.usuario_id === yo)) {
+      const a = t.artistas.find((x) => x.id === s.artista_id && x.visible), l = t.lugares.find((x) => x.id === s.lugar_id && x.visible && !x.privado);
+      if (a) for (const x of t.eventos_artistas) if (x.artista_id === a.id) toca(x.evento_id, `artista:${a.nombre}`, x.orden ?? 0, ms(s.creado_en));
+      if (l) for (const e of t.eventos) if (e.lugar_id === l.id) toca(e.id, `lugar:${l.nombre}`, 1e5, ms(s.creado_en));
+    }
+    const vigente = (e) => e?.visible && !e.cancelado && ms(e.termina) > ahora && ms(e.creado_en) >= ahora - 14 * 86400e3 && (e.creado_por !== yo || !!e.origen)
+      && !t.bloqueos.some((b) => b.quien === yo && b.bloqueado === e.creado_por);
+    const contestado = (e) => [...t.asistencias, ...(t.respuestas_evento ?? [])].some((r) => r.usuario_id === yo && [e.id, e.evento_padre_id].includes(r.evento_id));
+    const nueva = (e, desde) => ms(e.creado_en) > desde && (!p_vistas_en || ms(e.creado_en) > ms(p_vistas_en)) && !contestado(e);
+    const lista = t.eventos.filter((e) => siguen.has(e.id) && vigente(e)).map((e) => ({ e, ...siguen.get(e.id), nueva: nueva(e, siguen.get(e.id).desde) }));
+    // El festival de un acto que le toca, aunque el festival no sea de lo que sigue: con la razón del acto que empieza antes.
+    for (const a of [...lista].filter((x) => x.e.evento_padre_id).sort((x, y) => x.e.inicio.localeCompare(y.e.inicio))) {
+      const e = t.eventos.find((x) => x.id === a.e.evento_padre_id), ya = lista.find((x) => x.e.id === a.e.evento_padre_id);
+      if (ya) ya.nueva ||= nueva(ya.e, a.desde);
+      else if (vigente(e)) lista.push({ e, motivo: a.motivo, porActo: true, nueva: nueva(e, a.desde) });
+    }
+    const suelto = (x) => !lista.some((f) => f.e.id === x.e.evento_padre_id && (f.nueva || !x.nueva)) && (!x.porActo || x.nueva || lista.some((a) => a.e.evento_padre_id === x.e.id && !a.nueva));
+    return lista.filter(suelto).sort((x, y) => (ms(x.e.inicio) <= ahora) - (ms(y.e.inicio) <= ahora) || x.e.inicio.localeCompare(y.e.inicio) || x.e.titulo.localeCompare(y.e.titulo)).map(({ e, motivo, nueva: n }, i) => {
+      const l = t.lugares.find((x) => x.id === e.lugar_id);
+      return { evento_id: e.id, orden: i + 1, nueva: n, motivo, dura: ms(e.fin) - ms(e.inicio) > 86400e3, inicio: e.inicio, creado_en: e.creado_en,
+        evento: { id: e.id, slug: e.slug, titulo: e.titulo, descripcion: e.descripcion, zona: e.zona, inicio: e.inicio, fin: e.fin, sitio_texto: e.sitio_texto, sitio_reservado: e.sitio_reservado,
+          sitio_direccion: e.sitio_direccion, lugar: l ? { nombre: l.nombre, portada: null } : null } };
+    });
+  },
   mi_push_activo: ({ p_endpoint }) => p_endpoint === "https://fcm.googleapis.com/fcm/send/navegador-inventado",
   van_por_evento: ({ ids }) => (ids || []).map((id) => ({ evento_id: id, n: van(id) })).filter((x) => x.n > 0),
   tira_destacados: ({ p_tipo }) => (p_tipo === "eventos" ? destacados.filter((d) => d.evento_id).map((d) => ({ id: d.evento_id, motivo: "elegido", hasta: null, van: van(d.evento_id) })) : []),
@@ -1314,7 +1362,7 @@ Object.assign(rpcs, {
   panel_fichas: () => ({ artistas: 19, lugares: 8, vias: { solicitud: 11, alta: 9, correo: 6, otra: 1 }, serie: [12, 13, 14, 15, 16, 18, 19, 21, 22, 24, 26, 27], artistas_por_reclamar: 667, artistas_visibles: 682, artistas_con_foto: 214 }),
   // OL-480: «Avisos abiertos», las cifras del prototipo firmado (bitácora 510).
   panel_avisos: () => ({ mandados: 48, mandados_antes: 41, abiertos: 11, abiertos_antes: 7,
-    tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 3, abiertos: 1 }, cancelado: { mandados: 8, abiertos: 0 }, fin_de_semana: { mandados: 0, abiertos: 0 } },
+    tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 3, abiertos: 1 }, cancelado: { mandados: 8, abiertos: 0 }, fin_de_semana: { mandados: 0, abiertos: 0 }, resumen: { mandados: 0, abiertos: 0 } },
     // OL-547: cuántas cuentas con avisos encendidos tienen apagada cada palanca (cifras inventadas).
     palancas: { cuentas: 20, mis_planes: 2, lo_que_sigo: 3, mi_fin_de_semana: 15 } }),
   panel_capo: () => ({ invitados: 120, ya_vinculados_al_invitar: 4, elegibles: 116, solicitaron_despues: 7, vinculados_despues: 5, primer_envio: hace(20), ultimo_envio: hace(1), corte: hace(0) }),

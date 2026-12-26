@@ -567,6 +567,13 @@ const servidor = http.createServer(async (req, res) => {
     tablas.respuestas_evento = tablas.respuestas_evento.filter((fila) => !propios.every((c) => cumple(fila, c)));
     return responder(res, 200, []);
   }
+  // OL-549: abrir Novedades la da por vista (`marcarNovedadesVistas`), para ver qué queda en pantalla después. Solo en su escenario: sin la marca, la
+  // campana de las pantallas que mide `npm run medir` no cambia según el orden en que se miden.
+  if (process.env.RESPALDO_LO_NUEVO === "1" && tabla === "perfiles" && req.method === "PATCH" && Object.keys(cuerpo ?? {}).join() === "novedades_vistas_en") {
+    const { propios } = parseFiltros(url.searchParams);
+    for (const fila of tablas.perfiles.filter((f) => propios.every((c) => cumple(f, c)))) fila.novedades_vistas_en = cuerpo.novedades_vistas_en;
+    return responder(res, 204);
+  }
   // OL-547: las palancas de Ajustes › Avisos y la ciudad de los avisos se guardan en memoria, una fila por persona (upsert: solo cambia lo que viene).
   if (tabla === "avisos_preferencias" && req.method === "POST") {
     const f = Array.isArray(cuerpo) ? cuerpo[0] : cuerpo;

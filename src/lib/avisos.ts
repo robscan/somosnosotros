@@ -43,8 +43,8 @@ function conNombre(antes: string, nombre: string, despues: string, largo = LARGO
 }
 
 /**
- * Por qué le llega a esta persona (`avisos_entregas.motivo`, lo guarda `avisos_expandir` por persona): `artista:<nombre>` si sigue a alguien
- * del cartel (va antes que el lugar), `lugar` si sigue el lugar. Null en las entregas de antes de la migración y en los demás tipos.
+ * Por qué le llega a esta persona: `artista:<nombre>` si sigue a alguien del cartel (va antes que el lugar), `lugar:<nombre>` si sigue el lugar (OL-549, lo
+ * dice `lo_nuevo_de`; `lugar` a secas, en lo que quedó en la cola de antes). Null en los demás tipos.
  */
 export type Motivo = string | null;
 /** Lo que la base deja al autorizar además del evento (públicos los dos): la descripción y la dirección del lugar, para el cuerpo. */
@@ -79,12 +79,12 @@ export function contenidoPush(tipo: TipoAviso, evento: EventoParaAviso, cambio: 
   const abre = (texto: string) => (/^(hoy|mañana) /.test(texto) ? conMayuscula(texto) : texto);
   const forma = (subtitulo: string, cuerpo: string): FormaAviso => ({ ...base, subtitulo: recortar(subtitulo, LARGO_TITULO), cuerpo: recortar(abre(cuerpo), LARGO_CUERPO) });
   if (tipo === "nuevo_evento") {
-    const artista = extra.motivo?.startsWith("artista:") ? extra.motivo.slice("artista:".length).trim() : "";
-    if (artista) return forma(conNombre("De ", artista, ", a quien sigues"), unir(cuando, lugar));
-    return forma(conNombre("Nuevo en ", lugar, ""), unir(cuando, extra.descripcion));
+    const [, de, nombre] = /^(artista|lugar):\s*(\S.*)$/.exec(extra.motivo ?? "") ?? [];
+    if (de === "artista") return forma(conNombre("De ", nombre, ", a quien sigues"), unir(cuando, lugar));
+    return forma(conNombre("Nuevo en ", nombre ?? lugar, ""), unir(cuando, extra.descripcion));
   }
   if (tipo === "recordatorio") {
-    // Siempre es de hoy o de mañana (sale en las 24 horas de antes): «Hoy a las 8 pm». Con sitio reservado, solo el nombre (`nombreSitio`).
+    // Siempre es de hoy o de mañana (sale ese día a las 9 am o la víspera a las 7 pm, OL-549): «Hoy a las 8 pm». Con sitio reservado, solo el nombre (`nombreSitio`).
     const direccion = evento.sitio_reservado || !evento.lugar ? null : extra.direccion;
     return forma(conMayuscula(cuandoCorto(evento.inicio, evento.fin, ahora, evento.zona, true)), unir(lugar, direccion));
   }
@@ -129,7 +129,36 @@ export function avisoDeFinde({ ciudad, planes }: ContenidoFinde, aparato: "app" 
   return { titulo: TITULO_FINDE, cuerpo: juntar(lineas, LARGO_LINEA_WEB), url, tag: "fin-de-semana", aviso: jobId };
 }
 
-/** Los tipos de evento que crea hoy la cola (`avisos_jobs.tipo`); el otro, `fin_de_semana`, no es de un evento (`avisoDeFinde`). */
+// ---------- OL-549 (bitácora 582): lo nuevo de lo que sigues, de lunes a jueves a las 9 am (firmado en OL-544, bitácora 579) ----------
+
+/**
+ * Lo que la cola guarda del resumen de una persona (`avisos_jobs.contenido`, lo arma `avisos_resumen_contenido`): todo lo que cuenta, en el orden en que
+ * Novedades lo enseña, y el primero entero, con la razón de que le toque.
+ */
+export type ContenidoResumen = {
+  eventos: readonly { id: string; titulo: string; inicio: string }[];
+  primero: { evento: EventoParaAviso & { descripcion?: string | null }; motivo: string };
+};
+
+/** El nombre del primero, en el cuerpo de un resumen: con el lugar, la fecha y «y N más» cabe en `LARGO_CUERPO`. */
+const LARGO_NOMBRE_RESUMEN = 34;
+
+/**
+ * El aviso de lo nuevo. Uno solo: el aviso de ese evento, como siempre. Varios: «3 nuevos de lo que sigues» y, en el cuerpo, el que empieza antes («Noche de
+ * danzón · Teatro de la Paz · vie 9 · 8 pm, y 2 más»); si no cabe, se corta el nombre del lugar, nunca la fecha ni cuántos son. Abre Novedades, que los
+ * enseña arriba.
+ */
+export function avisoDeResumen({ eventos, primero: { evento, motivo } }: ContenidoResumen, aparato: "app" | "web", jobId: string, ahora: Date): AvisoPush {
+  if (eventos.length === 1) return cuerpoPush(contenidoPush("nuevo_evento", evento, "ambos", ahora, { motivo, descripcion: evento.descripcion }), aparato, jobId);
+  const nombre = recortar(evento.titulo, LARGO_NOMBRE_RESUMEN);
+  const cola = `${cuandoCorto(evento.inicio, evento.fin, ahora, evento.zona, esPronto(evento, ahora))}, y ${eventos.length - 1} más`;
+  const lugar = recortar(nombreSitio(evento), LARGO_CUERPO - unir(nombre, cola).length - 3);
+  const forma: FormaAviso = { titulo: `${eventos.length} nuevos de lo que sigues`, subtitulo: "", cuerpo: unir(nombre, lugar, cola),
+    url: "https://somosnosotros.org/novedades?desde=aviso&tipo=resumen", hilo: "lo-nuevo" };
+  return cuerpoPush(forma, aparato, jobId);
+}
+
+/** Los tipos de la cola que son de un evento (`avisos_jobs.tipo`); los otros, `fin_de_semana` (`avisoDeFinde`) y `resumen` (`avisoDeResumen`), son de una persona. */
 export type TipoCola = Exclude<TipoAviso, "cancelado">;
 
 export function contenidoCorreo(tipo: TipoCola, evento: EventoParaAviso, cambio: Cambio, ahora: Date, bajaUrl: string) {
@@ -173,9 +202,4 @@ export function lotes<T>(lista: T[], tamano: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < lista.length; i += tamano) out.push(lista.slice(i, i + tamano));
   return out;
-}
-export const TOPE_AVISOS_POR_AUTOR_DIA = 3;
-export function superoTopeAvisos(cuenta: number, tope = TOPE_AVISOS_POR_AUTOR_DIA): boolean { return cuenta > tope; }
-export function ventanaRecordatorio(horas: number, ahora = new Date()) {
-  return { desde: ahora.toISOString(), hasta: new Date(ahora.getTime() + horas * 3600000).toISOString() };
 }

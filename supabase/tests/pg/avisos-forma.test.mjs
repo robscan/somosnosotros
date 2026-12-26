@@ -1,4 +1,6 @@
 // OL-480 (bitácora 512): la forma de los avisos y cuántos se abren (migración 20261029190000_avisos_forma.sql).
+// OL-549 (bitácora 582): publicar ya no crea el aviso de un evento nuevo (lo junta el resumen de cada quien, avisos-a-su-hora.test.mjs). Aquí ese aviso se
+// deja a mano en la cola, como los que estaban por salir al aplicar la migración: salen como siempre.
 // `avisos_expandir` guarda por persona por qué le llega un evento nuevo (`motivo`: el artista que sigue va antes que el lugar); `avisos_autorizar`
 // lo devuelve con la descripción y la dirección del lugar (nunca la de un sitio reservado); `avisos_abiertos` cuenta por día y tipo sin nadie
 // detrás y solo la escribe el servidor; `panel_avisos` es solo de la administración y no la cuenta a ella.
@@ -44,6 +46,8 @@ export async function run({ as, check, expectError, query }) {
       descripcion: "Baile de salón con orquesta en vivo", imagen: null, precio: null, enlace: null, ...extra };
     await as("authenticated", AUTOR, () => query("select public.guardar_evento_con_avisos(null,$1::jsonb,$4::jsonb,$2::jsonb,null,$3) as r",
       [JSON.stringify(datos), JSON.stringify([{ id: artistas[0], nombre: "Luna forma" }, { id: artistas[1], nombre: "Sol forma" }]), op, privado && JSON.stringify(privado)]));
+    check((await query("select 1 from public.avisos_jobs where evento_id=$1", [op])).rowCount === 0, "publicar no crea ningún aviso al momento (OL-549)");
+    await query("insert into public.avisos_jobs(evento_id,clave,tipo,actor,revision,vence) values($1,'tx:de-antes','nuevo_evento',$2,now(),now()+interval '23 hours')", [op, AUTOR]);
     for (let n = 0; n < 100; n++) if (!(await servicio("select public.avisos_expandir() as r")).rows[0].r) break;
     return op;
   };

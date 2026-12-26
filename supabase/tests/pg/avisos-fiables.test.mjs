@@ -3,6 +3,11 @@ import { randomUUID } from "node:crypto";
 // OL-480 (bitácora 512): la cola ya no crea entregas por correo (el correo queda para el boletín). Los escenarios de la cola que antes se
 // probaban con el canal de correo ahora usan una suscripción de navegador por persona; la regla nueva tiene su propia prueba
 // (avisos-forma.test.mjs).
+// OL-549 (bitácora 582): publicar ya no crea un aviso (lo junta el resumen de cada quien: avisos-a-su-hora.test.mjs). Los contratos de la cola que se probaban con
+// el alta (una sola revisión, paginación, turnos, carreras) se prueban con el aviso de un cambio. Y como de 9 pm a 9 am no sale nada, todo pasa en una zona donde
+// ahora mismo es la 1 de la tarde: este banco usa el reloj de verdad y dice lo mismo a cualquier hora.
+const DESFASE = 13 - new Date().getUTCHours();
+const ZONA = `Etc/GMT${DESFASE > 0 ? "-" : "+"}${Math.abs(DESFASE)}`;
 const LLAVE = Buffer.concat([Buffer.from([4]), Buffer.alloc(64)]).toString("base64url"), AUTENTICA = Buffer.alloc(16).toString("base64url");
 const suscribir = (query, ids, prefijo) => query(`insert into public.suscripciones_push(endpoint,usuario_id,p256dh,auth)
   select 'https://fcm.googleapis.com/fcm/send/'||$2||'-'||u::text,u,$3,$4 from unnest($1::uuid[]) u`, [ids, prefijo, LLAVE, AUTENTICA]);
@@ -14,7 +19,7 @@ export async function run({ as, query, check, expectError, connection }) {
     ($3,'outbox-other@local.test'),($4,'outbox-root@local.test')`, [AUTHOR, USER, OTHER, ROOT]);
   const datos = { titulo: "Outbox", inicio: new Date(Date.now()+3*86400000).toISOString(), fin: null,
     lugar_id: null, sitio_texto: "Zona publica", sitio_lat: null, sitio_lng: null, sitio_reservado: true,
-    sitio_revelar_desde: new Date(Date.now()+2*86400000).toISOString(), ciudad: "Outbox", zona: "America/Mexico_City",
+    sitio_revelar_desde: new Date(Date.now()+2*86400000).toISOString(), ciudad: "Outbox", zona: ZONA,
     descripcion: null, imagen: null, precio: null, enlace: null };
   const privado = { direccion: "NO DEBE VIAJAR", lat: 22.123456, lng: -100.98765, indicaciones: "SECRETO", revelar_desde: datos.sitio_revelar_desde };
   const artist = (await as("authenticated", AUTHOR, () => query(`insert into public.artistas(nombre,disciplina,creado_por)
@@ -29,6 +34,12 @@ export async function run({ as, query, check, expectError, connection }) {
   const tomar = async () => (await servicio("select public.avisos_tomar() as r")).rows[0].r;
   const autorizar = async (c) => (await servicio("select public.avisos_autorizar($1,$2) as r",[c.id,c.token])).rows[0].r;
   const terminar = async (c, result="enviada") => (await servicio("select public.avisos_terminar($1,$2,$3,'prueba') as r",[c.id,c.token,result])).rows[0].r;
+  // Quien dijo «Voy» ayer: su recordatorio (a las 9 de hoy) ya toca. La hora la pone siempre la base, así que aquí se escribe sin sus triggers.
+  const voyDesdeAyer = async (evento, ...personas) => {
+    await query("set session_replication_role=replica");
+    try { await query("insert into public.asistencias(usuario_id,evento_id,estado,creado_en,voy_en) select u,$1,'voy',now()-interval '1 day',now()-interval '1 day' from unnest($2::uuid[]) u",[evento,personas]); }
+    finally { await query("set session_replication_role=origin"); }
+  };
   // Los datos de bancos anteriores no se envian; solo se aisla su cola en esta DB efimera.
   await query("update public.avisos_jobs set estado='obsoleto',expandido=true");
 
@@ -49,40 +60,51 @@ export async function run({ as, query, check, expectError, connection }) {
   await expectError(() => guardar(null,datos,privado,null,bad,[{id:randomUUID(),nombre:"No existe"}]),"42501","fallo final de artistas revierte todo");
   check((await jobs(bad)).length===0 && (await query("select * from public.avisos_origen where evento_id=$1",[bad])).rowCount===0,
     "rollback no deja job ni consume cuota");
-  await as("authenticated", AUTHOR, async () => {
-    await query("begin");
-    try {
-      await query(rpcSql,[null,JSON.stringify(datos),JSON.stringify(privado),JSON.stringify([{id:artist,nombre:"Outbox artista"}]),null,op]);
-      await connection(async (c) => check((await c.query("select * from public.avisos_jobs where evento_id=$1",[op])).rowCount===0,
-        "otro worker no ve el job antes del commit"));
-      await query("commit");
-    } catch(e) { await query("rollback"); throw e; }
-  });
-  const inicial = (await jobs(op))[0];
-  check((await jobs(op)).length===1 && inicial.tipo==='nuevo_evento',"evento y privado coalescen en un solo job de alta");
-  check((await query("select actualizado_en=$2::timestamptz as ok from public.eventos where id=$1",[op,inicial.revision])).rows[0].ok,
-    "revision del job incluye el cambio privado final");
-  check((await guardar(null)).rows[0].r.repetido && (await jobs(op)).length===1,"reintento de alta no duplica job");
+  await guardar(null);
+  const revisionDe = async (id) => (await query("select actualizado_en::text as r from public.eventos where id=$1",[id])).rows[0].r;
+  check((await jobs(op)).length===0,"publicar no crea ningun aviso al momento, ni por el alta ni por su direccion privada (OL-549)");
+  check((await guardar(null)).rows[0].r.repetido && (await jobs(op)).length===0,"reintento de alta tampoco");
   check((await query("select coalesce(current_setting('app.avisos_outbox',true),'')<>'on' as r")).rows[0].r,"wrapper restaura marca transaccional");
   await as("anon",null,()=>expectError(()=>query(rpcSql,[null,JSON.stringify(datos),JSON.stringify(privado),'[]',null,randomUUID()]),'42501','anon no invoca wrapper'));
-  await as("authenticated",OTHER,()=>expectError(()=>query(rpcSql,[op,JSON.stringify(datos),JSON.stringify(privado),'[]',inicial.revision,randomUUID()]),'42501','wrapper conserva permisos del evento ajeno'));
+  const revisionDeAlta=await revisionDe(op);
+  await as("authenticated",OTHER,()=>expectError(()=>query(rpcSql,[op,JSON.stringify(datos),JSON.stringify(privado),'[]',revisionDeAlta,randomUUID()]),'42501','wrapper conserva permisos del evento ajeno'));
 
   await query("update public.perfiles set avisos_correo=true,avisos_push=true where id=$1",[USER]);
-  await query("insert into public.seguimientos(usuario_id,artista_id) values($1,$2),($3,$2)",[USER,artist,AUTHOR]);
   const key=Buffer.concat([Buffer.from([4]),Buffer.alloc(64)]).toString("base64url"), auth=Buffer.alloc(16).toString("base64url");
   await as("authenticated",USER,()=>query(`insert into public.suscripciones_push(endpoint,usuario_id,p256dh,auth)
     values('https://fcm.googleapis.com/fcm/send/outbox1',auth.uid(),$1,$2),('https://fcm.googleapis.com/fcm/send/outbox2',auth.uid(),$1,$2),
       ('https://fcm.googleapis.com/fcm/send/outbox3',auth.uid(),$1,$2)`,[key,auth]));
   await as("authenticated",OTHER,()=>query(`insert into public.suscripciones_push(endpoint,usuario_id,p256dh,auth)
     values('https://fcm.googleapis.com/fcm/send/outbox-other',auth.uid(),$1,$2)`,[key,auth]));
-  await expandir();
+  // Una edicion de fecha + direccion es una sola revision notificada, ambos.
+  await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$2,'voy'),($3,$2,'voy'),($4,$2,'voy')",[USER,op,OTHER,AUTHOR]);
+  const rev=await revisionDe(op);
+  const opEdit=randomUUID(), nuevos={...datos,inicio:new Date(Date.now()+4*86400000).toISOString()};
+  await as("authenticated", AUTHOR, async () => {
+    await query("begin");
+    try {
+      await query(rpcSql,[op,JSON.stringify(nuevos),JSON.stringify({...privado,direccion:"OTRA DIRECCION"}),JSON.stringify([{id:artist,nombre:"Outbox artista"}]),rev,opEdit]);
+      await connection(async (c) => check((await c.query("select * from public.avisos_jobs where evento_id=$1",[op])).rowCount===0,
+        "otro worker no ve el job antes del commit"));
+      await query("commit");
+    } catch(e) { await query("rollback"); throw e; }
+  });
+  let changes=(await jobs(op)).filter(j=>j.tipo==='cambio');
+  const inicial=changes[0];
+  check((await jobs(op)).length===1 && changes.length===1 && inicial.cuando && inicial.donde,"fecha y direccion se coalescen como ambos");
+  check((await query("select actualizado_en=$2::timestamptz as ok from public.eventos where id=$1",[op,inicial.revision])).rows[0].ok,
+    "revision del job incluye el cambio privado final");
+  await guardar(op,nuevos,{...privado,direccion:"OTRA DIRECCION"},rev,opEdit);
+  check((await jobs(op)).length===1,"reintento de edicion no crea otra novedad/job");
+  await expandir(); await expandir();
+  check((await query("select * from public.novedades where aviso_job_id=$1",[inicial.id])).rowCount===2,"novedades una por job/persona, incluso sin consentimiento de canales");
   const deliveries=(await query("select * from public.avisos_entregas where job_id=$1",[inicial.id])).rows;
-  check((await query("select contenido_en>=creado_en and contenido_en<vence as r from public.avisos_jobs where id=$1",[inicial.id])).rows[0].r,"texto relativo queda anclado a materializacion, no al guardado");
+  check((await query("select contenido_en>=creado_en and contenido_en<vence as r from public.avisos_jobs where id=$1",[inicial.id])).rows[0].r,"la foto del evento es de la materializacion, no del guardado");
   check(await tomar()===null,"captura habilitada no autoriza entrega");
   await query("update public.avisos_config set entregar=true");
   check((await servicio("select public.avisos_recordatorios() as r")).rows[0].r===0,"recordatorios requieren habilitacion separada");
   await query("update public.avisos_config set recordatorios_desde=clock_timestamp()");
-  check(deliveries.length===3 && deliveries.every(d=>d.usuario_id===USER && d.canal==='push'),"artista final llega al worker; autor excluido; tres endpoints separados y ningún correo (OL-480)");
+  check(deliveries.length===3 && deliveries.every(d=>d.usuario_id===USER && d.canal==='push'),"quien va y dio permiso; quien hizo el cambio, excluido; tres endpoints separados y ningún correo (OL-480)");
   const snapshot=JSON.stringify((await jobs(op))[0].contenido);
   check(!snapshot.includes(privado.direccion) && !snapshot.includes(privado.indicaciones) && !snapshot.includes(String(privado.lat)),"ningun campo privado entra al payload");
 
@@ -111,17 +133,6 @@ export async function run({ as, query, check, expectError, connection }) {
   check(retry.id===c3.id && retry.token!==c3.token && !await terminar(c3),"solo falla parcial se reclama; token anterior queda cercado");
   await terminar(retry);
 
-  // Una edicion de fecha + direccion es una sola revision notificada, ambos.
-  await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$2,'voy'),($3,$2,'voy')",[USER,op,OTHER]);
-  const rev=(await query("select actualizado_en::text as r from public.eventos where id=$1",[op])).rows[0].r;
-  const opEdit=randomUUID(), nuevos={...datos,inicio:new Date(Date.now()+4*86400000).toISOString()};
-  await guardar(op,nuevos,{...privado,direccion:"OTRA DIRECCION"},rev,opEdit);
-  let changes=(await jobs(op)).filter(j=>j.tipo==='cambio');
-  check(changes.length===1 && changes[0].cuando && changes[0].donde,"fecha y direccion se coalescen como ambos");
-  await guardar(op,nuevos,{...privado,direccion:"OTRA DIRECCION"},rev,opEdit);
-  check((await jobs(op)).filter(j=>j.tipo==='cambio').length===1,"reintento de edicion no crea otra novedad/job");
-  await expandir(); await expandir();
-  check((await query("select * from public.novedades where aviso_job_id=$1",[changes[0].id])).rowCount===2,"novedades una por job/persona, incluso sin consentimiento de canales");
   const before=(await query("select actualizado_en::text as r from public.eventos where id=$1",[op])).rows[0].r;
   await as("authenticated",AUTHOR,()=>query("delete from public.eventos_sitio_privado where evento_id=$1",[op]));
   const after=(await query("select actualizado_en::text as r from public.eventos where id=$1",[op])).rows[0].r;
@@ -129,7 +140,7 @@ export async function run({ as, query, check, expectError, connection }) {
   await expectError(()=>guardar(op,nuevos,privado,before,randomUUID()),"40001","formulario anterior al cambio privado no sobreescribe");
   await guardar(op,nuevos,privado,after,randomUUID());
   changes=(await jobs(op)).filter(j=>j.tipo==='cambio');
-  check(changes.at(-1).donde,"reparar direccion ausente encola donde");
+  check(changes.at(-1).donde && !changes.at(-1).cuando,"reparar direccion ausente encola donde, sin arrastrar un cambio que ya salió");
   await query("update public.avisos_jobs set vence=clock_timestamp()-interval '1 hour' where id=$1",[changes.at(-1).id]);
   await expandir();
   check((await query("select * from public.novedades where aviso_job_id=$1",[changes.at(-1).id])).rowCount===2,"historia durable aun si el aviso externo caduco");
@@ -146,16 +157,16 @@ export async function run({ as, query, check, expectError, connection }) {
       await as(role,subject,()=>expectError(()=>query(`select public.${call}`),'42501',`${role} no invoca ${call.split('(')[0]}`));
     }
   }
-  const imported=(await query("insert into public.eventos(titulo,inicio,sitio_texto,sitio_lat,sitio_lng,creado_por) values('Importado',clock_timestamp()+interval '3 hours','Sitio',22.15,-100.98,$1) returning id",[AUTHOR])).rows[0].id;
+  const imported=(await query("insert into public.eventos(titulo,inicio,sitio_texto,sitio_lat,sitio_lng,creado_por,zona) values('Importado',clock_timestamp()+interval '3 hours','Sitio',22.15,-100.98,$1,$2) returning id",[AUTHOR,ZONA])).rows[0].id;
   check((await jobs(imported)).length===0,"importacion service uid null no crea notificaciones");
   await servicio("select public.avisos_recordatorios()");
   check((await jobs(imported)).length===0,"cron no notifica importacion sin Voy");
-  await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$2,'voy')",[USER,imported]);
-  const existing=(await query("insert into public.eventos(titulo,inicio,sitio_texto,sitio_lat,sitio_lng,creado_por,creado_en) values('Existente futuro',clock_timestamp()+interval '4 hours','Sitio',22.15,-100.98,$1,clock_timestamp()-interval '20 days') returning id",[AUTHOR])).rows[0].id;
+  await voyDesdeAyer(imported,USER);
+  const existing=(await query("insert into public.eventos(titulo,inicio,sitio_texto,sitio_lat,sitio_lng,creado_por,creado_en,zona) values('Existente futuro',clock_timestamp()+interval '4 hours','Sitio',22.15,-100.98,$1,clock_timestamp()-interval '20 days',$2) returning id",[AUTHOR,ZONA])).rows[0].id;
   // Reproduce el catalogo de un evento anterior al backfill de 24 h: sin origen.
   await query("delete from public.avisos_origen where evento_id=$1",[existing]);
-  const past=(await query("insert into public.eventos(titulo,inicio,sitio_texto,sitio_lat,sitio_lng,creado_por) values('Pasado',clock_timestamp()-interval '1 day','Sitio',22.15,-100.98,$1) returning id",[AUTHOR])).rows[0].id;
-  await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$2,'voy'),($1,$3,'voy')",[USER,existing,past]);
+  const past=(await query("insert into public.eventos(titulo,inicio,sitio_texto,sitio_lat,sitio_lng,creado_por,zona) values('Pasado',clock_timestamp()-interval '1 day','Sitio',22.15,-100.98,$1,$2) returning id",[AUTHOR,ZONA])).rows[0].id;
+  await voyDesdeAyer(existing,USER); await voyDesdeAyer(past,USER);
   await servicio("select public.avisos_recordatorios()");
   check((await jobs(imported)).some(j=>j.tipo==='recordatorio'),"futuro importado con Voy recibe recordatorio, nunca anuncio historico");
   check((await jobs(existing)).some(j=>j.tipo==='recordatorio'),"futuro preexistente mayor a 24 h sin origen conserva recordatorio");
@@ -165,39 +176,29 @@ export async function run({ as, query, check, expectError, connection }) {
   check(!(await query("select d.id from public.avisos_entregas d join public.avisos_jobs j on j.id=d.job_id where j.evento_id=$1",[existing])).rowCount,
     "recordatorio legado entregado antes del corte no se repite");
 
-  // Cuota persistente bajo escritores reales simultaneos, independiente del conteo REST.
-  const CAPPED=randomUUID(); await query("insert into auth.users(id,email) values($1,'outbox-cap@local.test')",[CAPPED]);
-  const created=await Promise.all(Array.from({length:6},()=>connection(async c=>{
-    await c.query("set role authenticated"); await c.query("select set_config('request.jwt.claim.sub',$1,false)",[CAPPED]);
-    await c.query("select set_config('app.avisos_outbox','on',false)");
-    return (await c.query("insert into public.eventos(titulo,inicio,sitio_texto,sitio_lat,sitio_lng,creado_por) values('Cuota',clock_timestamp()+interval '2 days','Sitio',22.15,-100.98,auth.uid()) returning id")).rows[0].id;
-  })));
-  const cappedJobs=(await query("select estado,count(*)::int as n from public.avisos_jobs where evento_id=any($1::uuid[]) group by estado",[created])).rows;
-  check(cappedJobs.find(x=>x.estado==='pendiente')?.n===3 && cappedJobs.find(x=>x.estado==='suprimido')?.n===3,"seis altas concurrentes solo permiten tres avisos");
-  await as("authenticated",CAPPED,()=>query("delete from public.eventos where id=any($1::uuid[])",[created]));
-  const capPayload={...datos,sitio_reservado:false,sitio_revelar_desde:null,sitio_lat:22.15,sitio_lng:-100.98};
-  await as("authenticated",CAPPED,()=>expectError(()=>query(rpcSql,[null,JSON.stringify(capPayload),'null','[]',null,created[0]]),'23505','operacion de evento borrado encuentra tombstone y no recrea'));
-  check(!(await query("select id from public.eventos where id=$1",[created[0]])).rowCount && !(await jobs(created[0])).length,"tombstone revierte recreacion y job completos");
-  const seventh=(await as("authenticated",CAPPED,()=>query(rpcSql,[null,JSON.stringify(capPayload),'null','[]',null,randomUUID()]))).rows[0].r.id;
-  check((await jobs(seventh))[0].estado==='suprimido',"borrar publicaciones no restablece la cuota");
-  await as("authenticated",CAPPED,async()=>{
-    await query("begin isolation level repeatable read");
-    await expectError(()=>query(rpcSql,[null,JSON.stringify(capPayload),'null','[]',null,randomUUID()]),'25001','cuota falla cerrada con snapshot no compatible');
-    await query("rollback");
-  });
+  // La lapida: la operacion de un evento ya borrado no lo vuelve a crear. (La cuota de tres altas con aviso por autor se fue con el aviso al publicar: OL-549.)
+  const BORRA=randomUUID(); await query("insert into auth.users(id,email) values($1,'outbox-borra@local.test')",[BORRA]);
+  const capPayload={...datos,sitio_reservado:false,sitio_revelar_desde:null,sitio_lat:22.15,sitio_lng:-100.98}, opBorrado=randomUUID();
+  const altaBorrada=()=>query(rpcSql,[null,JSON.stringify(capPayload),'null','[]',null,opBorrado]);
+  await as("authenticated",BORRA,altaBorrada);
+  await as("authenticated",BORRA,()=>query("delete from public.eventos where id=$1",[opBorrado]));
+  await as("authenticated",BORRA,()=>expectError(altaBorrada,'23505','operacion de evento borrado encuentra tombstone y no recrea'));
+  check(!(await query("select id from public.eventos where id=$1",[opBorrado])).rowCount && !(await jobs(opBorrado)).length,"tombstone revierte recreacion y job completos");
 
-  // Paginacion de verdad: 1007 seguidores, mas del default REST y de un bloque worker.
+  // Paginacion de verdad: 1007 personas que van, mas del default REST y de un bloque worker.
   await query("update public.avisos_jobs set estado='obsoleto',expandido=true");
   await query("update public.avisos_entregas set estado='descartada',lease_hasta=null");
   const MASS=randomUUID(); await query("insert into auth.users(id,email) values($1,'outbox-mass@local.test')",[MASS]);
-  const place=(await as("authenticated",MASS,()=>query("insert into public.lugares(nombre,tipo,lat,lng,creado_por) values('Outbox grande','foro',22,-100,auth.uid()) returning id"))).rows[0].id;
+  const place=(await as("authenticated",MASS,()=>query("insert into public.lugares(nombre,tipo,lat,lng,creado_por,zona) values('Outbox grande','foro',22,-100,auth.uid(),$1) returning id",[ZONA]))).rows[0].id;
   const ids=Array.from({length:1007},()=>randomUUID());
   await query("insert into auth.users(id,email) select u,u::text||'@local.test' from unnest($1::uuid[]) u",[ids]);
   await query("update public.perfiles set avisos_push=true where id=any($1::uuid[])",[ids]);
   await suscribir(query, ids, "masa");
-  await query("insert into public.seguimientos(usuario_id,lugar_id) select u,$2 from unnest($1::uuid[]) u",[ids,place]);
   const massPayload={...capPayload,lugar_id:place,sitio_texto:null,inicio:new Date(Date.now()+7200000).toISOString()};
   const mass=(await as("authenticated",MASS,()=>query(rpcSql,[null,JSON.stringify(massPayload),'null','[]',null,randomUUID()]))).rows[0].r.id;
+  await query("insert into public.asistencias(usuario_id,evento_id,estado) select u,$2,'voy' from unnest($1::uuid[]) u",[ids,mass]);
+  const mudar = async (sede) => { const r=await revisionDe(mass); return as("authenticated",MASS,()=>query(rpcSql,[mass,JSON.stringify({...massPayload,lugar_id:null,sitio_texto:sede}),'null','[]',r,randomUUID()])); };
+  await mudar('Primera sede');
   await expandir();
   const massJob=(await jobs(mass))[0];
   check((await query("select count(*)::int as n from public.avisos_entregas where job_id=$1",[massJob.id])).rows[0].n===1007,"paginacion procesa los 1007 sin truncar ni duplicar");
@@ -224,8 +225,9 @@ export async function run({ as, query, check, expectError, connection }) {
   const tooOld=await tomar();
   await query("update public.avisos_entregas set primer_intento=clock_timestamp()-interval '24 hours' where id=$1",[tooOld.id]);
   check(await autorizar(tooOld)===null,"no reenvia fuera de la retencion de idempotencia");
-  // Correccion sin cambiar inicio: recuperar solo canales que no empezaron HTTP.
-  await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$2,'voy'),($3,$2,'voy')",[USER,mass,OTHER]);
+  // Correccion sin cambiar inicio: el recordatorio se rehace, uno por persona.
+  await query("delete from public.asistencias where evento_id=$1",[mass]);
+  await voyDesdeAyer(mass,USER,OTHER);
   await query("update public.perfiles set avisos_correo=true,avisos_push=true where id=any($1::uuid[])",[[USER,OTHER]]);
   await servicio("select public.avisos_recordatorios()"); await servicio("select public.avisos_recordatorios()");
   check((await jobs(mass)).filter(j=>j.tipo==='recordatorio').length===1,"cron repetido deja un solo recordatorio por inicio");
@@ -235,15 +237,14 @@ export async function run({ as, query, check, expectError, connection }) {
   check(beforeRec.length===4 && beforeRec.every(d=>d.canal==='push'),"recordatorio separa endpoints tambien, sin correo");
   await query("update public.avisos_entregas set estado='enviada',primer_intento=clock_timestamp() where job_id=$1 and usuario_id=$2 and endpoint like '%outbox3'",[rec.id,USER]);
   await query("update public.avisos_entregas set primer_intento=clock_timestamp() where job_id=$1 and endpoint like '%outbox1'",[rec.id]);
-  const massRev=(await query("select actualizado_en::text as r from public.eventos where id=$1",[mass])).rows[0].r;
-  await as("authenticated",MASS,()=>query(rpcSql,[mass,JSON.stringify({...massPayload,lugar_id:null,sitio_texto:'Otra sede'}),'null','[]',massRev,randomUUID()]));
+  await mudar('Otra sede');
   await servicio("select public.avisos_recordatorios()"); await servicio("select public.avisos_recordatorios()");
   await expandir();
   const recs=(await jobs(mass)).filter(j=>j.tipo==='recordatorio');
   check(recs.length===2 && recs[0].estado==='obsoleto',"sede corregida genera un solo recordatorio de reemplazo");
   const afterRec=(await query("select * from public.avisos_entregas where job_id=$1",[recs[1].id])).rows;
-  check(afterRec.length===2 && afterRec.some(d=>d.usuario_id===OTHER && d.endpoint.endsWith('outbox-other')) && afterRec.some(d=>d.endpoint.endsWith('outbox2')),
-    "reemplazo no repite push aceptado ni push con ACK incierto, conserva canales sin intento");
+  check(afterRec.length===1 && afterRec[0].usuario_id===OTHER && afterRec[0].endpoint.endsWith('outbox-other'),
+    "reemplazo no repite a quien ya le llego (o pudo llegarle) en alguno de sus aparatos; a quien no, si (OL-549: uno por persona)");
   // Compatibilidad de snapshot con la columna posterior de Terra; DDL solo en
   // transaccion revertida si este banco aun no carga 181600.
   await query('begin');
@@ -261,6 +262,8 @@ export async function run({ as, query, check, expectError, connection }) {
   const EXIT=randomUUID();
   await query("insert into auth.users(id,email) values($1,'outbox-borrada@local.test')",[EXIT]);
   const owned=(await as('authenticated',EXIT,()=>query(rpcSql,[null,JSON.stringify(capPayload),'null','[]',null,randomUUID()]))).rows[0].r.id;
+  const ownedRev=await revisionDe(owned);
+  await as('authenticated',EXIT,()=>query(rpcSql,[owned,JSON.stringify({...capPayload,inicio:nuevos.inicio}),'null','[]',ownedRev,randomUUID()]));
   const ownedJob=(await jobs(owned))[0];
   await query("insert into public.avisos_entregas(job_id,usuario_id,canal,cuerpo) values($1,$2,'correo','cuerpo personal')",[massJob.id,EXIT]);
   await as('authenticated',EXIT,()=>query('select public.borrar_mi_cuenta()'));
@@ -272,10 +275,10 @@ export async function run({ as, query, check, expectError, connection }) {
   const meta=(await query("select prosecdef,proconfig from pg_proc where pronamespace='public'::regnamespace and proname like 'avisos_%'")).rows;
   check(meta.every(m=>m.proconfig?.includes('search_path=""')),"todas las funciones de cola tienen path fijo");
   await correcciones({ as, query, check, connection });
-  console.log('Outbox: contratos SQL, paginacion, cuota y leases probados sin proveedores');
+  console.log('Outbox: contratos SQL, paginacion y leases probados sin proveedores');
 }
 
-// Cada escenario usa audiencia propia; no modifica cuotas ni datos de otros bancos.
+// Un cambio que se corrige antes de salir. Cada escenario usa audiencia propia; no modifica datos de otros bancos.
 async function correcciones({ as, query, check, connection }) {
   await query("update public.avisos_jobs set estado='obsoleto',expandido=true");
   await query("update public.avisos_entregas set estado='descartada',lease_hasta=null");
@@ -290,87 +293,91 @@ async function correcciones({ as, query, check, connection }) {
   const autorizar = async c => (await servicio('select public.avisos_autorizar($1,$2) as r',[c.id,c.token])).rows[0].r;
   const preparar = async c => (await servicio("select public.avisos_preparar($1,$2,'cuerpo de prueba') as r",[c.id,c.token])).rows[0].r;
   const terminar = async (c, resultado='enviada') => (await servicio("select public.avisos_terminar($1,$2,$3,'prueba') as r",[c.id,c.token,resultado])).rows[0].r;
-  const altas = async id => (await query("select * from public.avisos_jobs where evento_id=$1 and tipo='nuevo_evento' order by creado_en,id",[id])).rows;
-  const vigentes = async id => (await altas(id)).filter(j=>['pendiente','activo'].includes(j.estado));
+  const cambios = async id => (await query("select * from public.avisos_jobs where evento_id=$1 and tipo='cambio' order by creado_en,id",[id])).rows;
+  const vigentes = async id => (await cambios(id)).filter(j=>['pendiente','activo'].includes(j.estado));
   const entregas = async id => (await query('select * from public.avisos_entregas where job_id=$1',[id])).rows;
+  const apartar = async id => {
+    await query("update public.avisos_jobs set estado='obsoleto',expandido=true where evento_id=$1",[id]);
+    await query("update public.avisos_entregas set estado='descartada',lease_hasta=null where job_id in (select id from public.avisos_jobs where evento_id=$1)",[id]);
+  };
   async function fixture(n=1) {
     const author=randomUUID(), id=randomUUID(), users=Array.from({length:n},()=>randomUUID());
     await query("insert into auth.users(id,email) select u,u::text||'@local.test' from unnest($1::uuid[]) u",[[author,...users]]);
     await query('update public.perfiles set avisos_correo=true,avisos_push=true where id=any($1::uuid[])',[users]);
     await suscribir(query, users, 'correccion');
-    const artist=(await as('authenticated',author,()=>query("insert into public.artistas(nombre,disciplina,creado_por) values($1,'musica',auth.uid()) returning id",['Correccion '+author]))).rows[0].id;
-    await query('insert into public.seguimientos(usuario_id,artista_id) select u,$2 from unnest($1::uuid[]) u',[users,artist]);
-    const data={titulo:'Anuncio pendiente',ciudad:'Outbox',inicio:new Date(Date.now()+7200000).toISOString(),zona:'America/Mexico_City',
+    const data={titulo:'Cambio pendiente',ciudad:'Outbox',inicio:new Date(Date.now()+7200000).toISOString(),zona:ZONA,
       sitio_texto:'Sede',sitio_direccion:'Direccion inicial',sitio_lat:22.15,sitio_lng:-100.98,sitio_reservado:false};
-    const who=JSON.stringify([{id:artist,nombre:'Correccion'}]);
-    await as('authenticated',author,()=>query(rpc,[null,JSON.stringify(data),null,who,null,id]));
-    const editArgs = async (patch={}, privado=null) => [id,JSON.stringify({...data,...patch}),privado && JSON.stringify(privado),who,
-      (await query('select actualizado_en::text as r from public.eventos where id=$1',[id])).rows[0].r,randomUUID()];
-    const edit = async (patch={}, privado=null) => { const args=await editArgs(patch,privado); return as('authenticated',author,()=>query(rpc,args)); };
-    return {author,id,users,data,who,edit,editArgs};
+    await as('authenticated',author,()=>query(rpc,[null,JSON.stringify(data),null,'[]',null,id]));
+    await query("insert into public.asistencias(usuario_id,evento_id,estado) select u,$2,'voy' from unnest($1::uuid[]) u",[users,id]);
+    let actual=data;
+    const edit = async (patch={}, privado=null) => {
+      actual={...actual,...patch};
+      const args=[id,JSON.stringify(actual),privado && JSON.stringify(privado),'[]',(await query('select actualizado_en::text as r from public.eventos where id=$1',[id])).rows[0].r,randomUUID()];
+      return as('authenticated',author,()=>query(rpc,args));
+    };
+    return {author,id,users,edit};
   }
+  const TRES_HORAS=()=>({inicio:new Date(Date.now()+10800000).toISOString()});
+
   for (const materializado of [false,true]) {
     const f=await fixture();
+    await f.edit(TRES_HORAS());
     if(materializado) await expandir();
     await f.edit({sitio_direccion:'Direccion corregida'});
     await expandir();
     const live=await vigentes(f.id);
-    check(live.length===1,`corregir ${materializado?'despues':'antes'} de expandir conserva un anuncio inicial vigente`);
-    if(live.length) {
-      const ds=await entregas(live[0].id);
-      check(ds.length===1 && ds[0].usuario_id===f.users[0] && live[0].contenido.sitio_direccion==='Direccion corregida',
-        'seguidor sin Voy recibe anuncio con direccion vigente');
-      const c=await tomar();
-      check(c && (await autorizar(c))?.evento.sitio_direccion==='Direccion corregida','anuncio corregido autorizable antes de HTTP');
-      if(c) await servicio("select public.avisos_terminar($1,$2,'enviada','prueba')",[c.id,c.token]);
-    }
+    check(live.length===1 && live[0].cuando && live[0].donde,`dos cambios seguidos, ${materializado?'despues':'antes'} de expandir el primero: uno solo, que dice los dos`,live);
+    const ds=await entregas(live[0].id);
+    check(ds.length===1 && ds[0].usuario_id===f.users[0] && live[0].contenido.sitio_direccion==='Direccion corregida','sale con la direccion vigente');
+    const c=await tomar(), dado=c && await autorizar(c);
+    check(dado?.evento.sitio_direccion==='Direccion corregida' && dado.cambio==='ambos','autorizable antes de HTTP');
+    if(c) await terminar(c);
+    // El primero ya salió: el siguiente dice solo lo suyo.
+    await f.edit({sitio_direccion:'Direccion de despues'});
+    const despues=(await vigentes(f.id))[0];
+    check(despues.donde && !despues.cuando,'un cambio que ya salió no se repite en el siguiente',despues);
+    await apartar(f.id);
   }
 
-  // El primer bloque puede haberse expandido antes de la correccion; el cursor
-  // anterior no es una frontera de audiencia para el anuncio de reemplazo.
+  // El primer bloque puede haberse expandido antes de la correccion; el cursor anterior no es una frontera de audiencia para el de reemplazo.
   const parcial=await fixture(101);
+  await parcial.edit(TRES_HORAS());
   await servicio('select public.avisos_expandir() as r');
-  const viejaParcial=(await altas(parcial.id))[0];
-  check((await entregas(viejaParcial.id)).length===100 && !viejaParcial.expandido,
-    'la prueba deja una alta parcialmente expandida');
+  const viejo=(await cambios(parcial.id))[0];
+  check((await entregas(viejo.id)).length===100 && !viejo.expandido,'la prueba deja un cambio parcialmente expandido');
   await parcial.edit({sitio_direccion:'Direccion tras primer bloque'});
   await expandir();
-  const altaParcial=(await vigentes(parcial.id))[0];
-  check(altaParcial && (await entregas(altaParcial.id)).length===101 && altaParcial.expandido,
-    'correccion despues de expansion parcial conserva toda la audiencia sin cursor truncado');
-  await query("update public.avisos_jobs set estado='obsoleto',expandido=true where evento_id=$1",[parcial.id]);
-  await query("update public.avisos_entregas set estado='descartada',lease_hasta=null where job_id in (select id from public.avisos_jobs where evento_id=$1)",[parcial.id]);
+  const nuevo=(await vigentes(parcial.id))[0];
+  check(nuevo && nuevo.cuando && nuevo.donde && (await entregas(nuevo.id)).length===101 && nuevo.expandido,'correccion despues de expansion parcial conserva toda la audiencia sin cursor truncado');
+  check((await query("select count(distinct usuario_id)::int as n from public.novedades where evento_id=$1",[parcial.id])).rows[0].n===101,'y el cambio queda en las Novedades de todos');
+  await apartar(parcial.id);
 
-  // Un canal cuya confirmacion ya pudo perderse no se vuelve a abrir, pero los
-  // demas destinatarios y canales pendientes reciben el anuncio vigente.
+  // A una persona ya le salió el primero; a la otra no: el segundo dice los dos, para que nadie se quede sin saberlo.
   const repetida=await fixture(2);
+  await repetida.edit(TRES_HORAS());
   await expandir();
-  const altaOriginal=(await altas(repetida.id))[0];
-  const originalCorreo=(await query("select id from public.avisos_entregas where job_id=$1 and usuario_id=$2 and canal='push'",[altaOriginal.id,repetida.users[0]])).rows[0].id;
-  await query("update public.avisos_entregas set disponible=clock_timestamp()+interval '1 hour' where job_id=$1 and id<>$2",[altaOriginal.id,originalCorreo]);
+  const original=(await cambios(repetida.id))[0];
+  const primera=(await query("select id from public.avisos_entregas where job_id=$1 and usuario_id=$2",[original.id,repetida.users[0]])).rows[0].id;
+  await query("update public.avisos_entregas set disponible=clock_timestamp()+interval '1 hour' where job_id=$1 and id<>$2",[original.id,primera]);
   const reclamado=await tomar();
-  check(reclamado?.id===originalCorreo && (await autorizar(reclamado)) !== null && (await preparar(reclamado)) !== null,
-    'lease prepara el primer cuerpo antes de una correccion');
+  check(reclamado?.id===primera && (await autorizar(reclamado)) !== null && (await preparar(reclamado)) !== null,'lease prepara el primer cuerpo antes de una correccion');
   await terminar(reclamado);
   await repetida.edit({sitio_direccion:'Direccion dos'});
   await repetida.edit({sitio_direccion:'Direccion tres'});
   await expandir();
-  const altaFinal=(await vigentes(repetida.id))[0];
-  const finales=await entregas(altaFinal.id);
-  check((await altas(repetida.id)).filter(j=>j.estado==='obsoleto').length===1 && altaFinal.contenido.sitio_direccion==='Direccion tres',
-    'cambios repetidos dejan una sola alta vigente con el ultimo snapshot');
-  check(finales.length===1 && finales[0].usuario_id===repetida.users[1],
-    'alta de reemplazo no duplica el canal aceptado y conserva el otro seguidor');
+  const final=(await vigentes(repetida.id))[0];
+  check((await cambios(repetida.id)).filter(j=>j.estado==='obsoleto').length===2 && final.cuando && final.donde && final.contenido.sitio_direccion==='Direccion tres',
+    'cambios repetidos dejan uno solo vigente con lo ultimo');
+  check((await entregas(final.id)).length===2,'y llega a las dos personas');
   await expandir();
-  check((await entregas(altaFinal.id)).length===1,'reexpandir una correccion idempotente no duplica entregas');
-  await query("update public.avisos_jobs set estado='obsoleto',expandido=true where evento_id=$1",[repetida.id]);
-  await query("update public.avisos_entregas set estado='descartada',lease_hasta=null where job_id in (select id from public.avisos_jobs where evento_id=$1)",[repetida.id]);
+  check((await entregas(final.id)).length===2,'reexpandir no duplica entregas');
+  await apartar(repetida.id);
 
-  // Preparar sostiene un lock compartido. La correccion espera ese punto de
-  // incertidumbre y, al completar, el claim viejo ya no puede volver a enviar.
+  // Preparar sostiene un lock compartido. La correccion espera ese punto de incertidumbre y, al completar, el claim viejo ya no puede volver a enviar.
   const carrera=await fixture();
+  await carrera.edit(TRES_HORAS());
   await expandir();
-  const carreraJob=(await altas(carrera.id))[0];
+  const carreraJob=(await cambios(carrera.id))[0];
   const carreraEntrega=(await entregas(carreraJob.id))[0];
   await query("update public.avisos_entregas set disponible=clock_timestamp()+interval '1 hour' where estado='pendiente' and id<>$1",[carreraEntrega.id]);
   const carreraClaim=await tomar();
@@ -398,50 +405,22 @@ async function correcciones({ as, query, check, connection }) {
   check((await autorizar(carreraClaim))===null,'claim preparado antes de correccion queda invalidado antes de HTTP');
   await expandir();
   const carreraNueva=(await vigentes(carrera.id))[0];
-  const carreraEntregas=await entregas(carreraNueva.id);
-  const carreraIncierta=(await query('select primer_intento is not null as r from public.avisos_entregas where id=$1',[carreraEntrega.id])).rows[0].r;
-  check(carreraEntregas.length===0 && carreraIncierta,
-    'reemplazo no duplica un canal ya incierto por carrera de lease',{entregas:carreraEntregas.length,incierta:carreraIncierta});
+  check((await entregas(carreraNueva.id)).length===1 && carreraNueva.contenido.sitio_direccion==='Direccion concurrente','y el cambio nuevo sale con lo ultimo');
+  await apartar(carrera.id);
 
   const reservado=await fixture();
-  await expandir();
   const privado={direccion:'Direccion solo privada',lat:22.16,lng:-100.99,indicaciones:'No divulgar',revelar_desde:new Date(Date.now()+3600000).toISOString()};
   await reservado.edit({sitio_reservado:true,sitio_direccion:null,sitio_lat:null,sitio_lng:null,sitio_revelar_desde:privado.revelar_desde},privado);
   await expandir();
-  const altaReservada=(await vigentes(reservado.id))[0];
-  check(altaReservada && altaReservada.contenido.sitio_reservado && altaReservada.contenido.sitio_direccion===null
-    && !JSON.stringify(altaReservada.contenido).includes(privado.direccion) && (await entregas(altaReservada.id)).length===1,
-    'correccion a sitio reservado conserva anuncio inicial sin filtrar direccion privada');
-
-  const cuota=await fixture();
-  const nuevos=Array.from({length:3},()=>randomUUID());
-  for(const id of nuevos) await as('authenticated',cuota.author,()=>query(rpc,[null,JSON.stringify(cuota.data),null,cuota.who,null,id]));
-  const suprimido=nuevos.at(-1);
-  const revisionSuprimida=(await query('select actualizado_en::text as r from public.eventos where id=$1',[suprimido])).rows[0].r;
-  await as('authenticated',cuota.author,()=>query(rpc,[suprimido,JSON.stringify({...cuota.data,sitio_direccion:'Direccion de alta suprimida'}),null,cuota.who,revisionSuprimida,randomUUID()]));
-  check((await altas(suprimido)).length===1 && (await altas(suprimido))[0].estado==='suprimido',
-    'corregir una alta suprimida por cuota no revive ni reemplaza el anuncio');
-
-  const recordatorio=await fixture();
-  await expandir();
-  await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$2,'voy')",[recordatorio.users[0],recordatorio.id]);
-  await servicio('select public.avisos_recordatorios()');
-  await expandir();
-  const recordatorioOriginal=(await query("select * from public.avisos_jobs where evento_id=$1 and tipo='recordatorio'",[recordatorio.id])).rows[0];
-  await query("update public.avisos_entregas set estado='enviada',primer_intento=clock_timestamp() where job_id=$1",[recordatorioOriginal.id]);
-  await recordatorio.edit({sitio_direccion:'Direccion con recordatorio'});
-  await servicio('select public.avisos_recordatorios()');
-  await expandir();
-  const recordatorios=(await query("select * from public.avisos_jobs where evento_id=$1 and tipo='recordatorio' order by creado_en,id",[recordatorio.id])).rows;
-  const recordatorioNuevo=recordatorios.at(-1);
-  const altaConRecordatorio=(await vigentes(recordatorio.id))[0];
-  check(recordatorios.length===2 && recordatorios[0].estado==='obsoleto' && (await entregas(recordatorioNuevo.id)).length===0
-    && (await entregas(altaConRecordatorio.id)).length===1,
-    'recordatorio reemplazado no bloquea ni duplica el anuncio inicial corregido');
+  const cambioReservado=(await vigentes(reservado.id))[0];
+  check(cambioReservado && cambioReservado.contenido.sitio_reservado && cambioReservado.contenido.sitio_direccion===null
+    && !JSON.stringify(cambioReservado.contenido).includes(privado.direccion) && (await entregas(cambioReservado.id)).length===1,
+    'cambio a sitio reservado sale sin filtrar direccion privada');
 
   const borrado=await fixture();
+  await borrado.edit(TRES_HORAS());
   await expandir();
   await as('authenticated',borrado.author,()=>query('delete from public.eventos where id=$1',[borrado.id]));
   await expandir();
-  check((await altas(borrado.id)).length===0,'evento borrado no revive anuncios iniciales ni reemplazos');
+  check((await cambios(borrado.id)).length===0,'evento borrado no revive avisos');
 }

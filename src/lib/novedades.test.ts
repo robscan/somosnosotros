@@ -27,6 +27,17 @@ describe("novedades", () => {
       expect(agruparNovedades(lista, AHORA)[0].novedades.map((x) => x.clave)).toEqual(["hoy-a", "hoy-c", "hoy-b"]);
     }
   });
+  it("OL-549: arriba, lo nuevo de lo que sigues que no has visto, en el orden del aviso y aunque sea de hace días; lo demás, por día", () => {
+    const g = agruparNovedades([
+      n("hoy-vas", "2026-09-15T06:00:00Z", { tipo: "hoy", nueva: true }),
+      n("nuevo-b", "2026-09-15T14:00:00Z", { nueva: true, orden: 3 }),
+      n("nuevo-visto", "2026-09-15T13:00:00Z", { orden: 2 }),
+      n("nuevo-a", "2026-09-04T20:00:00Z", { nueva: true, orden: 1 }),
+      n("cambio", "2026-09-14T20:00:00Z", { tipo: "cambio", nueva: true }),
+    ], AHORA);
+    expect(g.map((x) => [x.titulo, x.novedades.map((y) => y.clave)])).toEqual([["Nuevo de lo que sigues", ["nuevo-a", "nuevo-b"]], ["Hoy", ["nuevo-visto", "hoy-vas"]], ["Ayer", ["cambio"]]]);
+    expect(agruparNovedades([n("nuevo-visto", "2026-09-15T13:00:00Z")], AHORA).map((x) => x.titulo)).toEqual(["Hoy"]); // ya vistas, como siempre
+  });
   it("escribe quién más va y sabe qué es nuevo", () => {
     expect(queJuntos(["Ana", "Luis"])).toBe("Van a lo mismo · Ana y Luis");
     expect(queJuntos(["Ana", "Luis", "Pepe", "Mar"])).toBe("Van a lo mismo · Ana, Luis y 2 más");

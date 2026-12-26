@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoDeFinde, contenidoPush, contenidoPushAdmin, cuerpoPush, LARGO_CUERPO, LARGO_TITULO, lotes, recortar, pendientesDeAviso, superoTopeAvisos, TOPE_AVISOS_POR_AUTOR_DIA, ventanaRecordatorio, type Canales, type EventoParaAviso } from "./avisos";
+import { avisoDeFinde, avisoDeResumen, contenidoPush, contenidoPushAdmin, cuerpoPush, LARGO_CUERPO, LARGO_TITULO, lotes, recortar, pendientesDeAviso, type Canales, type EventoParaAviso } from "./avisos";
 
 // "ahora" fijo para que los textos con fecha no dependan del día en que corre la prueba.
 const AHORA = new Date("2026-09-19T16:00:00Z"); // sábado 19 sep 2026, 10:00 hora de la ciudad
@@ -25,29 +25,6 @@ describe("lotes", () => {
   });
   it("lista vacía: sin lotes", () => {
     expect(lotes([], 10)).toEqual([]);
-  });
-});
-
-describe("superoTopeAvisos", () => {
-  it("no pasa el tope con 0, 1, 2 o 3 eventos en 24 h", () => {
-    expect(superoTopeAvisos(0)).toBe(false);
-    expect(superoTopeAvisos(TOPE_AVISOS_POR_AUTOR_DIA)).toBe(false);
-  });
-  it("pasa el tope a partir del cuarto evento (con el tope por defecto, 3)", () => {
-    expect(superoTopeAvisos(TOPE_AVISOS_POR_AUTOR_DIA + 1)).toBe(true);
-  });
-  it("admite un tope distinto al por defecto", () => {
-    expect(superoTopeAvisos(5, 10)).toBe(false);
-    expect(superoTopeAvisos(11, 10)).toBe(true);
-  });
-});
-
-describe("ventanaRecordatorio", () => {
-  it("va de ahora a dentro de `horas`, en ISO", () => {
-    expect(ventanaRecordatorio(24, AHORA)).toEqual({ desde: "2026-09-19T16:00:00.000Z", hasta: "2026-09-20T16:00:00.000Z" });
-  });
-  it("con 1 hora, la ventana es corta", () => {
-    expect(ventanaRecordatorio(1, AHORA)).toEqual({ desde: "2026-09-19T16:00:00.000Z", hasta: "2026-09-19T17:00:00.000Z" });
   });
 });
 
@@ -212,5 +189,48 @@ describe("OL-547: el aviso «Tu fin de semana»", () => {
   });
   it("abre Inicio en su ciudad con esos tres, y dice de qué aviso viene", () => {
     expect(avisoDeFinde(ejemplo, "app", "j").url).toBe("https://somosnosotros.org/?ciudad=san-luis-potosi&ver=tu-fin-de-semana&desde=aviso&tipo=fin_de_semana");
+  });
+});
+
+describe("OL-549: el aviso de lo nuevo de lo que sigues", () => {
+  // Lunes 5 de octubre de 2026, 9 am del centro de México.
+  const LUNES = new Date("2026-10-05T15:00:00Z");
+  const danzon = evento({ id: "danzon", titulo: "Noche de danzón", inicio: "2026-10-10T02:00:00Z", lugar: { nombre: "Teatro de la Paz", portada: null } });
+  const resumen = (primero: EventoParaAviso & { descripcion?: string | null }, cuantos: number, motivo = "lugar:Teatro de la Paz") =>
+    ({ eventos: Array.from({ length: cuantos }, (_, i) => ({ id: String(i), titulo: `Evento ${i}`, inicio: primero.inicio })), primero: { evento: primero, motivo } });
+  it("varios: cuántos son, el que empieza antes y cuántos más; abre Novedades", () => {
+    const a = avisoDeResumen(resumen(danzon, 3), "app", "j1", LUNES), w = avisoDeResumen(resumen(danzon, 3), "web", "j1", LUNES);
+    for (const x of [a, w]) expect([x.titulo, x.cuerpo, x.url, x.subtitulo || null]).toEqual(["3 nuevos de lo que sigues", "Noche de danzón · Teatro de la Paz · vie 9 · 8 pm, y 2 más",
+      "https://somosnosotros.org/novedades?desde=aviso&tipo=resumen", null]);
+    expect([a.tag, a.hilo, w.tag, w.aviso]).toEqual(["aviso-j1", "lo-nuevo", "lo-nuevo", "j1"]);
+    expect(avisoDeResumen(resumen(danzon, 2), "app", "j1", LUNES).cuerpo).toMatch(/, y 1 más$/);
+  });
+  it("uno solo: el aviso de ese evento, como siempre, con su razón y la descripción", () => {
+    const uno = { ...danzon, descripcion: "Baile de salón con orquesta" };
+    const a = avisoDeResumen(resumen(uno, 1), "app", "j1", LUNES);
+    expect(a).toEqual({ titulo: "Noche de danzón", subtitulo: "Nuevo en Teatro de la Paz", cuerpo: "vie 9 · 8 pm · Baile de salón con orquesta",
+      url: "https://somosnosotros.org/eventos/danzon?desde=aviso&tipo=nuevo", tag: "aviso-j1", hilo: "evento-danzon" });
+    expect(avisoDeResumen(resumen(uno, 1, "artista:Luna Hermoso"), "app", "j1", LUNES)).toMatchObject({ subtitulo: "De Luna Hermoso, a quien sigues", cuerpo: "vie 9 · 8 pm · Teatro de la Paz" });
+    // Un festival sin lugar propio que le toca por el lugar de un acto dice ese lugar; un nombre con dos puntos sale entero.
+    expect(avisoDeResumen(resumen({ ...uno, lugar: null, sitio_texto: "Varias sedes" }, 1), "app", "j1", LUNES).subtitulo).toBe("Nuevo en Teatro de la Paz");
+    expect(avisoDeResumen(resumen(uno, 1, "lugar:Foro: la nave"), "app", "j1", LUNES).subtitulo).toBe("Nuevo en Foro: la nave");
+  });
+  it("lo que ya abrió dice hasta cuándo; lo de hoy, «hoy a las…» a media frase", () => {
+    const expo = evento({ ...danzon, titulo: "Reflejo atemporal", inicio: "2026-10-01T06:00:00Z", fin: "2026-10-19T05:59:00Z" });
+    expect(avisoDeResumen(resumen(expo, 4), "app", "j", LUNES).cuerpo).toBe("Reflejo atemporal · Teatro de la Paz · hasta el dom 18, y 3 más");
+    expect(avisoDeResumen(resumen({ ...danzon, inicio: "2026-10-06T02:00:00Z" }, 2), "app", "j", LUNES).cuerpo).toBe("Noche de danzón · Teatro de la Paz · hoy a las 8 pm, y 1 más");
+  });
+  it("nombres largos: el del primero a 34 letras, el lugar cede y la fecha y cuántos más salen enteros, siempre en 110", () => {
+    const largo = { titulo: "Festival Internacional de Danza Contemporánea Lila López: función de clausura", lugar: { nombre: "Centro de las Artes de San Luis Potosí Centenario, Teatro Polivalente", portada: null } };
+    const a = avisoDeResumen(resumen(evento({ ...danzon, ...largo }), 12), "app", "j", LUNES);
+    expect(a.cuerpo).toBe("Festival Internacional de Danza… · Centro de las Artes de San Luis Potosí… · vie 9 · 8 pm, y 11 más");
+    // Lo más largo que puede ser: de un año a otro, cien nuevos y ningún espacio donde cortar.
+    const peor = evento({ ...danzon, titulo: "a".repeat(120), inicio: "2027-12-18T06:00:00Z", fin: "2028-01-31T05:59:00Z", lugar: { nombre: "b".repeat(120), portada: null } });
+    for (const x of [a, avisoDeResumen(resumen(peor, 101), "app", "j", LUNES), avisoDeResumen(resumen(peor, 101), "web", "j", LUNES)]) {
+      expect(x.titulo.length).toBeLessThanOrEqual(LARGO_TITULO);
+      expect(x.cuerpo.length).toBeLessThanOrEqual(LARGO_CUERPO);
+      expect(x.cuerpo.split(" · ")[0].length).toBeLessThanOrEqual(34);
+    }
+    expect(avisoDeResumen(resumen(peor, 101), "web", "j", LUNES).cuerpo).toMatch(/^a{33}… · b+… · del .+ al .+, y 100 más$/);
   });
 });

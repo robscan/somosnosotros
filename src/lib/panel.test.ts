@@ -447,7 +447,7 @@ describe("aportes de la semana (OL-326): Voy / Me interesa y primera vez que pub
 
 describe("Avisos abiertos (OL-480)", () => {
   const datos = { mandados: 48, mandados_antes: 40, abiertos: 11, abiertos_antes: 7,
-    tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 11, abiertos: 1 }, cancelado: { mandados: 0, abiertos: 0 }, fin_de_semana: { mandados: 0, abiertos: 0 } },
+    tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 11, abiertos: 1 }, cancelado: { mandados: 0, abiertos: 0 }, fin_de_semana: { mandados: 0, abiertos: 0 }, resumen: { mandados: 0, abiertos: 0 } },
     palancas: { cuentas: 20, mis_planes: 2, lo_que_sigo: 3, mi_fin_de_semana: 15 } };
   it("lee lo que devuelve panel_avisos y rechaza una respuesta a medias", () => {
     expect(leerAvisos(datos)).toEqual(datos);
@@ -463,6 +463,7 @@ describe("Avisos abiertos (OL-480)", () => {
       "«Mis planes» apagada: 2 de 20", "«Lo que sigo» apagada: 3 de 20", "«Mi fin de semana» apagada: 15 de 20"]);
     expect(i.enlace).toBeUndefined();
     expect(i.que).toMatch(/nunca por persona/);
+    expect(indicadorAvisos({ ...datos, tipos: { ...datos.tipos, resumen: { mandados: 6, abiertos: 4 } } }).partes[3]).toBe("Lo nuevo de lo que sigues: 4 de 6"); // OL-549
     expect(indicadorAvisos({ ...datos, mandados: 1 }).base).toBe("de 1 mandado, sin saber quién");
   });
 });
@@ -504,7 +505,7 @@ describe("Esta semana en números (OL-494)", () => {
     expect([uno[0].base, uno[2].base]).toEqual(["cuenta nueva, de 80", "en 1 de 1 lugar"]);
   });
   it("la hoja «Todos los números» no repite lo de arriba (OL-496): cinco, sin Voy y Me interesa ni la agenda", () => {
-    const avisos = { mandados: 48, mandados_antes: 40, abiertos: 11, abiertos_antes: 7, tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 11, abiertos: 1 }, cancelado: { mandados: 0, abiertos: 0 }, fin_de_semana: { mandados: 0, abiertos: 0 } }, palancas: null };
+    const avisos = { mandados: 48, mandados_antes: 40, abiertos: 11, abiertos_antes: 7, tipos: { nuevo: { mandados: 28, abiertos: 8 }, cambio: { mandados: 9, abiertos: 2 }, recordatorio: { mandados: 11, abiertos: 1 }, cancelado: { mandados: 0, abiertos: 0 }, fin_de_semana: { mandados: 0, abiertos: 0 }, resumen: { mandados: 0, abiertos: 0 } }, palancas: null };
     const r = resumen(null);
     const hoja = indicadoresHoja(r, aportesPortada, avisos, HOY);
     expect(hoja.map((i) => i.nombre)).toEqual(["Personas activas", "Coincidencias", "Publica la comunidad", "Primera publicación", "Avisos abiertos"]);

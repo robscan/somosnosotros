@@ -4,9 +4,9 @@ import { descartarSugerencia, ligarExposicionSugerida, publicarExposicionSugerid
 
 // OL-323 (bitácora 352): las acciones de las sugerencias al publicar. La base está simulada: cada `from(tabla)` contesta, en orden, lo que la
 // prueba puso para esa tabla; las funciones de la base se prueban de verdad en `supabase/tests/pg/sugerencias-al-publicar.test.mjs`.
-const m = vi.hoisted(() => ({ rpc: vi.fn(), sesion: vi.fn(), after: vi.fn(), invalidar: vi.fn(), redirect: vi.fn(), respuestas: {} as Record<string, unknown[]>, consultas: [] as { tabla: string; llamadas: [string, unknown[]][] }[] }));
+const m = vi.hoisted(() => ({ rpc: vi.fn(), sesion: vi.fn(), invalidar: vi.fn(), redirect: vi.fn(), respuestas: {} as Record<string, unknown[]>, consultas: [] as { tabla: string; llamadas: [string, unknown[]][] }[] }));
 vi.mock("next/cache", () => ({ revalidatePath: m.invalidar }));
-vi.mock("next/server", () => ({ after: m.after }));
+vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: m.redirect, RedirectType: { replace: "replace" } }));
 vi.mock("@/lib/supabase/sesion", () => ({ sesionOEntrar: m.sesion }));
 vi.mock("@/lib/supabase/servidor", () => ({ clienteServidor: vi.fn(), esAdminDeSesion: vi.fn().mockResolvedValue(false) }));
@@ -138,7 +138,6 @@ describe("aceptar y descartar", () => {
     const r = await publicarExposicionSugerida(ID, { titulo: "Ecos de papel", desde: "2030-11-06", hasta: "2030-11-30", horario: null }, OP);
     expect(r).toEqual({ ok: true, creado: { id: OTRO, href: "/eventos/ecos-de-papel" } });
     expect(m.rpc).toHaveBeenCalledWith("publicar_exposicion_de_inauguracion", { p_inauguracion: ID, p_titulo: "Ecos de papel", p_inicio: "2030-11-06T06:00:00.000Z", p_fin: "2030-12-01T05:59:00.000Z", p_horario: null, p_operacion: OP });
-    expect(m.after).toHaveBeenCalled();
   });
 
   it("sin días, al revés o con un horario ilegible no llega a la base; el error de la base se dice en la sugerencia", async () => {
