@@ -119,11 +119,12 @@ function SelectorCiudad({ ciudad, ciudades, seccion, hrefDe, punto }: Props & { 
   }
   return <>
     <Chip variante="contexto" icono={<IconoPin width={16} height={16} />} fin={<IconoCaret width={12} height={12} />} onClick={() => setAbierta(true)}>{ciudad.nombre}</Chip>
-    {abierta && <HojaCiudades ciudad={ciudad} ciudades={ciudadesDeHoja(ciudad, ciudades, seccion)} seccion={seccion} hrefDe={hrefDe} punto={punto} onCerrar={() => setAbierta(false)} onElegir={elegir} />}
+    {abierta && <HojaCiudades ciudad={ciudad} ciudades={ciudadesDeHoja(ciudad, ciudades, seccion)} seccion={seccion} punto={punto} onCerrar={() => setAbierta(false)} onElegir={elegir} />}
   </>;
 }
 
-function HojaCiudades({ ciudad, ciudades, seccion, punto, onCerrar, onElegir }: Props & { punto: Punto | null; onCerrar: () => void; onElegir: (c: Ciudad) => void }) {
+/** La hoja de ciudades. La abren el chip de la cabecera y, en Ajustes, el renglón «Ciudad» de los avisos (OL-547): qué se hace con la elegida lo dice quien la abre. */
+export function HojaCiudades({ ciudad, ciudades, seccion, punto, onCerrar, onElegir }: Omit<Props, "hrefDe"> & { punto: Punto | null; onCerrar: () => void; onElegir: (c: Ciudad) => void }) {
   const [texto, setTexto] = useState("");
   const [buscando, setBuscando] = useState(false);
   const [concedido, setConcedido] = useState<boolean | null>(null);

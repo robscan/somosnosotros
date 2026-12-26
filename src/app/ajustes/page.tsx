@@ -7,7 +7,9 @@ import { cupoDeCartel } from "@/app/eventos/acciones";
 import { lecturaDeCartelActiva } from "@/lib/cartel";
 import { enmascararCorreo } from "@/lib/comunidad";
 import { textoPendientes } from "@/lib/panel";
-import { usuarioActual } from "@/lib/supabase/servidor";
+import { cargarCiudades } from "@/lib/ciudades";
+import { cargarMisAvisos } from "@/lib/misAvisos";
+import { clienteServidor, usuarioActual } from "@/lib/supabase/servidor";
 import plantilla from "@/components/ui/Plantilla.module.css";
 import AvisosPerfil from "@/app/perfil/AvisosPerfil";
 import ReservaPerfil from "@/app/perfil/ReservaPerfil";
@@ -36,7 +38,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const { perfil } = actual;
   const correo = actual.correo ? enmascararCorreo(actual.correo) : "tu correo";
   // Administración dice lo pendiente (docs/rediseno/19, decisión 12).
-  const [pendientes, cupo] = await Promise.all([perfil.rol === "admin" ? contarPendientes() : null, lecturaDeCartelActiva() ? cupoDeCartel() : null]);
+  const [ciudades, misAvisos, pendientes, cupo] = await Promise.all([cargarCiudades(true), clienteServidor().then(cargarMisAvisos), perfil.rol === "admin" ? contarPendientes() : null, lecturaDeCartelActiva() ? cupoDeCartel() : null]);
   return (
     <main className={plantilla.paginaContenido}>
       <Barra volver={{ href: "/perfil", texto: "Mi perfil" }} />
@@ -61,9 +63,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
         </ul>
 
         <h2>Avisos</h2>
-        <ul className={renglon.tarjeta}>
-          <AvisosPerfil correo={perfil.avisos_correo === true} llavePush={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""} />
-        </ul>
+        <AvisosPerfil elegido={misAvisos} ciudades={ciudades} llavePush={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""} />
 
         <h2>Cuenta</h2>
         <ul className={renglon.tarjeta}>

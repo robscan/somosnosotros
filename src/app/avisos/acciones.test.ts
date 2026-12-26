@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { elegirAvisos } from "./acciones";
+import { elegirAvisos, elegirMisAvisos } from "./acciones";
 
 const mocks = vi.hoisted(() => ({
   cliente: vi.fn(),
   usuario: vi.fn(),
   eq: vi.fn(),
   update: vi.fn(),
+  upsert: vi.fn(),
   invalidar: vi.fn(),
   // `after` (OL-212, tercera vuelta): igual que en perfil/acciones.test.ts — ejecuta el cuerpo al toque para no
   // romper una prueba que solo quiera ver el resultado final, y la prueba nueva comprueba que se llamó a `after`
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.invalidar }));
 vi.mock("next/server", () => ({ after: mocks.despues }));
+vi.mock("@/lib/ciudades", () => ({ cargarCiudades: async () => [{ slug: "san-luis-potosi", nombre: "San Luis Potosí" }, { slug: "guadalajara", nombre: "Guadalajara" }] }));
 vi.mock("@/lib/supabase/servidor", () => ({ clienteServidor: mocks.cliente }));
 
 beforeEach(() => {
@@ -21,7 +23,7 @@ beforeEach(() => {
   mocks.eq.mockResolvedValue({ error: null });
   mocks.update.mockReturnValue({ eq: mocks.eq });
   mocks.usuario.mockResolvedValue({ data: { user: { id: "persona" } } });
-  mocks.cliente.mockResolvedValue({ auth: { getUser: mocks.usuario }, from: () => ({ update: mocks.update }) });
+  mocks.cliente.mockResolvedValue({ auth: { getUser: mocks.usuario }, from: (tabla: string) => (tabla === "avisos_preferencias" ? { upsert: mocks.upsert } : { update: mocks.update }) });
 });
 
 /**
@@ -54,5 +56,33 @@ describe("elegirAvisos", () => {
     expect(mocks.invalidar).toHaveBeenCalledWith("/perfil");
     expect(mocks.invalidar).toHaveBeenCalledWith("/");
     expect(mocks.invalidar).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** elegirMisAvisos (OL-547): las palancas y la ciudad de Ajustes › Avisos. */
+describe("elegirMisAvisos", () => {
+  beforeEach(() => mocks.upsert.mockResolvedValue({ error: null }));
+  it("sin sesión no guarda", async () => {
+    mocks.usuario.mockResolvedValue({ data: { user: null } });
+    expect(await elegirMisAvisos({ mis_planes: false })).toBe(false);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+  it("guarda solo lo que cambió, en la fila de quien tiene la sesión", async () => {
+    expect(await elegirMisAvisos({ lo_que_sigo: false })).toBe(true);
+    expect(mocks.upsert).toHaveBeenCalledWith({ usuario_id: "persona", lo_que_sigo: false, actualizado_en: expect.any(String) }, { onConflict: "usuario_id" });
+  });
+  it("«Mi fin de semana» se enciende con su ciudad, por el nombre de la lista", async () => {
+    expect(await elegirMisAvisos({ mi_fin_de_semana: true, ciudad: "guadalajara" })).toBe(true);
+    expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ mi_fin_de_semana: true, ciudad: "Guadalajara" });
+  });
+  it("una ciudad que no está en la lista, un valor que no es sí o no, o nada: no se guarda", async () => {
+    expect(await elegirMisAvisos({ ciudad: "atlantida" })).toBe(false);
+    expect(await elegirMisAvisos({ mis_planes: "si" } as unknown as { mis_planes: boolean })).toBe(false);
+    expect(await elegirMisAvisos({})).toBe(false);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+  it("si la base falla, lo dice", async () => {
+    mocks.upsert.mockResolvedValue({ error: { message: "x" } });
+    expect(await elegirMisAvisos({ mis_planes: true })).toBe(false);
   });
 });

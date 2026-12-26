@@ -26,8 +26,9 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.nota {
-  padding: 0 14px 10px;
+/* Lo que se dice de un grupo, bajo su tarjeta: por qué no llega ningún aviso, o que no se pudo guardar (OL-547). */
+.pie {
+  padding-left: var(--espacio-1);
   color: var(--texto-suave);
   font-size: var(--letra-sm);
 }
