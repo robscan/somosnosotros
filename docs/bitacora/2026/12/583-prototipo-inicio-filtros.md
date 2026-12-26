@@ -1,7 +1,8 @@
-# 583 · OL-548 y OL-550 · Prototipo «Tu fin de semana y los filtros»: los tres planes viven en Inicio y un filtro se pone y se quita con un toque
+# 583 · OL-548 y OL-550 · Prototipo «Tu fin de semana y los filtros»: los tres planes viven en Inicio y un filtro se pone y se quita con un toque (firmado el 26 de diciembre)
 
 **Fecha:** 2026-12-26. **Rama:** `prototipo-inicio-filtros` (desde `origin/main` `d19d0a31`). **Quién:** el chat que hace de gestor estos días, sin
-agentes. **Sin código de la app ni migración.** **Producción:** solo se leyó, y solo la agenda pública. **Estado:** espera la firma del founder.
+agentes. **Sin código de la app ni migración.** **Producción:** solo se leyó, y solo la agenda pública. **Estado:** **firmado por el founder el
+2026-12-26: «Firmo»** (a la pregunta «¿Firmas el prototipo «Tu fin de semana y los filtros» para empezar con el código, o quieres cambios antes?»).
 
 Entrega: `docs/rediseno/prototipos/inicio-filtros.html` (se abre con doble clic; 1,7 MB, lleva dentro la app, las fotos y la letra), 17 capturas en
 `docs/rediseno/capturas-583/` con `medidas.json`, y los guiones en `scripts/ops/auditoria-ui/`: `prototipo/inicio-filtros-datos.mjs` (la agenda
@@ -51,7 +52,10 @@ Los mismos pasos en los dos teléfonos de la página, con el contador de la prop
   «Filtros».
 - Nada se sale de lado a 320, 390, 700, 1024 ni 1440.
 
-## Por confirmar con el founder (queda así si no dice otra cosa)
+## Por confirmar con el founder
+
+Al firmar no cambió ninguno de estos puntos: quedan como están escritos (se le dijo: «queda así si no dices otra cosa»). El arreglo de «Gratis» se le
+propuso en el mismo mensaje y va con los filtros.
 
 1. **El bloque va antes que «Hoy».** Cambia el orden de Inicio que firmó el 7 de diciembre (bitácora
    [554](554-prototipo-inicio-que-responde.md)).
