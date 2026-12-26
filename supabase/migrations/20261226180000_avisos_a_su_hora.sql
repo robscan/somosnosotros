@@ -635,18 +635,21 @@ begin
   return n;
 end $$;
 
--- Borra lo que se guarda de los avisos de una persona (los tres planes, los trabajos de «Tu fin de semana» y los del resumen, que dicen qué se le avisó) con
--- más de 30 días y dice cuántas filas quitó. La llama una vez al día el servidor (`/api/purgar-sitios-privados`), haya o no a quién avisar. ESTE ES EL
--- ÚNICO SITIO DEL PLAZO: mientras un plan sigue guardado, no se repite (lo nuevo solo mira 14 días atrás).
+-- Borra lo que se guarda de los avisos elegidos de una persona (los tres planes y los trabajos que dicen qué se le avisó: «Tu fin de semana», el resumen y los
+-- de un evento nuevo de antes de OL-549) con más de 30 días, y el registro de antes de la cola (`avisos_enviados`, septiembre, que ya nadie escribe). Dice
+-- cuántas filas quitó. La llama una vez al día el servidor (`/api/purgar-sitios-privados`), haya o no a quién avisar. ESTE ES EL ÚNICO SITIO DEL PLAZO:
+-- mientras un plan sigue guardado, no se repite (lo nuevo solo mira 14 días atrás).
 create or replace function public.avisos_finde_limpiar() returns integer
 language plpgsql security definer set search_path = '' as $$
-declare v_antes timestamptz := clock_timestamp() - interval '30 days'; v_planes integer; v_jobs integer;
+declare v_antes timestamptz := clock_timestamp() - interval '30 days'; v_planes integer; v_jobs integer; v_registro integer;
 begin
   delete from public.avisos_fin_de_semana where creado_en < v_antes;
   get diagnostics v_planes = row_count;
-  delete from public.avisos_jobs where tipo in ('fin_de_semana', 'resumen') and creado_en < v_antes;
+  delete from public.avisos_jobs where tipo in ('fin_de_semana', 'resumen', 'nuevo_evento') and creado_en < v_antes;
   get diagnostics v_jobs = row_count;
-  return v_planes + v_jobs;
+  delete from public.avisos_enviados where enviado_en < v_antes;
+  get diagnostics v_registro = row_count;
+  return v_planes + v_jobs + v_registro;
 end $$;
 
 -- La parte de `avisos_autorizar` para los avisos de una persona (la llama solo ella, con la entrega ya tomada y bloqueada). Si lo que dice dejó de valer y a

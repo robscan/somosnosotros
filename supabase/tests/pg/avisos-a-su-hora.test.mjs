@@ -557,13 +557,22 @@ export async function run({ as, check, connection, expectError, query }) {
     check(typeof panel.tipos.resumen?.mandados === "number", "el panel trae el tipo nuevo", panel.tipos);
     await servicio("select public.avisos_contar_abierto('resumen')");
     check(await uno("select coalesce(sum(n),0)::int as r from public.avisos_abiertos where tipo='resumen'") === 1, "sus abiertos se cuentan con su tipo");
-    // A los 30 días se borra lo que dice qué se le avisó.
+    // A los 30 días se borra lo que dice qué se le avisó de lo que sigue, también lo de antes (un aviso por evento). Lo de sus planes no lo toca.
+    const deAntes = await evento("De hace un mes", await a(9, "20:00"), await a(-1, "10:00"), l);
+    await query(`insert into public.avisos_jobs(evento_id,clave,tipo,revision,vence,estado,expandido,creado_en)
+      select $1,'hace-31-'||t,t,now(),now(),'caducado',true,clock_timestamp()-interval '31 days' from unnest(array['nuevo_evento','cambio']) t`, [deAntes]);
+    await query(`insert into public.avisos_enviados(usuario_id,evento_id,tipo,enviado_en)
+      values($1,$2,'nuevo_evento',clock_timestamp()-interval '31 days'),($1,$2,'recordatorio',clock_timestamp()-interval '29 days')`, [p, deAntes]);
     const guardarHace = (dias) => query(`insert into public.avisos_jobs(usuario_id,clave,tipo,revision,vence,estado,expandido,contenido,creado_en)
       values($1,$2,'resumen',now(),now(),'caducado',true,'{"eventos":[]}',clock_timestamp()-make_interval(days=>$3::int))`, [p, `resumen:hace-${dias}`, dias]);
     await guardarHace(31); await guardarHace(29);
     await servicio("select public.avisos_finde_limpiar()");
     const quedan = (await query("select clave from public.avisos_jobs where usuario_id=$1 and clave like 'resumen:hace-%'", [p])).rows.map((r) => r.clave);
     check(quedan.join() === "resumen:hace-29", "a los 30 días se borran", quedan);
+    const delEvento = (await query("select tipo from public.avisos_jobs where evento_id=$1", [deAntes])).rows.map((r) => r.tipo);
+    check(delEvento.join() === "cambio", "y los de «evento nuevo» de antes, con ellos", delEvento);
+    const registro = (await query("select tipo from public.avisos_enviados where evento_id=$1", [deAntes])).rows.map((r) => r.tipo);
+    check(registro.join() === "recordatorio", "y el registro de antes de la cola, con el mismo plazo", registro);
   }
   await expectError(() => query("insert into public.avisos_jobs(usuario_id,clave,tipo,revision,vence) values(null,'x','resumen',now(),now())"), "23514", "un resumen exige su persona");
   await query("insert into public.avisos_jobs(usuario_id,clave,tipo,revision,vence) values($1,'resumen:doble','resumen',now(),now())", [SIGUE]);
