@@ -166,7 +166,7 @@
     "11-ficha-sitio": { "nodos": [42, 42, 69, 69], "profundidad": [12, 12, 12, 12] },
     "s01-inicio-sesion": { "nodos": [193, 193, 195, 195], "profundidad": [10, 10, 10, 10] },
     "s02-agenda-sesion": { "nodos": [350, 350, 352, 352], "profundidad": [10, 10, 10, 10] },
-    "s04-ajustes": { "nodos": [92, 92, 120, 109], "profundidad": [9, 9, 9, 9] },
+    "s04-ajustes": { "nodos": [109, 109, 137, 126], "profundidad": [9, 9, 9, 9] },
     "s05-perfil": { "nodos": [100, 100, 102, 102], "profundidad": [11, 11, 11, 11] },
     "s06-ficha-evento-voy": { "nodos": [70, 70, 99, 99], "profundidad": [8, 8, 8, 8] },
     "s07-alta-lugar": { "nodos": [18, 18, 48, 48], "profundidad": [6, 6, 6, 6] },

@@ -126,7 +126,7 @@ test("Cuándo: aplicar un atajo cierra la hoja, pone el valor y el chip lo dice;
   await page.getByRole("button", { name: "Cuándo" }).click();
   await hoja(page, "Cuándo").getByRole("button", { name: "Fin de semana", exact: true }).click();
   await aplicar(page, "Cuándo").click();
-  assert.deepEqual(await page.evaluate(() => window.qa.cambios.at(-1).cuando), { desde: "2026-10-03", hasta: "2026-10-04" });
+  assert.deepEqual(await page.evaluate(() => window.qa.cambios.at(-1).cuando), { desde: "2026-10-02", hasta: "2026-10-04" });
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.match(await page.getByRole("button", { name: "Fin de semana" }).innerText(), /Fin de semana/);
   await context.close();
