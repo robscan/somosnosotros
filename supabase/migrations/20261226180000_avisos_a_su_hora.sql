@@ -469,7 +469,7 @@ language sql security definer set search_path='' as $$ select public.avisos_expa
 -- las horas; los turnos (lease) usan siempre el de verdad.
 create function public.avisos_tomar_en(p_ahora timestamptz) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare s smallint; d public.avisos_entregas; t uuid:=gen_random_uuid(); z text;
+declare s smallint; d public.avisos_entregas; t uuid:=gen_random_uuid();
 begin
   if not exists(select 1 from public.avisos_config where id and entregar) then return null; end if;
   update public.avisos_entregas pendiente set estado='caducada',codigo='caducidad',terminado_en=clock_timestamp()
@@ -486,11 +486,11 @@ begin
       and public.avisos_salida(j,p_ahora)<=p_ahora
     order by d0.disponible,d0.id for update of d0 skip locked limit 1;
   if not found then return null; end if;
-  select coalesce(contenido->>'zona','UTC') into z from public.avisos_jobs where id=d.job_id;
   update public.avisos_slots set token=t,vence=clock_timestamp()+interval '90 seconds' where numero=s;
   update public.avisos_entregas set token=t,lease_hasta=clock_timestamp()+interval '90 seconds',intentos=intentos+1,estado='tomada',
-      -- Lo que se escribió ayer («mañana a las 8 pm») se vuelve a escribir hoy.
-      cuerpo=case when (primer_intento at time zone z)::date<(p_ahora at time zone z)::date then null else cuerpo end
+      -- Cada intento escribe su texto con lo de ese momento: lo que ayer era «mañana» hoy es «hoy», y el nombre o el lugar pudieron corregirse. (Repetir el mismo
+      -- solo le hacía falta al correo, que ya no sale.)
+      cuerpo=null
     where id=d.id returning * into d;
   return jsonb_build_object('id',d.id,'token',t,'lease_hasta',d.lease_hasta);
 end $$;
@@ -515,7 +515,7 @@ begin
   -- Ahora se escribe con lo de este momento; si el texto ya estaba escrito, vuelve a la fila para escribirse otra vez.
   if j.estado='activo' and snap is not null and snap is distinct from j.contenido then
     if d.cuerpo is not null then
-      update public.avisos_entregas set estado='pendiente',token=null,lease_hasta=null,cuerpo=null where id=d.id;
+      update public.avisos_entregas set estado='pendiente',token=null,lease_hasta=null where id=d.id;
       update public.avisos_slots set token=null,vence='-infinity' where token=p_token;
       return null;
     end if;

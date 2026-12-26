@@ -17,7 +17,8 @@ que sigues y «Tu fin de semana».
 
 **1. Nada de 9 pm a 9 am.** Una sola función de la base dice a qué hora puede salir un aviso, en la zona del evento (tus planes) o de tu ciudad (lo
 elegido). Se mira al crear el aviso y otra vez al mandarlo, así que un reintento de las 9:10 pm también espera. Un cambio de noche espera a las 9, salvo
-que el evento empiece antes de esa hora (o empezara, antes del cambio): ese sale al momento. «Hoy» y «mañana» se escriben al salir, no al crearse.
+que el evento empiece antes de esa hora (o empezara, antes del cambio): ese sale al momento. El texto se escribe al salir, y otra vez en cada reintento, con
+lo de ese momento: «hoy» es hoy, y si corrigieron el nombre o el lugar, dice el bueno.
 
 **2. El recordatorio, el día a las 9 am**, o la víspera a las 7 pm si empieza antes de las 11 am. Le llega también a quien publicó el evento, si dijo
 «Voy». Uno por persona, evento y hora de inicio. No lo recibe quien dijo «Voy» después de esa hora, ni quien ya lo recibió a la manera de antes, ni se
@@ -34,9 +35,9 @@ mismos aparatos que «Tu fin de semana»: si tienes la app, solo a la app.
 **5. Los topes, en un solo sitio** (`avisos_topes`): un elegido al día y cinco a la semana. Lo de tus planes no cuenta; lo que no llegó a salir, tampoco. El
 jueves, quien tiene «Mi fin de semana» encendida guarda su lugar para las 7 pm; quien no, recibe lo nuevo a las 9.
 
-**6. Novedades enseña lo mismo que contó el aviso.** Abre con el grupo «Nuevo de lo que sigues», en el mismo orden y con su punto. Es una sola regla en la
-base (`lo_nuevo_de`), que usan los dos. Los actos de un festival nuevo cuentan como uno con su festival. Lo nuevo se queda arriba durante la visita,
-también al volver de una ficha.
+**6. Novedades enseña lo mismo que contó el aviso**, y lo de avisos anteriores que no hayas visto. Abre con el grupo «Nuevo de lo que sigues», en el mismo
+orden y con su punto. Es una sola regla en la base (`lo_nuevo_de`), que usan los dos. Los actos de un festival nuevo cuentan como uno con su festival. Lo
+nuevo se queda arriba durante la visita, también al volver de una ficha.
 
 **7. Ajustes** dice debajo de la tarjeta de Avisos: «Nunca de 9 pm a 9 am. Máximo uno al día, sin contar los de tus planes.»
 
@@ -131,8 +132,8 @@ ese momento; si se publica a otra hora, a las 9 del siguiente día de lunes a ju
 
 **Apagar solo lo nuevo de lo que sigues**, sin desplegar: `update public.avisos_config set resumen_desde = null where id;`. Los recordatorios siguen.
 
-**Volver atrás solo el código** (ensayado): salen los avisos ya escritos; uno creado y sin escribir falla ocho veces y no llega; después lo nuevo de lo que
-sigues no avisa y queda en Novedades; los recordatorios siguen a las 9. Para volver del todo hay que volver a crear las funciones de antes.
+**Volver atrás solo el código** (ensayado): lo nuevo de lo que sigues deja de avisar y queda en Novedades (si uno estaba por salir en ese momento, falla ocho
+veces y no llega); los recordatorios siguen a las 9. Para volver del todo hay que volver a crear las funciones de antes.
 **Al revés, el código antes que la migración** (ensayado): no se rompe nada, el servidor deja en cada pasada el mensaje «Lo que sigo» se aplaza y Novedades se
 queda sin lo nuevo de lo que sigues hasta que se aplique.
 
@@ -202,16 +203,18 @@ también esos avisos viejos (no se recuperan; la app ya no los necesita).
 - `npm run inventario`: `inventario: sin novedades`.
 - `npm run medir`: la primera vez falló, `s04-ajustes … 110 nodos, el presupuesto es 109`: es el párrafo de la nota. Se subió 1 en cada ancho, solo en esa
   pantalla. Después, `medidas: 65 pantallas × 4 anchos en 182 s, sin novedades`.
-- `npm run test:db`: `ok 140 migraciones aplicadas`, `ok 3525 pruebas: 0 fallaron` (antes de la pieza, 3343).
+- `npm run test:db`: `ok 140 migraciones aplicadas`, `ok 3527 pruebas: 0 fallaron` (antes de la pieza, 3343).
 - `npm run test:componentes`, entera: `tests 841 · pass 841 · fail 0`.
 - `capturar-avisos-a-su-hora.mjs`: compila la app (`next build`) y recorre las pantallas con toques reales: `todas las comprobaciones pasaron`.
-- **Banco nuevo con reloj fijo** (`supabase/tests/pg/avisos-a-su-hora.test.mjs`), 180 comprobaciones con todos los casos del encargo: 8:59 y 9:00 de la
+- **Banco nuevo con reloj fijo** (`supabase/tests/pg/avisos-a-su-hora.test.mjs`), 182 comprobaciones con todos los casos del encargo: 8:59 y 9:00 de la
   mañana y de la noche; una ciudad en otra zona; un reintento que cae en silencio; un cambio que espera y otro que no puede; eventos a las 10:59 y a las
   11:00; «Voy» dicho después; quien publica; lo que ya llegó a la manera de antes; 40 eventos de una agenda en un aviso; lo cargado y lo publicado con la
   misma firma; lo visto, lo contestado, lo bloqueado y lo anterior a seguir; de viernes a lunes; el jueves con la palanca encendida y apagada; un solo
   evento; última hora de día, de noche y con el día ya usado; los topes; la primera vez con los dos valores; y dos servidores a la vez.
 - **Ese banco, puesto a prueba**: se rompieron a propósito 81 reglas de la migración, de una en una, y las 81 hicieron fallar alguna comprobación. Lo mismo
   con 16 reglas del código de la app.
+- **Un defecto de esta pieza que salió en la última lectura**, ya arreglado y con su prueba: si a un teléfono le fallaba el envío y, antes del reintento,
+  corregían el nombre del evento, podía salir con el nombre viejo. Por eso ahora cada intento escribe su texto.
 - **Lo que cuesta**, con datos inventados: 4 milésimas de segundo por persona al abrir Novedades y un tercio de segundo por cada cien personas al crear los
   avisos.
 

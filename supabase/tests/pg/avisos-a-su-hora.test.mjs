@@ -252,6 +252,21 @@ export async function run({ as, check, connection, expectError, query }) {
     await terminar(otra); await apartar();
   }
   {
+    // A dos personas: a una le falló el envío y espera su reintento con el texto ya escrito; se corrige el evento y la otra sale antes.
+    const e = await conPlan("Nombre viejo", await a(3, "20:00"));
+    await guardar(e, { inicio: await a(3, "19:00") }, ADMIN, await a(2, "14:00"));
+    const primera = await tomar(await a(2, "14:00"));
+    await autorizar(primera); await preparar(primera, "Nombre viejo · jue 7 pm"); await terminar(primera, "reintentar");
+    await query("update public.avisos_entregas set primer_intento=$2,disponible=$3 where id=$1", [primera.id, await a(2, "14:00"), await a(2, "14:05")]);
+    await query("update public.eventos set titulo='Nombre bueno' where id=$1", [e]);
+    const segunda = await tomar(await a(2, "14:01"));
+    check(segunda && segunda.id !== primera.id && (await autorizar(segunda))?.evento.titulo === "Nombre bueno", "la segunda sale con el nombre bueno", segunda);
+    await terminar(segunda);
+    const reintento = await tomar(await a(2, "14:05")), dado = await autorizar(reintento);
+    check(reintento?.id === primera.id && dado?.cuerpo === null && dado.evento.titulo === "Nombre bueno", "y el reintento de la primera también: no sale el texto de antes", dado);
+    await terminar(reintento); await apartar();
+  }
+  {
     // Un reintento que cae en el silencio.
     const e = await conPlan("Reintento", await a(3, "20:00"));
     await guardar(e, { inicio: await a(3, "19:00") }, AUTORA, await a(2, "20:58"));
@@ -261,12 +276,12 @@ export async function run({ as, check, connection, expectError, query }) {
     await terminar(c, "reintentar");
     await query("update public.avisos_entregas set disponible=$2 where id=$1", [c.id, await a(2, "20:59")]);
     const mismo = await tomar(await a(2, "20:59"));
-    check(mismo?.id === c.id && (await autorizar(mismo)).cuerpo === "mañana a las 7 pm", "un reintento de día sale con el mismo texto");
+    check(mismo?.id === c.id && (await autorizar(mismo)).cuerpo === null, "un reintento de día sale, y escribe su texto de nuevo");
     await terminar(mismo, "reintentar");
     await query("update public.avisos_entregas set disponible=$2 where id=$1", [c.id, await a(2, "21:10")]);
     check(await tomar(await a(2, "21:10")) === null && await tomar(await a(3, "08:59")) === null, "un reintento de las 9:10 pm no sale de noche");
     const manana = await tomar(await a(3, "09:00"));
-    check(manana?.id === c.id && (await autorizar(manana)).cuerpo === null, "sale a las 9, y su «mañana» se vuelve a escribir", manana);
+    check(manana?.id === c.id && (await autorizar(manana)).cuerpo === null, "sale a las 9, y su «mañana» se escribe de nuevo", manana);
     await terminar(manana); await apartar();
   }
 
