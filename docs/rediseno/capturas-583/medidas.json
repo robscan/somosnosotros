@@ -1,0 +1,85 @@
+{
+ "toques": [
+  {
+   "para": "Poner «Fin de semana»",
+   "hoy": 3,
+   "propuesta": 2,
+   "queda": "desde,2026-12-11&hasta,2026-12-13"
+  },
+  {
+   "para": "Quitarlo",
+   "hoy": 3,
+   "propuesta": 1,
+   "queda": ""
+  },
+  {
+   "para": "Poner tres filtros",
+   "hoy": 7,
+   "propuesta": 4,
+   "queda": "cuanto,gratis&desde,2026-12-11&hasta,2026-12-13&que,exposiciones"
+  },
+  {
+   "para": "Quitar los tres",
+   "hoy": 5,
+   "propuesta": 1,
+   "queda": ""
+  },
+  {
+   "para": "Ver un solo día",
+   "hoy": 4,
+   "propuesta": 3,
+   "queda": "desde,2026-12-12"
+  },
+  {
+   "para": "Volver a tus tres tras «Ver todo»",
+   "hoy": "No se puede",
+   "propuesta": 1
+  }
+ ],
+ "alto": "Ocupa 454 px de alto: en un teléfono de 390 × 844 el título de «Hoy» se ve sin bajar; en un teléfono de 320 × 568 el título de «Hoy» queda más abajo.",
+ "medidas": [
+  {
+   "ancho": 390,
+   "alto": 844,
+   "bloque": {
+    "mide": 454,
+    "hoyEn": 622,
+    "hasta": 784
+   },
+   "conPregunta": {
+    "mide": 506,
+    "hoyEn": 674,
+    "hasta": 784
+   }
+  },
+  {
+   "ancho": 320,
+   "alto": 568,
+   "bloque": {
+    "mide": 454,
+    "hoyEn": 622,
+    "hasta": 508
+   },
+   "conPregunta": {
+    "mide": 506,
+    "hoyEn": 674,
+    "hasta": 508
+   }
+  }
+ ],
+ "comprobado": [
+  "«Deshacer» devuelve el plan a su lugar",
+  "«Deshacer» devuelve los tres filtros",
+  "«No me interesa» trae otro del mismo día (entró «Ed Barb en concierto: «Hotel Fantasía»»)",
+  "al bajar con filtros quedan lo puesto y el día, 97 px (hoy, 93)",
+  "al subir un poco vuelven la ciudad, Cuándo y Filtros",
+  "con poco, hoy pone las exposiciones antes que el evento (Exposiciones para visitar hoy· 13 / Mañana)",
+  "con poco, la propuesta las pone al final (Tu fin de semana· 3 / Exposiciones· 12)",
+  "en hoy, la pestaña Inicio limpia la dirección y deja el filtro puesto",
+  "en hoy, lo que quitaste vuelve a salir al filtrar («Cristina Neumann. Improntas de la memoria: obra y permanencia (1949–2011)»)",
+  "en la propuesta, el logotipo quita los filtros",
+  "en la propuesta, la pestaña Inicio quita los filtros",
+  "en la propuesta, lo que quitaste tampoco sale al filtrar",
+  "lo del bloque no se repite más abajo"
+ ]
+}
