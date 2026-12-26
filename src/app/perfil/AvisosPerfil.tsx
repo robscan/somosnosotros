@@ -174,7 +174,7 @@ export default function AvisosPerfil({ elegido, ciudades, llavePush }: Props) {
               <Icono width={20} height={20} />
               <b>{nombre}</b>
               <small>{detalle}</small>
-              <Palanca encendida={mios[clave]} aria-label={nombre} onClick={() => cambiarPalanca(clave)} disabled={trabajando || estado !== "encendido"} />
+              <Palanca encendida={mios[clave]} aria-label={nombre} onClick={() => cambiarPalanca(clave)} disabled={trabajando || (estado !== null && estado !== "encendido")} />
             </li>
           ))}
         {mios && (

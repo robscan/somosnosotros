@@ -1,9 +1,13 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { conFiltros, filtrosRecordados, hrefInicio, sinSeguirSinSesion, type FiltrosAgenda } from "@/lib/agenda";
+import { conFiltros, filtrosRecordados, hrefInicio, SIN_FILTROS, sinSeguirSinSesion, type FiltrosAgenda } from "@/lib/agenda";
 import type { Agenda } from "@/lib/cargarAgenda";
 import { CIUDAD_INICIAL, type Ciudad, type CiudadConDatos } from "@/lib/ciudad";
+import { atajosCuando } from "@/lib/cuando";
+import { VER_FINDE } from "@/lib/finDeSemana";
+import type { FindeGuardado } from "@/lib/finDeSemanaServidor";
 import { TANDA_INICIAL } from "@/lib/tandas";
 import { AgendaLista } from "./AgendaInicio";
 import FilaEventos from "./FilaEventos";
@@ -14,6 +18,7 @@ import { EsqueletoRenglones } from "./ui/Esqueleto";
 import PantallaConAviso from "./useCanalDeListas";
 import type { AvisosLista } from "./useSeguirEnLista";
 import PortadaPorTiempo, { PORTADA_INICIAL, portadaRecordada, type EstadoPortada } from "./inicio/PortadaPorTiempo";
+import TuFinDeSemana from "./inicio/TuFinDeSemana";
 import esqueleto from "./ListaEsqueleto.module.css";
 
 type Props = {
@@ -24,6 +29,8 @@ type Props = {
   zona: string;
   /** La agenda de la ciudad, diferida: la cabecera pinta al instante y solo lo de abajo la espera, en su `<Suspense>`. */
   agenda: Promise<Agenda>;
+  /** Los tres planes del aviso del jueves, si se abrió desde él (`?ver=tu-fin-de-semana`, OL-547); null en el Inicio de siempre. */
+  finde: Promise<FindeGuardado | null> | null;
   conSesion: boolean;
   /** Lo que pide la pregunta de avisos tras el primer «Voy» (sale de la sesión: llega ya resuelto). */
   avisos: AvisosLista | null;
@@ -43,17 +50,20 @@ type Recordado = { filtros: FiltrosAgenda; mostrados: number; portada: EstadoPor
  * Con Cuándo o Filtros puestos, Inicio se filtra a sí mismo (ya no manda a Agenda): la dirección se reemplaza sin apilar historial y lo de abajo es la
  * lista por día de Agenda con esos filtros (`AgendaLista`, con sus vacíos por causa). Al limpiarlos vuelve la portada. La memoria de pantalla repone
  * filtros, renglones y todo lo que se abrió (días, «Siguen abiertas», festivales, «Ver N más» y los días cargados con «Ver más días»); el scroll lo
- * repone `MemoriaScroll`. Todo comparte un solo aviso abajo (`PantallaConAviso`).
+ * repone `MemoriaScroll`. Abierto desde el aviso del jueves (`?ver=tu-fin-de-semana`), en vez de la portada van sus tres planes (`TuFinDeSemana`): manda la
+ * dirección, así que volver de una ficha los repone y la pestaña Inicio o cualquier filtro los deja. Todo comparte un solo aviso abajo (`PantallaConAviso`).
  */
-export default function Inicio({ ciudad, ciudades, hoy, zona, agenda, conSesion, avisos, filtrosIniciales }: Props) {
+export default function Inicio({ ciudad, ciudades, hoy, zona, agenda, finde, conSesion, avisos, filtrosIniciales }: Props) {
   const esCiudadInicial = ciudad.slug === CIUDAD_INICIAL.slug;
   const [guardados, setFiltros] = useState(filtrosIniciales);
   const filtros = sinSeguirSinSesion(guardados, conSesion);
   const [mostrados, setMostrados] = useState(TANDA_INICIAL);
   const [portada, setPortada] = useState<EstadoPortada>(PORTADA_INICIAL);
 
+  const deAviso = useSearchParams().get("ver") === VER_FINDE ? finde : null;
+
   useMemoriaPantalla<Recordado>("inicio", { filtros, mostrados, portada }, (r) => {
-    if (r.filtros) setFiltros(filtrosRecordados(r.filtros));
+    if (r.filtros && !deAviso) setFiltros(filtrosRecordados(r.filtros));
     if (typeof r.mostrados === "number") setMostrados(r.mostrados);
     if (r.portada) setPortada(portadaRecordada(r.portada));
   });
@@ -65,11 +75,18 @@ export default function Inicio({ ciudad, ciudades, hoy, zona, agenda, conSesion,
     window.scrollTo({ top: 0 });
   }
 
+  function verTodoElFinde() {
+    const atajo = atajosCuando(hoy).find((a) => a.etiqueta === "Fin de semana");
+    if (atajo) cambiarFiltros({ ...SIN_FILTROS, cuando: atajo.cuando });
+  }
+
   const cargando = (
     <div className={esqueleto.lista}>
       <EsqueletoRenglones cantidad={6} />
     </div>
   );
+
+  const porTiempo = <PortadaPorTiempo agenda={agenda} ciudad={ciudad} hoy={hoy} zona={zona} avisos={avisos} estado={portada} onEstado={setPortada} />;
 
   return (
     <PantallaConAviso>
@@ -92,10 +109,14 @@ export default function Inicio({ ciudad, ciudades, hoy, zona, agenda, conSesion,
         <Suspense fallback={cargando}>
           <AgendaLista agenda={agenda} filtros={filtros} ciudad={ciudad} hoy={hoy} avisos={avisos} mostrados={mostrados} onMostrados={setMostrados} />
         </Suspense>
-      ) : (
-        <Suspense fallback={<PortadaEsqueleto />}>
-          <PortadaPorTiempo agenda={agenda} ciudad={ciudad} hoy={hoy} zona={zona} avisos={avisos} estado={portada} onEstado={setPortada} />
+      ) : deAviso ? (
+        <Suspense fallback={cargando}>
+          <TuFinDeSemana finde={deAviso} agenda={agenda} avisos={avisos} onVerTodo={verTodoElFinde}>
+            {porTiempo}
+          </TuFinDeSemana>
         </Suspense>
+      ) : (
+        <Suspense fallback={<PortadaEsqueleto />}>{porTiempo}</Suspense>
       )}
     </PantallaConAviso>
   );

@@ -887,7 +887,19 @@ function cartelEnMemoria({ p_evento, p_imagen, p_colores = null, p_completar = n
   return r;
 }
 
+// OL-547 (bitácora 581): el aviso «Tu fin de semana» de Ana, con los tres planes del prototipo firmado (viernes, sábado y una exposición). Solo se ve al
+// abrir Inicio desde el aviso (`/?ver=tu-fin-de-semana`); nadie más tiene planes guardados, como con las reglas por fila de la base.
+const planDe = (evento_id, dias, prefijo, motivo, razon) => {
+  const e = eventos.find((x) => x.id === evento_id);
+  return { evento_id, titulo: e.titulo, inicio: e.inicio, dia: iso(fecha(dias, "12:00")).slice(0, 10), prefijo, motivo, razon };
+};
+const avisos_fin_de_semana = [{
+  usuario_id: ANA, semana: iso(fecha(2, "12:00")).slice(0, 10), ciudad: CIUDAD, creado_en: hace(0),
+  planes: [planDe(E.fellini, 2, "Vie", "lugar", "sigue"), planDe(E.pimpolina, 3, "Sáb", null, "destacado"), planDe(E.reflejo, 2, "Expo nueva", null, "exposicion")],
+}];
+
 export const tablas = {
+  avisos_preferencias: [], avisos_fin_de_semana,
   perfiles, lugares, eventos, artistas, eventos_artistas, asistencias, seguimientos, destacados,
   artistas_cuentas, lugares_cuentas, bloqueos: [], novedades: [], novedades_artista, reportes: [], suscripciones_push: [], fotos: [], eventos_sitio_privado: [], eventos_sesiones: [...eventos_sesiones, ...sesiones], lugares_horarios, eventos_horarios, ajustes_sitio: [], obras_colectivas: [], dispositivos_apns: [], cifrado: [],
   showcase_candidatos, showcase_cambios_estado, showcase_evidencias, lecturas_redes, showcase_grupos,
@@ -1002,6 +1014,10 @@ export const rpcs = {
   // Respaldo sintético de la cuenta autenticada (la del token: Ana o, con su cookie, Marcos). Los permisos reales se prueban en PostgreSQL.
   mi_perfil: (_args, t, { sub } = {}) => (sub === ADMIN ? perfilAdmin : sub === ADMIN_SIN ? { ...perfilAdmin, id: ADMIN_SIN, nombre: "Admin sin asistencias" } : t.perfiles.find(p => p.id === (sub ?? ANA)) ?? null),
 
+  // OL-547: las palancas de Ajustes › Avisos, con los mismos valores por omisión que `avisos_omision()` (los de verdad, en PostgreSQL:
+  // `supabase/tests/pg/tu-fin-de-semana.test.mjs`), y un solo navegador dado de alta: el que lleva esta dirección inventada.
+  mis_avisos: (_args, t, { sub } = {}) => ({ mis_planes: true, lo_que_sigo: true, mi_fin_de_semana: false, ciudad: null, ...Object.fromEntries(Object.entries(t.avisos_preferencias.find((f) => f.usuario_id === (sub ?? ANA)) ?? {}).filter(([k, v]) => ["mis_planes", "lo_que_sigo", "mi_fin_de_semana", "ciudad"].includes(k) && v !== null)) }),
+  mi_push_activo: ({ p_endpoint }) => p_endpoint === "https://fcm.googleapis.com/fcm/send/navegador-inventado",
   van_por_evento: ({ ids }) => (ids || []).map((id) => ({ evento_id: id, n: van(id) })).filter((x) => x.n > 0),
   tira_destacados: ({ p_tipo }) => (p_tipo === "eventos" ? destacados.filter((d) => d.evento_id).map((d) => ({ id: d.evento_id, motivo: "elegido", hasta: null, van: van(d.evento_id) })) : []),
   // OL-372: los dos contratos de OL-275 (los permisos y el veto editorial se prueban en PostgreSQL). La tira de «Artistas destacadxs»: los que

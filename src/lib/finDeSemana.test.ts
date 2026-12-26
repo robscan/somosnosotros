@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventoAgenda } from "./agenda";
-import { elegirFinDeSemana, fraseDeLosTres, planesGuardados, porqueDe, type EleccionFinde } from "./finDeSemana";
+import { elegirFinDeSemana, fraseDeLosTres, pieDelFinde, planesGuardados, porqueDe, renglonDelPlan, type EleccionFinde } from "./finDeSemana";
 import { finDeSemanaDe } from "./cuando";
 import { localAIso } from "./fechas";
 
@@ -100,5 +100,28 @@ describe("lo que dice la pantalla", () => {
     expect(planesGuardados(r.slice(1))).toBeNull();
     expect(planesGuardados([{ ...r[0], razon: "x" }, r[1], r[2]])).toBeNull();
     expect(planesGuardados(null)).toBeNull();
+  });
+  it("el renglón dice el día y la hora de su función; el sábado, lo del viernes ya pasó", () => {
+    const e = evento("vie", VIE, { inicio: a(VIE, "10:00"), fin: a(VIE, "12:00") });
+    expect(renglonDelPlan({ dia: VIE }, e, AHORA)).toMatchObject({ cuando: "vie 9 · 10:00 am–12:00 pm", paso: false });
+    expect(renglonDelPlan({ dia: VIE }, e, new Date(a(SAB, "09:00")))).toMatchObject({ cuando: "Ya pasó · vie 9", paso: true });
+  });
+  it("de un evento de varias funciones, la de ese día", () => {
+    const dos = evento("dos", VIE, { fin: a(DOM, "22:00"), sesiones: [VIE, DOM].map((d) => ({ inicio: a(d, "20:00"), fin: a(d, "22:00") })) });
+    const r = renglonDelPlan({ dia: DOM }, dos, new Date(a(SAB, "09:00")));
+    expect([r.cuando, r.paso, r.evento.inicio]).toEqual(["dom 11 · 8:00–10:00 pm", false, a(DOM, "20:00")]);
+  });
+  it("si cambió de fecha después del aviso, dice la de hoy, no la vieja", () => {
+    expect(renglonDelPlan({ dia: VIE }, evento("x", "2026-10-16"), AHORA)).toMatchObject({ cuando: null, paso: false });
+  });
+  it("una exposición, con su nota de Inicio", () => {
+    expect(renglonDelPlan({ dia: VIE }, expo("x", "2026-10-06", "2026-11-15", { creado_en: a("2026-10-06", "10:00") }), AHORA).cuando).toMatch(/^Nueva · hasta el dom 15 de nov/);
+    expect(renglonDelPlan({ dia: VIE }, expo("x", "2026-08-01", "2026-10-09"), new Date(a(SAB, "09:00")))).toMatchObject({ cuando: "Ya pasó", paso: true });
+  });
+  it("si alguno dejó de estar publicado, el pie lo dice en vez de contar tres", () => {
+    const tres = [{ razon: "sigue" }, { razon: "sigue" }, { razon: "sigue" }] as const;
+    expect(pieDelFinde(tres, 3)).toBe("Tres planes elegidos por lo que sigues.");
+    expect(pieDelFinde(tres, 2)).toBe("Uno de los tres ya no está publicado.");
+    expect(pieDelFinde(tres, 1)).toBe("Dos de los tres ya no están publicados.");
   });
 });

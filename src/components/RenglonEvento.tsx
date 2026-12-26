@@ -41,6 +41,9 @@ type Props = {
   /** Lo que va tras el cuándo, antes del precio: «hasta el 30 de nov» en «Para visitar hoy», «Abre hoy …» en la lista de exposiciones; sin ella,
    *  lo que añade su clase («Horario por confirmar», el programa de un festival: `notaDeClase`). */
   nota?: string | null;
+  /** Por qué está aquí («Sigues este lugar», OL-547): un chip en su propia línea, encima del cuándo; `null` si no hay porqué que decir. Quien lo pasa
+   *  («Tu fin de semana») junta día y horas en el cuándo, así que la línea lo lleva entero, como con «···». */
+  porque?: string | null;
   /** Ya pasó y se marcó «se canceló» (OL-391; el «Ya pasó» de un festival): la etiqueta delante de la hora, el título tachado y sin `nota`. */
   cancelado?: boolean;
 };
@@ -71,7 +74,7 @@ const horaDelRenglon = (e: Pick<EventoAgenda, "inicio" | "fin" | "zona">): strin
  * El renglón de un día de un evento con varios (OL-320, `lib/ocurrencias`) dice la hora de ese día y, tras ella, cuál es: «8:00 pm · Día 2 de 3». El
  * evento entero con horario por día (la pestaña Nuevos, donde sale una sola vez) dice sus días y «horarios por día», como su ficha.
  */
-export default function RenglonEvento({ evento: e, sinSitio = false, estado = null, boton, accion, conDia = false, cuando: dado, horas = false, nota = null, cancelado = false }: Props) {
+export default function RenglonEvento({ evento: e, sinSitio = false, estado = null, boton, accion, conDia = false, cuando: dado, horas = false, nota = null, porque, cancelado = false }: Props) {
   // Una exposición dice hasta cuándo se visita y el marco de un festival sus días y su programa, nunca «Del … al … · 00:00» (OL-322).
   // Un festival sin programa (OL-413) es un renglón con su hora, como cualquier evento.
   const cuando = dado ?? (e.clase === "exposicion" || (e.clase === "festival" && !festivalComoEvento(e)) ? cuandoDeTarjeta(e) : undefined);
@@ -97,10 +100,15 @@ export default function RenglonEvento({ evento: e, sinSitio = false, estado = nu
         )
       }
     >
+      {porque && (
+        <span>
+          <Chip variante="estado">{porque}</Chip>
+        </span>
+      )}
       {/* Con «···» (una exposición o un taller en Inicio, OL-543) el cuándo puede ser una nota larga («Últimos días · hasta el sáb 10 de oct») y el botón le quita
           sitio: en un iPhone se recortaba la fecha. Ahí el cuándo va entero (parte renglón solo si él no cabe; lo demás cede como siempre). Con
           algo delante del cuándo («Te interesa», «Se canceló») la línea es texto corrido, que tampoco pierde nada (como OL-528). */}
-      <span className={accion ? (estado === "me_interesa" || cancelado ? renglonCss.corrido : renglonCss.cuandoEntero) : undefined}>
+      <span className={accion || porque !== undefined ? (estado === "me_interesa" || cancelado ? renglonCss.corrido : renglonCss.cuandoEntero) : undefined}>
         {estado === "me_interesa" && <Chip variante="estado">Te interesa</Chip>}
         {!horas && (conDia || varios || cuando) ? <IconoCalendario width={15} height={15} /> : <IconoReloj width={15} height={15} />}
         {cancelado && <SeCancelo />}

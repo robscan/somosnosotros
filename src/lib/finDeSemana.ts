@@ -2,8 +2,9 @@ import type { EventoAgenda } from "./agenda";
 import { esExposicion, esMarcoConPrograma, paraVisitarEseDia } from "./agendaPorClase";
 import { sumarDiasIso } from "./calendario";
 import type { Cuando } from "./cuando";
-import { ocurrenciasDeLista } from "./ocurrencias";
-import { momentoDeExposicion } from "./portadaInicio";
+import { eventoPaso, horasDelEvento } from "./fechas";
+import { ocurrenciaPaso, ocurrenciasDe, ocurrenciasDeLista, type ConOcurrencia } from "./ocurrencias";
+import { cuandoDeExposicion, momentoDeExposicion } from "./portadaInicio";
 
 /**
  * «Tu fin de semana» (OL-547; prototipo firmado «A tu medida: bienvenida y avisos», bitácora 579): qué tres planes de viernes a domingo se le mandan a
@@ -125,6 +126,37 @@ export function fraseDeLosTres(planes: readonly Pick<PlanDeAviso, "razon">[]): s
   const partes = RAZONES.filter((r) => planes.some((p) => p.razon === r.razon)).map((r) => FRASE[r.razon]);
   if (!partes.length) return "Tres planes de viernes a domingo.";
   return `Tres planes elegidos por ${partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes.at(-1)}` : partes[0]}.`;
+}
+
+/** La marca de la dirección que abre un aviso de estos: `/?ciudad=…&ver=tu-fin-de-semana`. */
+export const VER_FINDE = "tu-fin-de-semana";
+
+/**
+ * El renglón de un plan guardado con lo que el evento dice hoy: en su función de ese día, «vie 9 · 10:00 am–12:00 pm»; una exposición, su nota de Inicio
+ * («Nueva · hasta el dom 15 de nov»). Si ya terminó, `paso` y «Ya pasó · vie 9». Si cambió de fecha y ese día ya no tiene función, el evento entero con
+ * su fecha de hoy (`cuando` null): nunca la hora vieja.
+ */
+export function renglonDelPlan(plan: Pick<PlanDeAviso, "dia">, evento: EventoAgenda, ahora: Date): { evento: EventoAgenda | ConOcurrencia<EventoAgenda>; cuando: string | null; paso: boolean } {
+  if (esExposicion(evento)) {
+    const paso = eventoPaso(evento.inicio, evento.fin, ahora, evento.zona);
+    const momento = momentoDeExposicion(evento, ahora);
+    return { evento, cuando: paso ? "Ya pasó" : momento ? cuandoDeExposicion(evento, momento, ahora) : null, paso };
+  }
+  const o = ocurrenciasDe(evento).find((x) => x.ocurrencia?.dia === plan.dia);
+  if (!o) {
+    const paso = eventoPaso(evento.inicio, evento.fin, ahora, evento.zona);
+    return { evento, cuando: paso ? "Ya pasó" : null, paso };
+  }
+  const paso = ocurrenciaPaso(o, ahora);
+  const dia = `${DIAS[new Date(`${plan.dia}T12:00:00Z`).getUTCDay()].toLowerCase()} ${Number(plan.dia.slice(8))}`;
+  return { evento: o, cuando: paso ? `Ya pasó · ${dia}` : `${dia} · ${horasDelEvento(o.inicio, o.fin, o.zona)}`, paso };
+}
+
+/** La frase al pie: por qué estos tres; si alguno dejó de estar publicado, eso. */
+export function pieDelFinde(planes: readonly Pick<PlanDeAviso, "razon">[], aLaVista: number): string {
+  const faltan = planes.length - aLaVista;
+  if (faltan <= 0) return fraseDeLosTres(planes);
+  return `${faltan === 1 ? "Uno" : "Dos"} de los tres ya no ${faltan === 1 ? "está publicado" : "están publicados"}.`;
 }
 
 const esTexto = (x: unknown): x is string => typeof x === "string";
