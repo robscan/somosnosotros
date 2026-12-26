@@ -120,6 +120,20 @@ export async function run({ as, check, connection, expectError, query }) {
 
   // ---------- 3. El recordatorio ----------
   const VA = await persona("va"), TARDE = await persona("tarde"), VIEJO = await persona("viejo"), INTERES = await persona("interes"), CALLA = await persona("calla", { planes: false });
+  // La hora la cambia una persona (nace un aviso de cambio) o la corrige una agenda (sin sesión: no avisa a nadie).
+  const corregir = (e, inicio) => query("update public.eventos set inicio=$2 where id=$1", [e, inicio]);
+  const mover = async (e, inicio, cuando, que = "cuando") => {
+    await corregir(e, inicio);
+    await query(`insert into public.avisos_jobs(evento_id,clave,tipo,actor,${que},revision,vence,creado_en) values($1,$2,'cambio',$3,true,now(),$4,$5)`, [e, `mover:${cuando}`, ADMIN, inicio, cuando]);
+  };
+  // Ese aviso ya salió, en la pasada de esa hora (y de entonces es su trabajo).
+  const salio = async (e, tipo, cuando) => {
+    const [d] = await entregas(e, tipo);
+    if (!d) return;
+    await salieron(d.job_id, cuando);
+    if (tipo === "recordatorio") await query("update public.avisos_jobs set creado_en=$2 where id=$1", [d.job_id, cuando]);
+  };
+  const dice = async (e, tipo) => (await query("select distinct contenido->>'inicio' as i from public.avisos_jobs where evento_id=$1 and tipo=$2 and estado='activo'", [e, tipo])).rows.map((r) => r.i);
   {
     const e = await evento("Noche de danzón", await a(2, "20:00"), antes, foro);
     for (const p of [VA, AUTORA, VIEJO, CALLA]) await voy(p, e);
@@ -139,23 +153,99 @@ export async function run({ as, check, connection, expectError, query }) {
     await salieron((await entregas(e, "recordatorio"))[0].job_id, await a(2, "09:00"));
     await query("update public.eventos set titulo='Noche de danzón y son' where id=$1", [e]);
     check(await pasada(await a(2, "09:10")) === 0, "corregir el título no lo rehace");
-    // El lugar o la hora cambian después: el recordatorio se rehace, pero a quien ya le llegó no se le repite.
+    // Una agenda corrige el lugar: el recordatorio se rehace, pero a quien ya le llegó no se le repite.
     await query("update public.eventos set lugar_id=$2 where id=$1", [e, await lugar("Otro foro")]);
     check(await pasada(await a(2, "10:00")) === 1 && (await entregas(e, "recordatorio")).length === 0, "uno por persona, evento y hora de inicio, aunque el aviso se rehaga", await entregas(e, "recordatorio"));
-    await query("update public.eventos set inicio=$2 where id=$1", [e, await a(2, "20:30")]);
-    check(await pasada(await a(2, "10:30")) === 1 && son(await quienes(e, "recordatorio"), VIEJO), "ni otro ese día con otra hora, aunque la corrija una rutina; a quien se lo dijeron ayer con la hora vieja, sí", await quienes(e, "recordatorio"));
-    // La hora cambia cuando el recordatorio ya salió: ese día no hay otro.
-    const mover = async (inicio, cuando) => {
-      await query("update public.eventos set inicio=$2 where id=$1", [e, inicio]);
-      await query("insert into public.avisos_jobs(evento_id,clave,tipo,actor,cuando,revision,vence,creado_en) values($1,$2,'cambio',$3,true,now(),$4,$5)", [e, `mover:${cuando}`, ADMIN, inicio, cuando]);
-    };
-    await mover(await a(2, "19:00"), await a(2, "11:00"));
-    check(await pasada(await a(2, "11:05")) === 0 && (await quienes(e, "cambio")).length === 4, "si la hora cambia después, el aviso de cambio ya la dice: ni a quien dijo «Voy» tarde le llega otro recordatorio", await quienes(e, "cambio"));
+    // Una agenda corrige la hora cuando el recordatorio ya salió: nadie ha dicho la nueva, así que sale en la pasada siguiente.
+    const diezYMedia = await a(2, "10:30");
+    await corregir(e, await a(2, "20:30"));
+    check(await pasada(diezYMedia) === 1 && son(await quienes(e, "recordatorio"), VA, AUTORA, VIEJO), "si una agenda corrige la hora, sale otro a todos los que decían «Voy» a tiempo, también a quien ya recibió el de las 9; a quien lo dijo tarde, no",
+      await quienes(e, "recordatorio"));
+    check(igual((await dice(e, "recordatorio"))[0], await a(2, "20:30")) && (await entregas(e, "recordatorio")).every((d) => igual(d.disponible, diezYMedia) && d.estado === "pendiente"), "con la hora nueva, y puede salir ya", await dice(e, "recordatorio"));
+    await salio(e, "recordatorio", diezYMedia);
+    check(await pasada(await a(2, "10:35")) === 0, "y la pasada siguiente no crea otro");
+    // La mueve una persona: el aviso de cambio ya dice la nueva.
+    await mover(e, await a(2, "19:00"), await a(2, "11:00"));
+    check(await pasada(await a(2, "11:05")) === 0 && (await quienes(e, "cambio")).length === 4, "si la mueve una persona, el aviso de cambio ya la dice: ni a quien dijo «Voy» tarde le llega otro recordatorio", await quienes(e, "cambio"));
     check((await quienes(e, "cambio")).includes(AUTORA), "el cambio que hizo otra persona sí le llega a quien publicó");
+    await salio(e, "cambio", await a(2, "11:05"));
+    check(await pasada(await a(2, "11:10")) === 0, "ni en la pasada siguiente, con el cambio ya mandado");
+    // Y después la corrige una agenda: el cambio dijo otra.
+    await corregir(e, await a(2, "19:30"));
+    check(await pasada(await a(2, "11:30")) === 1 && son(await quienes(e, "recordatorio"), VA, AUTORA, VIEJO) && igual((await dice(e, "recordatorio"))[0], await a(2, "19:30")), "si después la corrige una agenda, el cambio dijo otra hora: sale el recordatorio con la última",
+      await quienes(e, "recordatorio"));
+    await salio(e, "recordatorio", await a(2, "11:30"));
+    // La agenda se equivocó y alguien lo deshace: lo último que se les dijo fue otra hora, aunque la buena ya la dijera antes un cambio o el primer recordatorio.
+    await corregir(e, await a(2, "19:00"));
+    check(await pasada(await a(2, "11:40")) === 1 && son(await quienes(e, "recordatorio"), VA, AUTORA, VIEJO) && igual((await dice(e, "recordatorio"))[0], await a(2, "19:00")), "si vuelve a la hora que dijo el cambio, se les dice otra vez",
+      await quienes(e, "recordatorio"));
+    await salio(e, "recordatorio", await a(2, "11:40"));
+    await corregir(e, await a(2, "20:00"));
+    check(await pasada(await a(2, "11:45")) === 1 && son(await quienes(e, "recordatorio"), VA, AUTORA, VIEJO) && igual((await dice(e, "recordatorio"))[0], await a(2, "20:00")), "y si vuelve a la del primer recordatorio, también: nadie se queda con la equivocada",
+      await quienes(e, "recordatorio"));
+    await salio(e, "recordatorio", await a(2, "11:45"));
+    await query("update public.eventos set lugar_id=$2 where id=$1", [e, foro]);
+    check(await pasada(await a(2, "11:50")) === 1 && (await entregas(e, "recordatorio")).length === 0, "y ya con la buena, corregir el lugar no lo repite", await entregas(e, "recordatorio"));
     // Se mueve a otro día: ese día sí.
-    await mover(await a(4, "19:00"), await a(2, "12:00"));
+    await mover(e, await a(4, "19:00"), await a(2, "12:00"));
     await pasada(await a(2, "12:05"));
     check(await pasada(await a(4, "08:59")) === 0 && await pasada(await a(4, "09:00")) === 1 && son(await quienes(e, "recordatorio"), VA, AUTORA, TARDE, VIEJO), "si se mueve a otro día, ese día sale el suyo", await quienes(e, "recordatorio"));
+    await apartar();
+  }
+  {
+    // Lo mueve una persona a mañana temprano: el cambio y, a las 7 pm, el recordatorio de la víspera, como el de cualquier evento.
+    const e = await evento("Se mueve a mañana", await a(2, "20:00"), antes, foro);
+    await voy(VA, e);
+    await pasada(await a(2, "09:00")); await salio(e, "recordatorio", await a(2, "09:00"));
+    await mover(e, await a(3, "10:00"), await a(2, "14:00"));
+    check(await pasada(await a(2, "14:05")) === 0 && son(await quienes(e, "cambio"), VA), "de hoy a las 8 pm a mañana a las 10 am: sale el cambio", await quienes(e, "cambio"));
+    await salio(e, "cambio", await a(2, "14:05"));
+    check(await pasada(await a(2, "18:59")) === 0 && await pasada(await a(2, "19:00")) === 1 && son(await quienes(e, "recordatorio"), VA), "y a las 7 pm el recordatorio de la víspera, aunque hoy ya le salió otro", await quienes(e, "recordatorio"));
+    await apartar();
+  }
+  {
+    // El de la víspera ya salió y una agenda corrige la hora de noche: espera a las 9 y dice la nueva.
+    const e = await evento("Corregido de noche", await a(3, "10:00"), antes, foro);
+    await voy(VA, e);
+    await pasada(await a(2, "19:00")); await salio(e, "recordatorio", await a(2, "19:00"));
+    await corregir(e, await a(3, "10:30"));
+    check(await pasada(await a(2, "22:05")) === 1 && igual((await entregas(e, "recordatorio"))[0]?.disponible, await a(3, "09:00")), "corregido a las 10 pm, espera a las 9", await entregas(e, "recordatorio"));
+    check(await tomar(await a(2, "22:05")) === null && await tomar(await a(3, "08:59")) === null, "de noche tampoco sale el corregido");
+    const c = await tomar(await a(3, "09:00")), dado = c && await autorizar(c);
+    check(dado?.tipo === "recordatorio" && igual(dado.evento.inicio, await a(3, "10:30")), "y a las 9 dice la hora nueva", dado);
+    if (c) await terminar(c);
+    await apartar();
+  }
+  {
+    // Un cambio de anoche y el recordatorio salieron a las 9 con la misma hora: corregir después el lugar no repite nada, salga cual salga al último.
+    const e = await evento("Cambio de anoche", await a(3, "20:00"), antes, foro);
+    await voy(VA, e);
+    await mover(e, await a(3, "19:00"), await a(2, "22:00"));
+    check(await pasada(await a(2, "22:05")) === 0 && await pasada(await a(3, "09:00")) === 1 && son(await quienes(e, "recordatorio"), VA), "un cambio de anoche no quita el recordatorio de hoy", await quienes(e, "recordatorio"));
+    await salio(e, "recordatorio", await a(3, "09:00")); await salio(e, "cambio", await a(3, "09:01"));
+    await query("update public.eventos set lugar_id=$2 where id=$1", [e, await lugar("Foro corregido")]);
+    check(await pasada(await a(3, "09:30")) === 1 && (await entregas(e, "recordatorio")).length === 0, "el cambio de anoche y el recordatorio dijeron lo mismo: corregir el lugar no lo repite", await entregas(e, "recordatorio"));
+    await apartar();
+  }
+  {
+    // Una agenda corrige la hora y una persona cambia el lugar: ese aviso trae la hora, pero no dice que cambió. El recordatorio lo dice.
+    const e = await evento("Cambian lugar y hora", await a(3, "20:00"), antes, foro);
+    await voy(VA, e);
+    await pasada(await a(3, "09:00")); await salio(e, "recordatorio", await a(3, "09:00"));
+    await mover(e, await a(3, "19:00"), await a(3, "11:00"), "donde");
+    check(await pasada(await a(3, "11:05")) === 1 && son(await quienes(e, "recordatorio"), VA) && son(await quienes(e, "cambio"), VA), "un aviso de que cambió el lugar no quita el recordatorio con la hora corregida", await quienes(e, "recordatorio"));
+    await apartar();
+  }
+  {
+    // Una persona lo mueve y lo oculta antes de que salga el cambio: no se lo dijo a nadie. Cuando vuelve a verse, el recordatorio dice la hora nueva.
+    const e = await evento("Se mueve y se oculta", await a(3, "20:00"), antes, foro);
+    await voy(VA, e);
+    await pasada(await a(3, "09:00")); await salio(e, "recordatorio", await a(3, "09:00"));
+    await mover(e, await a(3, "19:00"), await a(3, "10:00"));
+    await query("update public.eventos set visible=false where id=$1", [e]);
+    check(await pasada(await a(3, "10:05")) === 0 && (await entregas(e, "cambio")).length === 0, "oculto, ni cambio ni recordatorio");
+    await query("update public.eventos set visible=true where id=$1", [e]);
+    check(await pasada(await a(3, "11:00")) === 1 && son(await quienes(e, "recordatorio"), VA) && igual((await dice(e, "recordatorio"))[0], await a(3, "19:00")), "un cambio que no llegó a salir no cuenta como dicho", await quienes(e, "recordatorio"));
     await apartar();
   }
   {

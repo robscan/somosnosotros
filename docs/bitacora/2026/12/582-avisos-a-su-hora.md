@@ -21,8 +21,11 @@ que el evento empiece antes de esa hora (o empezara, antes del cambio): ese sale
 lo de ese momento: «hoy» es hoy, y si corrigieron el nombre o el lugar, dice el bueno.
 
 **2. El recordatorio, el día a las 9 am**, o la víspera a las 7 pm si empieza antes de las 11 am. Le llega también a quien publicó el evento, si dijo
-«Voy». Uno por persona, evento y hora de inicio. No lo recibe quien dijo «Voy» después de esa hora, ni quien ya lo recibió a la manera de antes, ni se
-repite si la hora cambia cuando ya salió: el aviso de cambio ya la dice.
+«Voy». Uno por persona, evento y hora de inicio. No lo recibe quien dijo «Voy» después de esa hora, ni quien ya lo recibió a la manera de antes.
+
+Si la hora del evento cambia cuando el recordatorio ya salió, depende de quién la cambió. Si fue una persona, el aviso de cambio ya dice la nueva y no hay
+otro. Si la corrigió una agenda, que no avisa a nadie, sale otro con la hora nueva en la pasada siguiente, con el silencio de siempre. Y si la agenda la
+devuelve a como estaba, se dice otra vez: nadie debe quedarse con una hora que le dijimos y ya no es. Lo que esto no cubre está en «Límites conocidos».
 
 **3. Lo nuevo de lo que sigues, de lunes a jueves a las 9 am, en un solo aviso.** Publicar ya no avisa al momento. Cuenta igual lo que publica una persona
 y lo que carga una agenda; lo cargado no es «tuyo» aunque lo firme tu cuenta. Lo que entra de viernes a domingo sale el lunes. No cuenta lo que ya viste
@@ -159,7 +162,8 @@ también esos avisos viejos (no se recuperan; la app ya no los necesita).
 10. «Tu fin de semana» puede llevar algo que ya salió en un aviso de lunes a miércoles.
 11. Quien enciende «Mi fin de semana» un jueves cuando ya le llegó su aviso de las 9 no lo recibe hasta el jueves siguiente.
 12. Quien enciende los avisos a media tarde, de lunes a jueves, recibe entonces lo de ese día.
-13. Si una agenda corrige la hora cuando el recordatorio ya salió, ese día no hay otro. Las correcciones de las agendas siguen sin avisar, como hoy.
+13. Si una agenda corrige la hora cuando el recordatorio ya salió, sale otro con la hora nueva, y otro más cada vez que la vuelva a cambiar. Las
+    correcciones de las agendas siguen sin crear avisos de cambio, como hoy.
 14. Lo que Apple o el navegador rechazaron no se vuelve a intentar hasta el día siguiente.
 15. El recordatorio y un cambio de anoche pueden llegar juntos a las 9.
 16. Un aviso que dice «mañana» no le llega pasada la medianoche a un teléfono que estaba apagado: ya no sería verdad.
@@ -192,6 +196,10 @@ también esos avisos viejos (no se recuperan; la app ya no los necesita).
   exista, hay que sumarlo a la excepción de noche de `avisos_salida`, que hoy solo mira los cambios.
 - **Los avisos de administración siguen al momento**, también de noche, como pedía el encargo. En esas cuentas la nota de Ajustes no es del todo cierta.
 - Quien tiene la web y la app en el mismo teléfono recibe dos veces el recordatorio («Sin duplicados», de octubre, fuera de esta pieza).
+- **Quien dijo «Voy» después de la hora del recordatorio no lo recibe, tampoco el corregido** (hoy sí le llegaría). Cuenta la hora del recordatorio nuevo: si
+  esta noche una agenda pasa lo de mañana de las 8 pm a las 10:30 am, quien dijo «Voy» hoy después de las 7 pm no recibe ninguno.
+- **Dos correcciones de una agenda que el recordatorio no alcanza a decir**, cuando ya había salido: si de noche lo adelanta a antes de las 9 am, no llega
+  otro; y si lo pasa a otro día, quien va lo sabe con el recordatorio del día nuevo, no antes.
 - Los avisos de tus planes no se borran a los 30 días: no cambió. Si la pasada de cada cinco minutos no corre en todo el día, lo nuevo sale al siguiente.
 
 ## Verificación
@@ -203,18 +211,23 @@ también esos avisos viejos (no se recuperan; la app ya no los necesita).
 - `npm run inventario`: `inventario: sin novedades`.
 - `npm run medir`: la primera vez falló, `s04-ajustes … 110 nodos, el presupuesto es 109`: es el párrafo de la nota. Se subió 1 en cada ancho, solo en esa
   pantalla. Después, `medidas: 65 pantallas × 4 anchos en 182 s, sin novedades`.
-- `npm run test:db`: `ok 140 migraciones aplicadas`, `ok 3527 pruebas: 0 fallaron` (antes de la pieza, 3343).
+- `npm run test:db`: `ok 140 migraciones aplicadas`, `ok 3544 pruebas: 0 fallaron` (antes de la pieza, 3343).
 - `npm run test:componentes`, entera: `tests 841 · pass 841 · fail 0`.
 - `capturar-avisos-a-su-hora.mjs`: compila la app (`next build`) y recorre las pantallas con toques reales: `todas las comprobaciones pasaron`.
-- **Banco nuevo con reloj fijo** (`supabase/tests/pg/avisos-a-su-hora.test.mjs`), 182 comprobaciones con todos los casos del encargo: 8:59 y 9:00 de la
+- **Banco nuevo con reloj fijo** (`supabase/tests/pg/avisos-a-su-hora.test.mjs`), 199 comprobaciones con todos los casos del encargo: 8:59 y 9:00 de la
   mañana y de la noche; una ciudad en otra zona; un reintento que cae en silencio; un cambio que espera y otro que no puede; eventos a las 10:59 y a las
   11:00; «Voy» dicho después; quien publica; lo que ya llegó a la manera de antes; 40 eventos de una agenda en un aviso; lo cargado y lo publicado con la
   misma firma; lo visto, lo contestado, lo bloqueado y lo anterior a seguir; de viernes a lunes; el jueves con la palanca encendida y apagada; un solo
-  evento; última hora de día, de noche y con el día ya usado; los topes; la primera vez con los dos valores; y dos servidores a la vez.
-- **Ese banco, puesto a prueba**: se rompieron a propósito 81 reglas de la migración, de una en una, y las 81 hicieron fallar alguna comprobación. Lo mismo
+  evento; última hora de día, de noche y con el día ya usado; los topes; la primera vez con los dos valores; dos servidores a la vez; y la hora que cambia
+  después del recordatorio: la corrige una agenda, la mueve una persona, una y luego la otra, la agenda la devuelve, pasa a otro día o es de noche.
+- **Ese banco, puesto a prueba**: se rompieron a propósito 89 reglas de la migración, de una en una, y las 89 hicieron fallar alguna comprobación. Lo mismo
   con 16 reglas del código de la app.
 - **Un defecto de esta pieza que salió en la última lectura**, ya arreglado y con su prueba: si a un teléfono le fallaba el envío y, antes del reintento,
   corregían el nombre del evento, podía salir con el nombre viejo. Por eso ahora cada intento escribe su texto.
+- **Un caso que salió en la revisión del gestor**, ya arreglado y con sus pruebas: si una agenda corregía la hora cuando el recordatorio ya había salido, la
+  persona se quedaba con la hora mala. Se repitió la semana del ensayo con agendas que corrigen: «Hoy a las 8 pm» a las 9; una agenda la pasa a las 7 y en la
+  pasada siguiente sale «Hoy a las 7 pm»; una persona la mueve a las 7:30 y sale solo el cambio; la agenda la corrige otra vez y sale el recordatorio con la
+  última. Los demás recorridos del ensayo dan los mismos avisos que antes del arreglo.
 - **Lo que cuesta**, con datos inventados: 4 milésimas de segundo por persona al abrir Novedades y un tercio de segundo por cada cien personas al crear los
   avisos.
 

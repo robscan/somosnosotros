@@ -369,8 +369,9 @@ language sql stable security definer set search_path='' as $$
       and (j.tipo<>'recordatorio' or coalesce(a.voy_en,a.creado_en)<=public.avisos_hora_recordatorio(j.recordatorio_inicio,e.zona))) end;
 $$;
 
--- Los recordatorios que ya tocan: uno por evento y hora de inicio, desde su hora y hasta que empieza. Si la fecha cambió después de esa hora, no se crea
--- otro: el aviso de cambio ya la dice.
+-- Los recordatorios que ya tocan: uno por evento y hora de inicio, desde su hora y hasta que empieza. Y si el evento cambia cuando esa hora ya pasó: si lo
+-- movió una persona, el aviso de cambio ya dice la nueva y no se crea otro; si lo corrigió una agenda (sin sesión no hay aviso de cambio), nadie la ha dicho
+-- y sale en la pasada siguiente. Lo último que se le dijo a quien va tiene que ser verdad.
 create function public.avisos_recordatorios_en(p_ahora timestamptz) returns integer
 language plpgsql security definer set search_path='' as $$
 declare n integer;
@@ -384,7 +385,10 @@ begin
       and exists(select 1 from public.asistencias a where a.evento_id=e.id and a.estado='voy' and coalesce(a.voy_en,a.creado_en)<=h.toca)
       and not exists(select 1 from public.avisos_jobs j where j.evento_id=e.id and j.estado<>'obsoleto'
         and j.tipo='recordatorio' and j.recordatorio_inicio=e.inicio)
-      and not exists(select 1 from public.avisos_jobs j where j.evento_id=e.id and j.tipo='cambio' and j.cuando and j.creado_en>h.toca)
+      -- Lo último que se dijo de la fecha desde entonces: ¿es un aviso de cambio y dice esta? (Sin contenido, aún no se abre: dirá la de ese momento.)
+      and (select j.tipo='cambio' and (j.contenido is null or (j.contenido->>'inicio')::timestamptz=e.inicio) from public.avisos_jobs j
+        where j.evento_id=e.id and j.creado_en>h.toca and (j.cuando or j.tipo='recordatorio') and (j.contenido is not null or j.estado='pendiente')
+        order by j.creado_en desc limit 1) is not true
       and public.avisos_evento_publico(e.id) is not null
     on conflict(evento_id,clave) do nothing;
   get diagnostics n=row_count;
@@ -427,14 +431,14 @@ begin
         on conflict(usuario_id,aviso_job_id) do nothing;
     end if;
     if not entregable then continue; end if;
-    -- Uno por persona, evento y hora de inicio, también si le llegó a la manera vieja (24 horas antes); y si hoy ya le salió uno de este evento con otra
-    -- hora, tampoco otro. `avisos_enviados` es lo de antes de la cola.
+    -- Uno por persona, evento y hora de inicio, también si le llegó a la manera vieja (24 horas antes). Se repite solo si después se le dijo otra hora:
+    -- una agenda la corrigió y luego la devolvió. `avisos_enviados` es lo de antes de la cola.
     if j.tipo='recordatorio' and (exists(select 1 from public.avisos_enviados a
         where a.usuario_id=u and a.evento_id=j.evento_id and a.tipo='recordatorio')
-      or exists(select 1 from public.avisos_entregas d join public.avisos_jobs otro on otro.id=d.job_id
-        where otro.evento_id=j.evento_id and otro.tipo='recordatorio' and otro.id<>j.id and d.usuario_id=u and public.avisos_salio(d)
-          and (otro.recordatorio_inicio=j.recordatorio_inicio
-            or (d.primer_intento at time zone (snap->>'zona'))::date=(p_ahora at time zone (snap->>'zona'))::date))) then continue; end if;
+      or (select max(d.primer_intento) filter (where otro.recordatorio_inicio=j.recordatorio_inicio)
+          > coalesce(max(d.primer_intento) filter (where (otro.contenido->>'inicio')::timestamptz<>j.recordatorio_inicio),'-infinity')
+        from public.avisos_entregas d join public.avisos_jobs otro on otro.id=d.job_id
+        where otro.evento_id=j.evento_id and otro.id<>j.id and d.usuario_id=u and public.avisos_salio(d))) then continue; end if;
     -- OL-480: por qué le llega. Un artista del cartel que sigue (el primero del cartel) va antes que el lugar.
     v_motivo := null;
     if j.tipo='nuevo_evento' then
