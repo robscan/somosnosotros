@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { contarAgenda, CUANTOS, eventosNuevos, filtrosPuestos, ponerQue, queDeFiltros, textoVer, type Cuanto, type FiltrosAgenda } from "@/lib/agenda";
+import { contarAgenda, CUANTOS, eventosNuevos, filtrosPuestos, ponerQue, queDeFiltros, SIN_FILTROS, textoVer, type Cuanto, type FiltrosAgenda } from "@/lib/agenda";
 import { QUES, sinPuntoEnCalendario, type Que } from "@/lib/agendaPorClase";
 import { diasActivosCalendario } from "@/lib/calendario";
 import type { Agenda } from "@/lib/cargarAgenda";
@@ -28,10 +28,14 @@ type Props = {
   agenda: Promise<Agenda>;
   /** ¿Hay sesión? «Solo lo que sigo» solo existe con ella: sin sesión, Filtros no lo ofrece. */
   conSesion: boolean;
-  /** Lo que hay puesto ahora: en Agenda, sus filtros; en Inicio, nada (Inicio son carriles y no se filtra). */
+  /** Lo que hay puesto ahora. */
   valor: FiltrosAgenda;
-  /** Al aplicar una hoja o quitar un filtro puesto: Agenda lo guarda; Inicio lleva a Agenda con eso puesto. */
+  /** Al aplicar una hoja o quitar un filtro puesto. */
   onCambiar: (valor: FiltrosAgenda) => void;
+  /** Lo puesto va en la segunda fila de `ui/Cabecera` (`puestos`, OL-548): aquí quedan solo las tres puertas, que nunca cambian. Hoy, Inicio. */
+  soloPuertas?: boolean;
+  /** Lo que la pantalla no enseña porque la persona ya lo contestó («Ya fui», «No me interesa»): tampoco cuenta en «Ver N eventos» ni pone punto. */
+  sin?: ReadonlySet<string>;
   /** Solo en la pestaña Nuevos de Agenda, desde cuándo cuenta como nuevo (`corteNuevos`): el botón «Ver N eventos» de cada hoja y los puntos del calendario cuentan lo de esa pestaña. */
   nuevosDesde?: number;
 };
@@ -44,13 +48,14 @@ function resultado(agenda: Agenda | null, filtros: FiltrosAgenda, hoy: string, n
 
 /**
  * La fila de contexto de las pantallas de eventos (Inicio y Agenda; docs/rediseno/50, P5): la ciudad, Cuándo y Filtros, y
- * después cada filtro puesto con su ✕. Cada hoja arma su elección aparte y solo la aplica el botón que dice cuántos
- * eventos da; cerrar con la ✕ o tocando fuera no cambia nada.
+ * después cada filtro puesto con su ✕ (en Inicio, en su propia fila: `soloPuertas`). Cada hoja arma su elección aparte y solo la aplica el botón que
+ * dice cuántos eventos da; cerrar con la ✕ o tocando fuera no cambia nada.
  */
-export default function FilaEventos({ ciudad, ciudades, hrefDeCiudad, hoy, zona, agenda, conSesion, valor, onCambiar, nuevosDesde }: Props) {
+export default function FilaEventos({ ciudad, ciudades, hrefDeCiudad, hoy, zona, agenda, conSesion, valor, onCambiar, soloPuertas = false, sin, nuevosDesde }: Props) {
   const [hoja, setHoja] = useState<"cuando" | "filtros" | null>(null);
   const disparador = useRef<HTMLElement | null>(null);
-  const cargada = useResuelta(agenda);
+  const llego = useResuelta(agenda);
+  const cargada = useMemo(() => (llego && sin?.size ? { ...llego, eventos: llego.eventos.filter((e) => !sin.has(e.id)) } : llego), [llego, sin]);
 
   function abrir(cual: "cuando" | "filtros") {
     disparador.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -65,23 +70,24 @@ export default function FilaEventos({ ciudad, ciudades, hrefDeCiudad, hoy, zona,
     onCambiar(nuevo);
   }
   const quitarCuanto = (clave: Cuanto) => onCambiar({ ...valor, cuanto: valor.cuanto.filter((c) => c !== clave) });
-  const que = queDeFiltros(valor);
+  const enLaFila = soloPuertas ? SIN_FILTROS : valor;
+  const que = queDeFiltros(enLaFila);
 
   return (
     <>
       <ChipCiudad ciudad={ciudad} ciudades={ciudades} seccion="eventos" hrefDe={hrefDeCiudad} />
-      <Chip variante="contexto" icono={<IconoCalendario width={16} height={16} />} activo={!!valor.cuando} onClick={() => abrir("cuando")}>
-        {valor.cuando ? etiquetaCuando(valor.cuando, hoy, zona) : "Cuándo"}
+      <Chip variante="contexto" icono={<IconoCalendario width={16} height={16} />} activo={!!enLaFila.cuando} onClick={() => abrir("cuando")}>
+        {enLaFila.cuando ? etiquetaCuando(enLaFila.cuando, hoy, zona) : "Cuándo"}
       </Chip>
-      <Chip variante="contexto" icono={<IconoFiltros width={16} height={16} />} cuenta={filtrosPuestos(valor)} onClick={() => abrir("filtros")}>
+      <Chip variante="contexto" icono={<IconoFiltros width={16} height={16} />} cuenta={filtrosPuestos(enLaFila)} onClick={() => abrir("filtros")}>
         Filtros
       </Chip>
-      {valor.cuanto.map((clave) => (
+      {enLaFila.cuanto.map((clave) => (
         <Chip key={clave} variante="quitar" onClick={() => quitarCuanto(clave)}>
           {CUANTOS.find((c) => c.clave === clave)?.etiqueta ?? clave}
         </Chip>
       ))}
-      {valor.siguiendo && (
+      {enLaFila.siguiendo && (
         <Chip variante="quitar" onClick={() => onCambiar({ ...valor, siguiendo: false })}>
           Solo lo que sigo
         </Chip>

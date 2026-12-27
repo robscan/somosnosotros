@@ -1,7 +1,7 @@
-import { entraEnQue, esExposicion, marcosDe, paraVisitarEseDia, porCierre, queDe, visitaEnRango, type Que } from "./agendaPorClase";
+import { entraEnQue, esExposicion, marcosDe, paraVisitarEseDia, porCierre, queDe, QUES, visitaEnRango, type Que } from "./agendaPorClase";
 import { ocupaRango } from "./calendario";
 import type { Agenda } from "./cargarAgenda";
-import { cuandoDeUrl, type Cuando } from "./cuando";
+import { cuandoDeUrl, etiquetaCuando, type Cuando } from "./cuando";
 import type { Clase, EventoResumen } from "./eventos";
 import type { Franja } from "./horarioLugar";
 import { claseDeCosto, nombreSitio, type ClaseDeCosto } from "./eventos";
@@ -252,6 +252,20 @@ export function ponerQue(f: FiltrosAgenda, que: unknown): FiltrosAgenda {
   return elegido === "todo" ? resto : { ...resto, que: elegido };
 }
 
+/** Algo puesto: qué dice su chip y cómo quedan los filtros al quitarlo. */
+export type FiltroPuesto = { clave: string; etiqueta: string; sin: FiltrosAgenda };
+
+/** Todo lo puesto, una cosa por chip y la fecha primero: lo que lleva su ✕ en la segunda fila de `ui/Cabecera` (OL-548). */
+export function puestosDe(f: FiltrosAgenda, hoy: string, zona: string): FiltroPuesto[] {
+  const que = QUES.find((q) => q.clave === queDeFiltros(f) && q.clave !== "todo");
+  return [
+    ...(f.cuando ? [{ clave: "cuando", etiqueta: etiquetaCuando(f.cuando, hoy, zona), sin: { ...f, cuando: null } }] : []),
+    ...(que ? [{ clave: que.clave, etiqueta: que.etiqueta, sin: ponerQue(f, "todo") }] : []),
+    ...CUANTOS.filter((c) => f.cuanto.includes(c.clave)).map((c) => ({ clave: c.clave, etiqueta: c.etiqueta, sin: { ...f, cuanto: f.cuanto.filter((x) => x !== c.clave) } })),
+    ...(f.siguiendo ? [{ clave: "siguiendo", etiqueta: "Solo lo que sigo", sin: { ...f, siguiendo: false } }] : []),
+  ];
+}
+
 /** Lo que decide qué eventos entran a la lista de Agenda (y a «Tus favoritos» de Inicio). */
 export type ContextoFiltro = {
   /** Solo lo que sigue la persona: los eventos de sus lugares y los de los artistas que sigue. */
@@ -378,6 +392,13 @@ export function exposicionesEnAgenda(agenda: DatosAgenda, filtros: FiltrosAgenda
   return exposicionesFiltradas(agenda, filtros)
     .filter((e) => !filtros.cuando || visitaEnRango(e, filtros.cuando.desde, filtros.cuando.hasta))
     .toSorted(porCierre);
+}
+
+/** ¿Cumple lo puesto este evento, en su función de ese día? Una exposición, si se puede visitar alguno de los días elegidos, aunque no abra el primero. */
+export function cumpleFiltros(agenda: DatosAgenda, evento: EventoAgenda, dia: string, filtros: FiltrosAgenda, ahora: Date = new Date()): boolean {
+  const solo = { ...agenda, eventos: [evento] };
+  if (esExposicion(evento)) return ["todo", "exposiciones"].includes(queDeFiltros(filtros)) && exposicionesEnAgenda(solo, filtros).length > 0;
+  return listarAgenda(solo, filtros, undefined, ahora).some((o) => o.ocurrencia?.dia === dia);
 }
 
 /**

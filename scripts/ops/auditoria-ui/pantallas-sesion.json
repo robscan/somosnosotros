@@ -52,5 +52,7 @@
   { "id": "s48-admin-instagram-semana", "plantilla": "tarea", "url": "/admin/instagram?ciudad=san-luis-potosi&pestana=semana", "cuenta": "admin" },
   { "id": "s49-admin-instagram-dia", "plantilla": "tarea", "url": "/admin/instagram?ciudad=san-luis-potosi&pestana=semana", "cuenta": "admin", "paso": "admin-instagram-dia" },
   { "id": "s50-ficha-publicar-instagram", "plantilla": "hoja", "url": "/lugares/teatro-de-la-paz", "cuenta": "admin", "paso": "ficha-publicar-instagram" },
-  { "id": "s51-admin-sin-artista", "plantilla": "tarea", "url": "/admin/sin-artista?ciudad=san-luis-potosi", "cuenta": "admin" }
+  { "id": "s51-admin-sin-artista", "plantilla": "tarea", "url": "/admin/sin-artista?ciudad=san-luis-potosi", "cuenta": "admin" },
+  { "id": "s52-inicio-jueves", "plantilla": "raíz", "url": "/", "completa": true, "ahora": "2026-10-09T01:05:00Z", "paso": "tu-fin-de-semana" },
+  { "id": "s53-inicio-filtros-puestos", "plantilla": "raíz", "url": "/?desde=2026-10-09&hasta=2026-10-11&que=talleres", "completa": true }
 ]

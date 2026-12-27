@@ -1,5 +1,5 @@
-/* La cabecera única (ui/Cabecera): una rejilla plana de una columna. La fila de contexto y, debajo, a todo lo ancho, las
-   pestañas y el segundo nivel. Blanca como la barra de la app y pegada justo bajo ella (`--barra-vista`, del armazón): cuando
+/* La cabecera única (ui/Cabecera): una rejilla plana de una columna. La fila de contexto, la de lo puesto si hay algo y, debajo, a todo lo ancho,
+   las pestañas y el segundo nivel. Blanca como la barra de la app y pegada justo bajo ella (`--barra-vista`, del armazón): cuando
    la barra se recoge, sube con ella. Con la barra es una sola región: entre las dos no hay raya, y la raya común va solo abajo;
    desde 792 la raya es la de la barra, que cruza la ventana sobre el carril, y la fila no lleva la suya. */
 .cabecera {
@@ -24,8 +24,10 @@
   pointer-events: none;
 }
 
-/* La fila de contexto. Si los chips no caben, se desliza de lado sin barra (`useTiraQueSigue` avisa cuándo hay más). */
-.contexto {
+/* Una fila de chips: la de contexto y, bajo ella, la de lo puesto. Si no caben, se desliza de lado sin barra (`useTiraQueSigue` avisa cuándo hay
+   más). Arriba deja lo que el toque de un chip sobresale de su caja. */
+.contexto,
+.puestos {
   display: flex;
   align-items: center;
   gap: var(--espacio-2);
@@ -34,8 +36,32 @@
   scrollbar-width: none;
   scroll-padding-inline: var(--gutter);
 }
-.contexto::-webkit-scrollbar {
+:is(.contexto, .puestos)::-webkit-scrollbar {
   display: none;
+}
+/* Con la de lo puesto (OL-548) la primera son siempre los mismos tres y caben: cede el nombre de la ciudad, con puntos suspensivos. */
+.puertas > :first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* En un teléfono angosto los tres van sin su icono y con menos aire (10px): así «San Luis Potosí» se lee entero. */
+@media (max-width: 360px) {
+  .puertas > button {
+    padding-inline: calc(var(--espacio-5) / 2);
+  }
+  .puertas > button > svg:first-child {
+    display: none;
+  }
+}
+/* Con la de lo puesto debajo, la primera cede el aire que esa ya trae arriba: entre los chips de las dos quedan 12px. */
+.contexto:has(+ .puestos) {
+  padding-bottom: var(--espacio-2);
+}
+/* Al bajar, la primera se va con la barra de la app (`--fila-recogida`, Armazon.module.css) y queda la de lo puesto. Como la barra, deja de verse al
+   terminar de subir, para que no se pueda tocar ni leer bajo la franja de la hora. */
+:global([data-recogida]) .contexto:has(+ .puestos) {
+  visibility: hidden;
+  transition: visibility 0s var(--duracion-recogida, var(--duracion));
 }
 /* Desde 792 la fila va centrada en la pantalla, como en el prototipo firmado (doc 50, puntos 39 y 56); si los chips no caben, se
    deslizan desde el primero. */
@@ -43,7 +69,8 @@
   .cabecera {
     box-shadow: none;
   }
-  .contexto {
+  .contexto,
+  .puestos {
     justify-content: safe center;
   }
 }

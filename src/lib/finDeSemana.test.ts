@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventoAgenda } from "./agenda";
-import { elegirFinDeSemana, fraseDeLosTres, pieDelFinde, planesGuardados, porqueDe, renglonDelPlan, type EleccionFinde } from "./finDeSemana";
+import { clavesDelBloque, elegirFinDeSemana, momentoDeEleccion, planesGuardados, porqueDe, renglonDelPlan, semanaDelBloque, suplentesDe, vigentes, type EleccionFinde, type PlanVivo } from "./finDeSemana";
 import { finDeSemanaDe } from "./cuando";
 import { localAIso } from "./fechas";
 
@@ -107,10 +107,6 @@ describe("lo que dice la pantalla", () => {
     expect(porqueDe({ motivo: "lugar" })).toBe("Sigues este lugar");
     expect(porqueDe({ motivo: null })).toBeNull();
   });
-  it("la frase nombra solo las razones de estos tres", () => {
-    expect(fraseDeLosTres([{ razon: "exposicion" }, { razon: "sigue" }])).toBe("Tres planes elegidos por lo que sigues y las exposiciones de estos días.");
-    expect(fraseDeLosTres([{ razon: "destacado" }])).toBe("Tres planes elegidos por lo más destacado de tu ciudad.");
-  });
   it("lo guardado se lee sin fiarse de su forma", () => {
     const r = elegir([evento("vie", VIE), evento("sab", SAB), evento("dom", DOM)])!;
     expect(planesGuardados(JSON.parse(JSON.stringify(r)))).toEqual(r);
@@ -118,14 +114,16 @@ describe("lo que dice la pantalla", () => {
     expect(planesGuardados([{ ...r[0], razon: "x" }, r[1], r[2]])).toBeNull();
     expect(planesGuardados(null)).toBeNull();
   });
-  it("el renglón dice el día y la hora de su función; el sábado, lo del viernes ya pasó", () => {
+  it("el renglón dice el día y la hora de su función: el que toca es «Hoy» o «Mañana»; al terminar, ya pasó", () => {
     const e = evento("vie", VIE, { inicio: a(VIE, "10:00"), fin: a(VIE, "12:00") });
-    expect(renglonDelPlan({ dia: VIE }, e, AHORA)).toMatchObject({ cuando: "vie 9 · 10:00 am–12:00 pm", paso: false });
-    expect(renglonDelPlan({ dia: VIE }, e, new Date(a(SAB, "09:00")))).toMatchObject({ cuando: "Ya pasó · vie 9", paso: true });
+    expect(renglonDelPlan({ dia: VIE }, e, AHORA)).toMatchObject({ cuando: "Mañana · 10:00 am–12:00 pm", paso: false });
+    expect(renglonDelPlan({ dia: VIE }, e, new Date(a(VIE, "11:59")))).toMatchObject({ cuando: "Hoy · 10:00 am–12:00 pm", paso: false });
+    expect(renglonDelPlan({ dia: VIE }, e, new Date(a(VIE, "12:01")))).toMatchObject({ paso: true });
+    expect(renglonDelPlan({ dia: SAB }, evento("sab", SAB), AHORA).cuando).toBe("sáb 10 · 8:00 pm");
   });
   it("de un evento de varias funciones, la de ese día", () => {
     const dos = evento("dos", VIE, { fin: a(DOM, "22:00"), sesiones: [VIE, DOM].map((d) => ({ inicio: a(d, "20:00"), fin: a(d, "22:00") })) });
-    const r = renglonDelPlan({ dia: DOM }, dos, new Date(a(SAB, "09:00")));
+    const r = renglonDelPlan({ dia: DOM }, dos, AHORA);
     expect([r.cuando, r.paso, r.evento.inicio]).toEqual(["dom 11 · 8:00–10:00 pm", false, a(DOM, "20:00")]);
   });
   it("si cambió de fecha después del aviso, dice la de hoy, no la vieja", () => {
@@ -133,12 +131,60 @@ describe("lo que dice la pantalla", () => {
   });
   it("una exposición, con su nota de Inicio", () => {
     expect(renglonDelPlan({ dia: VIE }, expo("x", "2026-10-06", "2026-11-15", { creado_en: a("2026-10-06", "10:00") }), AHORA).cuando).toMatch(/^Nueva · hasta el dom 15 de nov/);
-    expect(renglonDelPlan({ dia: VIE }, expo("x", "2026-08-01", "2026-10-09"), new Date(a(SAB, "09:00")))).toMatchObject({ cuando: "Ya pasó", paso: true });
+    expect(renglonDelPlan({ dia: VIE }, expo("x", "2026-08-01", "2026-10-09"), new Date(a(SAB, "09:00")))).toMatchObject({ paso: true });
   });
-  it("si alguno dejó de estar publicado, el pie lo dice en vez de contar tres", () => {
-    const tres = [{ razon: "sigue" }, { razon: "sigue" }, { razon: "sigue" }] as const;
-    expect(pieDelFinde(tres, 3)).toBe("Tres planes elegidos por lo que sigues.");
-    expect(pieDelFinde(tres, 2)).toBe("Uno de los tres ya no está publicado.");
-    expect(pieDelFinde(tres, 1)).toBe("Dos de los tres ya no están publicados.");
+});
+
+describe("el bloque de Inicio (OL-548)", () => {
+  const vivo = (e: EventoAgenda, dia: string, motivo: string | null = null): PlanVivo => ({ plan: { evento_id: e.id, dia, motivo }, evento: e });
+  const nombres = (planes: PlanVivo[]) => planes.map((p) => p.evento.id);
+  const vie = vivo(evento("vie", VIE), VIE), sab = vivo(evento("sab", SAB), SAB), muestra = vivo(expo("muestra", "2026-10-06", "2026-11-15"), VIE);
+  const TRES = [vie, sab, muestra];
+
+  it("se ve del jueves a las 7 pm al domingo, y su semana es la de ese viernes", () => {
+    const de = (dia: string, hora: string) => semanaDelBloque(new Date(a(dia, hora)), ZONA);
+    expect([de("2026-10-07", "20:00"), de("2026-10-08", "18:59"), de("2026-10-08", "19:00"), de(VIE, "00:00"), de(SAB, "12:00"), de(DOM, "23:59"), de("2026-10-12", "00:00")]).toEqual([null, null, VIE, VIE, VIE, VIE, null]);
+    expect(momentoDeEleccion(VIE, ZONA)).toEqual(AHORA);
+  });
+  it("con el reloj de la ciudad: a la misma hora, en Tijuana todavía no son las 7", () => {
+    expect([semanaDelBloque(AHORA, "America/Tijuana"), semanaDelBloque(new Date(localAIso("2026-10-08T19:00", "America/Tijuana")!), "America/Tijuana")]).toEqual([null, VIE]);
+  });
+
+  it("los que esperan van del mejor al último, sin los tres ni nada de su familia", () => {
+    const eventos = [
+      evento("vie", VIE), evento("sab", SAB), evento("dom", DOM), evento("otro", SAB, { inicio: a(SAB, "21:00") }), evento("sigo", SAB, { inicio: a(SAB, "22:00") }), evento("comun", DOM),
+      evento("acto1", VIE, { evento_padre_id: "fest" }), evento("acto2", SAB, { evento_padre_id: "fest" }),
+    ];
+    const datos = { eventos, semana: SEMANA, destacados: new Set(["vie", "sab", "dom", "otro", "acto2"]), motivos: { sigo: "lugar" }, fuera: new Set<string>(), ahora: AHORA };
+    expect(suplentesDe(datos, ["vie", "sab", "acto1"]).map((p) => p.evento_id)).toEqual(["sigo", "dom", "otro"]);
+    expect(suplentesDe({ ...datos, fuera: new Set(["dom"]) }, ["vie", "sab", "acto1"]).map((p) => p.evento_id)).toEqual(["sigo", "otro"]);
+  });
+
+  it("lo que termina se va solo y no trae a nadie", () => {
+    const espera = [vivo(evento("otro", SAB, { inicio: a(SAB, "21:00") }), SAB)];
+    expect(nombres(vigentes(TRES, espera, {}, AHORA))).toEqual(["vie", "sab", "muestra"]);
+    expect(nombres(vigentes(TRES, espera, {}, new Date(a(SAB, "10:00"))))).toEqual(["sab", "muestra"]);
+    expect(nombres(vigentes(TRES, espera, { vie: "no_me_interesa" }, new Date(a(SAB, "10:00"))))).toEqual(["sab", "muestra"]);
+    expect(nombres(vigentes(TRES, espera, {}, new Date(a(DOM, "10:00"))))).toEqual(["muestra"]);
+  });
+  it("«No me interesa» trae otro del mismo día; por una exposición, otra; si no hay, el mejor de los que quedan; y al deshacer vuelve el suyo", () => {
+    const espera = [vivo(evento("dom", DOM), DOM), vivo(evento("sab2", SAB, { inicio: a(SAB, "17:00") }), SAB), vivo(expo("muestra2", "2026-08-01", "2026-10-12"), VIE)];
+    const con = (respuestas: Record<string, "fui" | "no_me_interesa">) => nombres(vigentes(TRES, espera, respuestas, AHORA));
+    expect(con({ sab: "no_me_interesa" })).toEqual(["vie", "sab2", "muestra"]);
+    expect(con({ muestra: "fui" })).toEqual(["vie", "sab", "muestra2"]);
+    expect(con({ vie: "no_me_interesa" })).toEqual(["sab", "dom", "muestra"]);
+    expect(con({ vie: "no_me_interesa", sab: "no_me_interesa", muestra: "no_me_interesa" })).toEqual(["sab2", "dom", "muestra2"]);
+    expect(con({ sab: "no_me_interesa", sab2: "no_me_interesa" })).toEqual(["vie", "dom", "muestra"]);
+    expect(con(Object.fromEntries([...TRES, ...espera].map((p) => [p.evento.id, "no_me_interesa" as const])))).toEqual([]);
+    expect(con({})).toEqual(["vie", "sab", "muestra"]);
+  });
+  it("el que entra ya terminado no cuenta: sale el siguiente", () => {
+    const espera = [vivo(evento("temprano", SAB, { inicio: a(SAB, "09:00"), fin: a(SAB, "10:00") }), SAB), vivo(evento("tarde", SAB, { inicio: a(SAB, "22:00") }), SAB)];
+    expect(nombres(vigentes(TRES, espera, { sab: "no_me_interesa" }, new Date(a(SAB, "11:00"))))).toEqual(["tarde", "muestra"]);
+  });
+
+  it("lo que ya enseña: de una obra con varias funciones, solo la suya; una exposición, entera; si cambió de fecha, entero", () => {
+    const obra = evento("obra", VIE, { fin: a(DOM, "22:00"), sesiones: [VIE, SAB, DOM].map((d) => ({ inicio: a(d, "20:00"), fin: a(d, "22:00") })) });
+    expect([...clavesDelBloque([vivo(obra, SAB), muestra, vivo(evento("movido", "2026-10-16"), VIE)], AHORA)]).toEqual([`obra:${SAB}`, "muestra", "movido"]);
   });
 });

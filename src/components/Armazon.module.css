@@ -39,8 +39,9 @@
 .armazon[data-vista="raiz"] {
   --barra-flujo: calc(var(--alto-barra) + var(--tope));
 }
+/* Con filtros puestos la cabecera tiene dos filas y sube también la primera (`--fila-recogida`, de ui/Cabecera): queda a la vista la de lo puesto. */
 .armazon[data-recogida] {
-  --recogida: var(--alto-barra);
+  --recogida: calc(var(--alto-barra) + var(--fila-recogida, 0px));
 }
 
 /* La pantalla completa se queda con toda la ventana. En el teléfono, las demás vistas que no son raíz llevan su propia

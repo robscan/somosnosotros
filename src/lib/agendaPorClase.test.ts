@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contarAgenda, exposicionesEnAgenda, filtrosDeUrl, filtrosPuestos, filtrosRecordados, hrefAgenda, listarAgenda, paraVisitarEnAgenda, SIN_FILTROS, textoVer, type EventoAgenda, type FiltrosAgenda } from "./agenda";
+import { contarAgenda, cumpleFiltros, exposicionesEnAgenda, filtrosDeUrl, filtrosPuestos, filtrosRecordados, hrefAgenda, listarAgenda, paraVisitarEnAgenda, puestosDe, SIN_FILTROS, textoVer, type EventoAgenda, type FiltrosAgenda } from "./agenda";
 import { componerDia, cuandoParaVisitar, entraEnQue, exposicionesVigentes, festivalesVigentes, marcosDe, notaDeVisita, paraVisitarEseDia, queDe, rangosDeVisita, sinHorario, sinPuntoEnCalendario, textoAbre, textoBloque, textoHastaEl, tituloParaVisitar } from "./agendaPorClase";
 import { archivoIcs } from "./calendario";
 import type { Agenda } from "./cargarAgenda";
@@ -360,5 +360,45 @@ describe("el archivo de calendario de una exposición", () => {
     expect(ics).toContain("DTEND;VALUE=DATE:20261101");
     expect(ics).not.toContain("VALARM");
     expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+  });
+});
+
+describe("lo puesto, cada cosa con su ✕ (OL-548)", () => {
+  const FINDE = { desde: "2026-10-09", hasta: "2026-10-11" };
+  it("una por chip, la fecha primero; sin nada puesto, ninguna", () => {
+    expect(puestosDe(SIN_FILTROS, HOY, ZONA)).toEqual([]);
+    const todo = con({ cuando: FINDE, que: "festivales", cuanto: ["gratis", "costo"], siguiendo: true });
+    expect(puestosDe(todo, HOY, ZONA).map((p) => p.etiqueta)).toEqual(["Fin de semana", "Festivales", "Gratis", "Con costo", "Solo lo que sigo"]);
+  });
+  it("cada ✕ quita solo lo suyo, y al quitar la última no queda nada", () => {
+    const todo = con({ cuando: FINDE, que: "festivales", cuanto: ["gratis", "costo"], siguiendo: true });
+    const sin = Object.fromEntries(puestosDe(todo, HOY, ZONA).map((p) => [p.etiqueta, p.sin]));
+    expect(sin["Fin de semana"]).toEqual({ ...todo, cuando: null });
+    expect(sin["Gratis"]).toEqual({ ...todo, cuanto: ["costo"] });
+    expect(sin["Solo lo que sigo"]).toEqual({ ...todo, siguiendo: false });
+    expect(sin["Festivales"]).toEqual(con({ cuando: FINDE, cuanto: ["gratis", "costo"], siguiendo: true }));
+    let f = todo;
+    for (let i = 0; i < 5; i++) f = puestosDe(f, HOY, ZONA)[0].sin;
+    expect(f).toEqual(SIN_FILTROS);
+  });
+});
+
+describe("¿cumple lo puesto un plan del fin de semana? (OL-548)", () => {
+  const cumple = (e: EventoAgenda, dia: string, f: Partial<FiltrosAgenda>, datos: Partial<Agenda> = {}) => cumpleFiltros(agenda(datos), e, dia, con(f), ahora);
+  const dia = (d: string) => ({ cuando: { desde: d, hasta: d } });
+  it("un evento cuenta por el día de su plan, no por sus otras funciones", () => {
+    expect([cumple(taller, "2026-10-08", dia("2026-10-08")), cumple(taller, "2026-10-10", dia("2026-10-08"))]).toEqual([true, false]);
+    expect(cumple(concierto, "2026-10-09", {})).toBe(false); // ese día ya no tiene función: cambió de fecha
+  });
+  it("una exposición, si se puede visitar alguno de los días elegidos", () => {
+    expect([cumple(ecos, "2026-10-09", dia("2026-10-10")), cumple(futura, "2026-10-12", dia("2026-10-10"))]).toEqual([true, false]);
+    expect([cumple(ecos, "2026-10-09", { que: "exposiciones" }), cumple(ecos, "2026-10-09", { que: "talleres" })]).toEqual([true, false]);
+  });
+  it("Qué, Cuánto y Solo lo que sigo cuentan como en la lista", () => {
+    expect([cumple(taller, "2026-10-08", { que: "talleres" }), cumple(concierto, HOY, { que: "talleres" }), cumple(cine1, "2026-10-09", { que: "festivales" })]).toEqual([true, false, true]);
+    const gratis = { ...concierto, precio: "Entrada libre" }, pagado = { ...concierto, precio: "$200" };
+    expect([cumple(gratis, HOY, { cuanto: ["gratis"] }), cumple(pagado, HOY, { cuanto: ["gratis"] })]).toEqual([true, false]);
+    const sigo = { seguidos: ["cineteca"], artistasSeguidos: [] };
+    expect([cumple(cine2, "2026-10-10", { siguiendo: true }, sigo), cumple(cine3, "2026-10-10", { siguiendo: true }, sigo)]).toEqual([true, false]);
   });
 });

@@ -31,6 +31,9 @@ const NEXT = path.join(RAIZ, "node_modules/next/dist/bin/next");
 const ANCHOS = [320, 390, 820, 1280];
 const ALTOS = [568, 844, 1180, 800]; // el iPhone SE de primera generación, un iPhone, un iPad, un escritorio
 const AHORA = "2026-10-07T16:00:00Z"; // un miércoles a las 10:00 en Ciudad de México
+// El instante de una pantalla: ese o el suyo (`ahora`, en su entrada), para lo que no sale un miércoles («Tu fin de semana», del jueves a las 7 pm
+// al domingo; OL-548).
+const ahoraDe = (p) => p.ahora ?? AHORA;
 const UA_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 const UA_IPAD = "Mozilla/5.0 (iPad; CPU OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 const dispositivo = (ancho) => (ancho >= 1000 ? {} : { isMobile: true, hasTouch: true, userAgent: ancho >= 800 ? UA_IPAD : UA_IPHONE });
@@ -208,6 +211,14 @@ PASOS["ficha-publicar-instagram"] = async (page) => {
   await aquietar(page);
 };
 
+// OL-548: «Tu fin de semana» con su pregunta al pie. Si no salen, no hay nada que medir: falla la carga. En el escritorio la pregunta no sale: la app de
+// la prueba no lleva llave de avisos, y donde no pueden llegar no se ofrecen (en el iPhone sin instalar sí: enseña los pasos).
+PASOS["tu-fin-de-semana"] = async (page, ancho) => {
+  await page.getByRole("button", { name: "Ver todo el fin de semana" }).waitFor({ timeout: 10000 });
+  if (ancho < 1000) await page.getByText("¿Te los mando los jueves").waitFor({ timeout: 10000 });
+  await aquietar(page);
+};
+
 // ---------- procesos ----------
 const hijos = [];
 process.on("exit", () => hijos.forEach((h) => h.exitCode === null && h.kill()));
@@ -279,7 +290,7 @@ async function aquietar(page) {
 async function abrir(browser, base, p, ancho, alto, antes = null) {
   const ctx = await browser.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 1, locale: "es-MX", timezoneId: "America/Mexico_City", ...dispositivo(ancho) });
   try {
-    await ctx.clock.setFixedTime(new Date(AHORA));
+    await ctx.clock.setFixedTime(new Date(ahoraDe(p)));
     if (antes) await ctx.addInitScript(antes);
     if (p.sesion) await ctx.addCookies([{ name: "sb-127-auth-token", value: p.cuenta === "admin" ? cookieDe(ADMIN) : cookie, url: base }]);
     await ctx.route("**/_vercel/**", (r) => r.fulfill({ contentType: "text/javascript", body: "" }));
@@ -507,13 +518,12 @@ function juzgar(p, i, m) {
 
 // ---------- la corrida ----------
 const inicio = Date.now();
-const [puertoRespaldo, puertoApp] = [await puertoLibre(), await puertoLibre()];
-const base = `http://127.0.0.1:${puertoApp}`;
+const puertoRespaldo = await puertoLibre();
 const app = { NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${puertoRespaldo}`, NEXT_PUBLIC_SUPABASE_ANON_KEY: "llave-anon-inventada", NEXT_PUBLIC_MAPBOX_TOKEN: "pk.inventado", SUPABASE_SERVICE_ROLE_KEY: LLAVE_SERVICIO };
-const reloj = { RELOJ_FIJO: AHORA, TZ: "America/Mexico_City", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require=${path.join(AQUI, "reloj-fijo.cjs")}` };
+const reloj = (ahora) => ({ RELOJ_FIJO: ahora, TZ: "America/Mexico_City", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require=${path.join(AQUI, "reloj-fijo.cjs")}` });
 let browser;
 try {
-  const respaldo = lanzar("respaldo", [path.join(AQUI, "respaldo-local/server.mjs"), String(puertoRespaldo)], reloj);
+  const respaldo = lanzar("respaldo", [path.join(AQUI, "respaldo-local/server.mjs"), String(puertoRespaldo)], reloj(AHORA));
   await esperar(`http://127.0.0.1:${puertoRespaldo}/rest/v1/eventos?select=id&limit=1`, respaldo);
   process.stdout.write("compilando la app contra el respaldo… ");
   const t = Date.now();
@@ -523,8 +533,15 @@ try {
   // Next 16.4 acorta en producción los nombres de los módulos CSS (`<hash>_clase`): se devuelven a «Archivo/clase» (OL-483, `clases-css.mjs`).
   const modulos = tablaDeModulos(path.join(RAIZ, ".next"));
   if (!modulos.size) console.log("aviso: los mapas de fuentes de `.next/server` no dieron ningún módulo CSS; las clases cortas quedan como vienen");
-  const servidor = lanzar("next start", [NEXT, "start", "-p", String(puertoApp)], { ...app, ...reloj });
-  await esperar(base + "/entrar", servidor);
+  // Una app por instante: el reloj congela el proceso entero. Todas leen el mismo respaldo, que siempre está en el miércoles.
+  const bases = new Map();
+  for (const ahora of new Set([AHORA, ...pantallas.map(ahoraDe)])) {
+    const puerto = await puertoLibre();
+    const servidor = lanzar("next start", [NEXT, "start", "-p", String(puerto)], { ...app, ...reloj(ahora) });
+    bases.set(ahora, `http://127.0.0.1:${puerto}`);
+    await esperar(`${bases.get(ahora)}/entrar`, servidor);
+  }
+  const base = bases.get(AHORA);
   const ejecutable = process.env.CHROME_EXECUTABLE || (fs.existsSync(MAC) ? MAC : undefined);
   browser = await chromium.launch({ executablePath: ejecutable, headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars"] });
   const medirJs = fs.readFileSync(path.join(AQUI, "medir.js"), "utf8");
@@ -536,7 +553,7 @@ try {
     Array.from({ length: Math.min(Number(process.env.MEDIR_HILOS) || 4, os.availableParallelism()) }, async () => {
       for (let t = trabajos.shift(); t; t = trabajos.shift()) {
         try {
-          const m = conNombres(await medirPantalla(browser, medirJs, base, t.p, t.i), modulos);
+          const m = conNombres(await medirPantalla(browser, medirJs, bases.get(ahoraDe(t.p)), t.p, t.i), modulos);
           medidas.set(`${t.p.id}@${t.i}`, m);
           fallos.push(...juzgar(t.p, t.i, m).map((f) => ({ ...f, pantalla: t.p.id, ancho: ANCHOS[t.i] })));
         } catch (e) {
@@ -584,7 +601,7 @@ try {
       for (let t = colaTeclado.shift(); t; t = colaTeclado.shift()) {
         const { p, modo } = t;
         try {
-          const m = conNombres(await medirTeclado(browser, base, p, modo), modulos);
+          const m = conNombres(await medirTeclado(browser, bases.get(ahoraDe(p)), p, modo), modulos);
           conTeclado.set(p.id, m.campos);
           botonesDeAbajo.set(`${p.id}@${modo}`, m.botones);
           for (const h of m.hallazgos) if (!permitido("teclado", p.id, ANCHO_TECLADO, h.que)) fallos.push({ regla: "teclado", pantalla: p.id, ancho: ANCHO_TECLADO, ...h, detalle: `(${modo}) ${h.detalle}` });

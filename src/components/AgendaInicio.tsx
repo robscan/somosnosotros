@@ -150,35 +150,40 @@ export default function AgendaInicio({ agenda, ciudad, ciudades, hoy, zona = ZON
   );
 }
 
-/**
- * La lista misma, tras `cargarAgenda` (OL-161, bitácora 196): `use(agenda)` la desenvuelve y, mientras está
- * pendiente, suspende. Los filtros y cuántos van mostrados llegan como prop desde `AgendaInicio` (que sigue
- * siendo su dueño, para la memoria de pantalla): esta lista los usa, no los guarda.
- */
-export function AgendaLista({
-  agenda,
-  filtros,
-  ciudad,
-  hoy,
-  avisos,
-  mostrados,
-  onMostrados,
-}: {
-  agenda: Promise<Agenda>;
+type PropsLista = {
   filtros: FiltrosAgenda;
   ciudad: Ciudad;
   hoy: string;
-  avisos: AvisosLista | null;
   mostrados: number;
   onMostrados: (actualizar: (m: number) => number) => void;
-}) {
-  const datos = use(agenda);
-  const { seguidos, eventosSeguidos, asistencias } = datos;
-  const ahora = new Date();
-  const canal = useCanalDeListas();
-  const asistencia = useAsistenciaEnLista(asistencias, avisos, canal);
+};
 
-  const lista = listarAgenda(datos, filtros);
+/** La lista de Agenda: espera la agenda (`use` suspende mientras llega; OL-161, bitácora 196) y lleva su propio «Voy» y su propio aviso abajo. */
+function AgendaLista({ agenda, avisos, ...lista }: PropsLista & { agenda: Promise<Agenda>; avisos: AvisosLista | null }) {
+  const datos = use(agenda);
+  const canal = useCanalDeListas();
+  const asistencia = useAsistenciaEnLista(datos.asistencias, avisos, canal);
+  return (
+    <>
+      <ListaPorDia {...lista} datos={datos} asistencia={asistencia} />
+      {asistencia.extras}
+      <AvisoAbajo canal={canal} />
+    </>
+  );
+}
+
+const NADA: ReadonlySet<string> = new Set();
+
+/**
+ * La lista por día, con sus vacíos por causa: la de Agenda y la de Inicio con filtros. Los filtros y cuántos van mostrados son de la pantalla que la
+ * usa, por la memoria de pantalla. `arriba`: lo que Inicio ya enseña encima en «Tu fin de semana» (`clavesDelBloque`, OL-548): no se repite, y si no hay
+ * nada más, la lista no dice que no hay nada.
+ */
+export function ListaPorDia({ datos: todos, asistencia, filtros, ciudad, hoy, mostrados, onMostrados, arriba = NADA }: PropsLista & { datos: Agenda; asistencia: ReturnType<typeof useAsistenciaEnLista>; arriba?: ReadonlySet<string> }) {
+  const datos = arriba.size ? { ...todos, eventos: todos.eventos.filter((e) => !arriba.has(e.id)) } : todos;
+  const { seguidos, eventosSeguidos } = datos;
+  const ahora = new Date();
+  const lista = listarAgenda(datos, filtros).filter((e) => !arriba.has(claveDe(e)));
   const que = queDeFiltros(filtros);
   const visitar = paraVisitarEnAgenda(datos, filtros, hoy);
   const marcos = marcosDe(datos.eventos);
@@ -213,63 +218,55 @@ export function AgendaLista({
     );
   }
 
-  function cuerpo() {
-    if (filtros.siguiendo && seguidos !== null && seguidos.length === 0 && eventosSeguidos.length === 0) {
-      return <Vacio titulo="Siguiendo" texto="Todavía no sigues lugares ni artistas. En su ficha, toca Seguir y sus eventos aparecerán aquí." />;
+  if (filtros.siguiendo && seguidos !== null && seguidos.length === 0 && eventosSeguidos.length === 0) {
+    return <Vacio titulo="Siguiendo" texto="Todavía no sigues lugares ni artistas. En su ficha, toca Seguir y sus eventos aparecerán aquí." />;
+  }
+  if (que === "exposiciones") {
+    // «Qué» en Exposiciones: «Para visitar» entera, la que cierra antes primero, con lo que dice de hoy (o del primer día elegido).
+    const exposiciones = exposicionesEnAgenda(datos, filtros);
+    const dia = filtros.cuando && filtros.cuando.desde > hoy ? filtros.cuando.desde : hoy;
+    if (exposiciones.length === 0) {
+      if (arriba.size) return null;
+      return <Vacio titulo="Exposiciones" texto={filtros.cuando || filtros.cuanto.length > 0 || filtros.siguiendo ? "No hay exposiciones con lo que elegiste. Cambia o quita algún filtro para ver más." : `Aún no hay exposiciones para visitar en ${ciudad.nombre}.`} />;
     }
-    if (que === "exposiciones") {
-      // «Qué» en Exposiciones: «Para visitar» entera, la que cierra antes primero, con lo que dice de hoy (o del primer día elegido).
-      const exposiciones = exposicionesEnAgenda(datos, filtros);
-      const dia = filtros.cuando && filtros.cuando.desde > hoy ? filtros.cuando.desde : hoy;
-      if (exposiciones.length === 0) {
-        return <Vacio titulo="Exposiciones" texto={filtros.cuando || filtros.cuanto.length > 0 || filtros.siguiendo ? "No hay exposiciones con lo que elegiste. Cambia o quita algún filtro para ver más." : `Aún no hay exposiciones para visitar en ${ciudad.nombre}.`} />;
-      }
-      return (
-        <Grupo titulo="Exposiciones" cuenta={exposiciones.length}>
-          {exposiciones.map((e) => (
-            <RenglonEvento key={e.id} evento={e} nota={notaDeVisita(e, dia, hoy)} estado={asistencia.estado(e.id)} />
-          ))}
-        </Grupo>
-      );
-    }
-    if (total === 0 && visitar?.exposiciones.length) return seccionParaVisitar();
-    if (total === 0) {
-      // Vacío por causa: dice qué se puso, y la salida.
-      return (
-        <Vacio
-          titulo={filtros.cuando ? "En esas fechas" : filtros.siguiendo ? "Siguiendo" : "Próximos días"}
-          texto={filtros.siguiendo ? "Lo que sigues no tiene eventos próximos." : conFiltros(filtros) ? "No hay nada con lo que elegiste. Cambia o quita algún filtro para ver más." : `Aún no hay eventos próximos en ${ciudad.nombre}. Si sabes de uno, publícalo.`}
-        />
-      );
-    }
-    // «Para visitar» va tras el grupo de su día; si ese día no tiene renglones, antes del primer día que sigue.
-    const grupos = agruparPorDia(lista.slice(0, mostrados), ahora, filtros.cuando?.desde);
-    const despues = visitar ? grupos.findLastIndex((g) => g.clave <= visitar.dia) : -1;
     return (
-      <>
-        {despues === -1 && seccionParaVisitar()}
-        {grupos.flatMap((g, i) => [
-          <Grupo key={g.clave} titulo={g.titulo} cuenta={g.eventos.length}>
-            {componerDia(g.eventos, marcos).map((p) =>
-              p.tipo === "festival" ? (
-                <BloqueFestival key={`${p.marco.id}:${g.clave}`} marco={p.marco} actos={p.actos} esHoy={g.clave === hoy} estado={asistencia.estado} boton={asistencia.boton} />
-              ) : (
-                <RenglonEvento key={claveDe(p.evento)} evento={p.evento} estado={asistencia.estado(p.evento.id)} boton={botonDe(p.evento)} />
-              ),
-            )}
-          </Grupo>,
-          ...(i === despues ? [seccionParaVisitar()] : []),
-        ])}
-        <CargarMas hayMas={hayMasEventos} centinelaRef={centinelaRef} onVerMas={() => onMostrados((m) => siguienteTanda(total, m).mostrados)} />
-      </>
+      <Grupo titulo="Exposiciones" cuenta={exposiciones.length}>
+        {exposiciones.map((e) => (
+          <RenglonEvento key={e.id} evento={e} nota={notaDeVisita(e, dia, hoy)} estado={asistencia.estado(e.id)} />
+        ))}
+      </Grupo>
     );
   }
-
+  if (total === 0 && visitar?.exposiciones.length) return seccionParaVisitar();
+  if (total === 0) {
+    if (arriba.size) return null;
+    // Vacío por causa: dice qué se puso, y la salida.
+    return (
+      <Vacio
+        titulo={filtros.cuando ? "En esas fechas" : filtros.siguiendo ? "Siguiendo" : "Próximos días"}
+        texto={filtros.siguiendo ? "Lo que sigues no tiene eventos próximos." : conFiltros(filtros) ? "No hay nada con lo que elegiste. Cambia o quita algún filtro para ver más." : `Aún no hay eventos próximos en ${ciudad.nombre}. Si sabes de uno, publícalo.`}
+      />
+    );
+  }
+  // «Para visitar» va tras el grupo de su día; si ese día no tiene renglones, antes del primer día que sigue.
+  const grupos = agruparPorDia(lista.slice(0, mostrados), ahora, filtros.cuando?.desde);
+  const despues = visitar ? grupos.findLastIndex((g) => g.clave <= visitar.dia) : -1;
   return (
     <>
-      {cuerpo()}
-      {asistencia.extras}
-      <AvisoAbajo canal={canal} />
+      {despues === -1 && seccionParaVisitar()}
+      {grupos.flatMap((g, i) => [
+        <Grupo key={g.clave} titulo={g.titulo} cuenta={g.eventos.length}>
+          {componerDia(g.eventos, marcos).map((p) =>
+            p.tipo === "festival" ? (
+              <BloqueFestival key={`${p.marco.id}:${g.clave}`} marco={p.marco} actos={p.actos} esHoy={g.clave === hoy} estado={asistencia.estado} boton={asistencia.boton} />
+            ) : (
+              <RenglonEvento key={claveDe(p.evento)} evento={p.evento} estado={asistencia.estado(p.evento.id)} boton={botonDe(p.evento)} />
+            ),
+          )}
+        </Grupo>,
+        ...(i === despues ? [seccionParaVisitar()] : []),
+      ])}
+      <CargarMas hayMas={hayMasEventos} centinelaRef={centinelaRef} onVerMas={() => onMostrados((m) => siguienteTanda(total, m).mostrados)} />
     </>
   );
 }

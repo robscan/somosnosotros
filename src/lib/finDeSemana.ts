@@ -2,16 +2,34 @@ import type { EventoAgenda } from "./agenda";
 import { esExposicion, esMarcoConPrograma, paraVisitarEseDia } from "./agendaPorClase";
 import { sumarDiasIso } from "./calendario";
 import { visitaDeEvento } from "./claseEvento";
-import type { Cuando } from "./cuando";
-import { eventoPaso, horasDelEvento } from "./fechas";
-import { ocurrenciaPaso, ocurrenciasDe, ocurrenciasDeLista, type ConOcurrencia } from "./ocurrencias";
+import { finDeSemanaDe, type Cuando } from "./cuando";
+import { diaLocal, eventoPaso, horasDelEvento, localAIso } from "./fechas";
+import { claveDe, ocurrenciaPaso, ocurrenciasDe, ocurrenciasDeLista, type ConOcurrencia } from "./ocurrencias";
 import { cuandoDeExposicion, momentoDeExposicion } from "./portadaInicio";
+import type { Respuestas } from "./respuestasEvento";
 
 /**
- * «Tu fin de semana» (OL-547; prototipo firmado «A tu medida: bienvenida y avisos», bitácora 579): qué tres planes de viernes a domingo se le mandan a
- * una persona el jueves a las 7 pm. Lógica pura, sin base ni reloj: a quién le toca y cuándo lo decide la base (`avisos_finde_personas`), el texto lo
- * arma `avisoDeFinde` (`lib/avisos`) y la pantalla que abre es `inicio/TuFinDeSemana`.
+ * «Tu fin de semana» (OL-547 y OL-548; prototipos firmados de las bitácoras 579 y 583): qué tres planes de viernes a domingo le tocan a una persona.
+ * Se eligen el jueves a las 7 pm y no cambian después: son los del aviso y los del primer bloque de Inicio (`inicio/TuFinDeSemana`). Lógica pura, sin
+ * base ni reloj: a quién le llega el aviso lo decide la base (`avisos_finde_personas`), su texto lo arma `avisoDeFinde` (`lib/avisos`) y lo que
+ * necesita Inicio lo lee `finDeSemanaServidor`.
  */
+
+// ---------- cuándo ----------
+
+/** Cuándo se eligen los tres: el jueves a las 7 pm en la ciudad, la hora del aviso (`avisos_finde_momento`). `semana` es su viernes. */
+export function momentoDeEleccion(semana: string, zona: string): Date {
+  const jueves = `${sumarDiasIso(semana, -1)}T19:00`;
+  return new Date(localAIso(jueves, zona) ?? `${jueves}:00Z`);
+}
+
+/** El viernes del fin de semana que Inicio enseña: del jueves a las 7 pm al domingo, en la hora de la ciudad; null los demás días. */
+export function semanaDelBloque(ahora: Date, zona: string): string | null {
+  const viernes = finDeSemanaDe(diaLocal(ahora, zona)).desde;
+  return ahora.getTime() >= momentoDeEleccion(viernes, zona).getTime() ? viernes : null;
+}
+
+// ---------- la elección ----------
 
 /** Por qué entra un plan. El orden de estas razones es el de `RAZONES`. */
 export type Razon = "sigue" | "destacado" | "exposicion";
@@ -92,20 +110,25 @@ function candidatos({ eventos, semana, destacados, motivos, fuera, ahora }: Elec
   return [...vistos.values()];
 }
 
+type Elegido = Candidato & { razon: Razon; orden: number };
+
+/** Lo que cubre un plan: su día o, si es una exposición, el sitio de la exposición. */
+const hueco = (c: { dia: string; expo: unknown }): string => (c.expo ? "expo" : c.dia);
+/** El evento, el festival del que es parte y el acto que lo inaugura: de una misma familia sale uno solo. */
+const familia = (e: EventoAgenda): string[] => [e.id, e.evento_padre_id, e.inaugura_id].filter((id): id is string => !!id);
+
 /**
- * Los tres planes de una persona, en el orden en que se leen (los días y, al final, las exposiciones), o null si no hay tres que valgan. Se toman por
- * razón (`RAZONES`) y, dentro de la misma, primero lo que cubre un día que aún no sale (o la primera exposición) y luego lo más temprano; entre exposiciones, `antes`. De un mismo
- * festival, uno; y no la exposición junto con el acto que la inaugura.
+ * Los mejores de ese fin de semana, del primero al último y hasta `cuantos`. Se toman por razón (`RAZONES`) y, dentro de la misma, primero lo que cubre
+ * un día que aún no sale (o la primera exposición) y luego lo más temprano; entre exposiciones, `antes`. De un mismo festival, uno; y no la exposición
+ * junto con el acto que la inaugura.
  */
-export function elegirFinDeSemana(datos: EleccionFinde): PlanDeAviso[] | null {
-  let quedan = candidatos(datos).flatMap((c) => {
+function mejores(datos: EleccionFinde, cuantos: number): Elegido[] {
+  let quedan = candidatos(datos).flatMap((c): Elegido[] => {
     const razon = razonDe(c);
     return razon ? [{ ...c, razon, orden: RAZONES.findIndex((r) => r.razon === razon) }] : [];
   });
-  const elegidos: typeof quedan = [];
-  const hueco = (c: Candidato) => (c.expo ? "expo" : c.dia);
-  const familia = (e: EventoAgenda) => [e.id, e.evento_padre_id, e.inaugura_id].filter(Boolean);
-  while (elegidos.length < PLANES && quedan.length) {
+  const elegidos: Elegido[] = [];
+  while (elegidos.length < cuantos && quedan.length) {
     const cubiertos = new Set(elegidos.map(hueco));
     const siguiente = quedan.toSorted((a, b) => a.orden - b.orden || Number(cubiertos.has(hueco(a))) - Number(cubiertos.has(hueco(b)))
       || antes(a, b) || a.evento.id.localeCompare(b.evento.id))[0];
@@ -113,10 +136,26 @@ export function elegirFinDeSemana(datos: EleccionFinde): PlanDeAviso[] | null {
     const usados = new Set(familia(siguiente.evento));
     quedan = quedan.filter((c) => !familia(c.evento).some((id) => usados.has(id)));
   }
+  return elegidos;
+}
+
+const comoPlan = (c: Elegido): PlanDeAviso => ({ evento_id: c.evento.id, titulo: c.evento.titulo, inicio: c.evento.inicio, dia: c.dia, prefijo: prefijoDe(c), motivo: c.motivo, razon: c.razon });
+
+/** Los tres planes de una persona, en el orden en que se leen (los días y, al final, las exposiciones), o null si no hay tres que valgan. */
+export function elegirFinDeSemana(datos: EleccionFinde): PlanDeAviso[] | null {
+  const elegidos = mejores(datos, PLANES);
   if (elegidos.length < PLANES) return null;
-  return elegidos
-    .toSorted((a, b) => Number(!!a.expo) - Number(!!b.expo) || (a.expo ? 0 : Date.parse(a.inicio) - Date.parse(b.inicio)))
-    .map((c) => ({ evento_id: c.evento.id, titulo: c.evento.titulo, inicio: c.evento.inicio, dia: c.dia, prefijo: prefijoDe(c), motivo: c.motivo, razon: c.razon }));
+  return elegidos.toSorted((a, b) => Number(!!a.expo) - Number(!!b.expo) || (a.expo ? 0 : Date.parse(a.inicio) - Date.parse(b.inicio))).map(comoPlan);
+}
+
+/** Cuántos esperan por si se quita alguno de los tres: de sobra para un fin de semana. */
+const SUPLENTES = 12;
+
+/** Los que entran en Inicio si la persona quita alguno de los tres, del mejor al último: la misma elección, sin los tres ni nada de su familia. */
+export function suplentesDe(datos: EleccionFinde, tres: readonly string[]): PlanDeAviso[] {
+  const usados = new Set([...tres, ...datos.eventos.filter((e) => tres.includes(e.id)).flatMap(familia)]);
+  const suyos = datos.eventos.filter((e) => familia(e).some((id) => usados.has(id))).map((e) => e.id);
+  return mejores({ ...datos, fuera: new Set([...datos.fuera, ...suyos]) }, SUPLENTES).map(comoPlan);
 }
 
 // ---------- la pantalla ----------
@@ -127,44 +166,60 @@ export function porqueDe({ motivo }: Pick<PlanDeAviso, "motivo">): string | null
   return motivo === "lugar" ? "Sigues este lugar" : null;
 }
 
-const FRASE: Record<Razon, string> = { sigue: "lo que sigues", destacado: "lo más destacado de tu ciudad", exposicion: "las exposiciones de estos días" };
-/** «Tres planes elegidos por lo que sigues y las exposiciones de estos días.»: solo las razones por las que entraron estos tres. */
-export function fraseDeLosTres(planes: readonly Pick<PlanDeAviso, "razon">[]): string {
-  const partes = RAZONES.filter((r) => planes.some((p) => p.razon === r.razon)).map((r) => FRASE[r.razon]);
-  if (!partes.length) return "Tres planes de viernes a domingo.";
-  return `Tres planes elegidos por ${partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes.at(-1)}` : partes[0]}.`;
-}
-
-/** La marca de la dirección que abre un aviso de estos: `/?ciudad=…&ver=tu-fin-de-semana`. */
+/** La marca de la dirección que abre un aviso de estos: `/?ciudad=…&ver=tu-fin-de-semana`. Es el Inicio de siempre, con su bloque. */
 export const VER_FINDE = "tu-fin-de-semana";
 
-/**
- * El renglón de un plan guardado con lo que el evento dice hoy: en su función de ese día, «vie 9 · 10:00 am–12:00 pm»; una exposición, su nota de Inicio
- * («Nueva · hasta el dom 15 de nov»). Si ya terminó, `paso` y «Ya pasó · vie 9». Si cambió de fecha y ese día ya no tiene función, el evento entero con
- * su fecha de hoy (`cuando` null): nunca la hora vieja.
- */
-export function renglonDelPlan(plan: Pick<PlanDeAviso, "dia">, evento: EventoAgenda, ahora: Date): { evento: EventoAgenda | ConOcurrencia<EventoAgenda>; cuando: string | null; paso: boolean } {
-  if (esExposicion(evento)) {
-    const paso = eventoPaso(evento.inicio, evento.fin, ahora, evento.zona);
-    const momento = momentoDeExposicion(evento, ahora);
-    return { evento, cuando: paso ? "Ya pasó" : momento ? cuandoDeExposicion(evento, momento, ahora) : null, paso };
-  }
-  const o = ocurrenciasDe(evento).find((x) => x.ocurrencia?.dia === plan.dia);
-  if (!o) {
-    const paso = eventoPaso(evento.inicio, evento.fin, ahora, evento.zona);
-    return { evento, cuando: paso ? "Ya pasó" : null, paso };
-  }
-  const paso = ocurrenciaPaso(o, ahora);
-  const dia = `${DIAS[new Date(`${plan.dia}T12:00:00Z`).getUTCDay()].toLowerCase()} ${Number(plan.dia.slice(8))}`;
-  return { evento: o, cuando: paso ? `Ya pasó · ${dia}` : `${dia} · ${horasDelEvento(o.inicio, o.fin, o.zona)}`, paso };
+/** «Hoy», «Mañana» o «sáb 12». */
+function diaDelPlan(dia: string, ahora: Date, zona: string): string {
+  const hoy = diaLocal(ahora, zona);
+  if (dia === hoy) return "Hoy";
+  if (dia === sumarDiasIso(hoy, 1)) return "Mañana";
+  return `${DIAS[new Date(`${dia}T12:00:00Z`).getUTCDay()].toLowerCase()} ${Number(dia.slice(8))}`;
 }
 
-/** La frase al pie: por qué estos tres; si alguno dejó de estar publicado, eso. */
-export function pieDelFinde(planes: readonly Pick<PlanDeAviso, "razon">[], aLaVista: number): string {
-  const faltan = planes.length - aLaVista;
-  if (faltan <= 0) return fraseDeLosTres(planes);
-  return `${faltan === 1 ? "Uno" : "Dos"} de los tres ya no ${faltan === 1 ? "está publicado" : "están publicados"}.`;
+/**
+ * El renglón de un plan con lo que el evento dice hoy: en su función de ese día, «Hoy · 8:00 pm», «sáb 10 · 10:00 am–12:00 pm»; una exposición, su nota
+ * de Inicio («Nueva · hasta el dom 15 de nov»). Si cambió de fecha y ese día ya no tiene función, el evento entero y `cuando` null: quien lo pinta dice
+ * su fecha de hoy, nunca la hora vieja. `paso`: esa función, o la exposición, ya terminó.
+ */
+export function renglonDelPlan({ dia }: Pick<PlanDeAviso, "dia">, evento: EventoAgenda, ahora: Date): { evento: EventoAgenda | ConOcurrencia<EventoAgenda>; cuando: string | null; paso: boolean } {
+  const entero = { evento, paso: eventoPaso(evento.inicio, evento.fin, ahora, evento.zona) };
+  if (esExposicion(evento)) {
+    const momento = momentoDeExposicion(evento, ahora);
+    return { ...entero, cuando: momento && cuandoDeExposicion(evento, momento, ahora) };
+  }
+  const o = ocurrenciasDe(evento).find((x) => x.ocurrencia?.dia === dia);
+  if (!o) return { ...entero, cuando: null };
+  return { evento: o, paso: ocurrenciaPaso(o, ahora), cuando: `${diaDelPlan(dia, ahora, o.zona)} · ${horasDelEvento(o.inicio, o.fin, o.zona)}` };
 }
+
+/** Lo que Inicio necesita de un plan: el evento ya está en la agenda de la pantalla. */
+export type PlanDelBloque = Pick<PlanDeAviso, "evento_id" | "dia" | "motivo">;
+/** Un plan en la pantalla: lo que se eligió el jueves y su evento de hoy. */
+export type PlanVivo = { plan: PlanDelBloque; evento: EventoAgenda };
+
+/**
+ * Los planes que enseña el bloque ahora mismo. Los tres no se vuelven a elegir: lo que ya terminó se va y no trae a nadie; lo que la persona contesta («No
+ * me interesa», «Ya fui») deja su sitio a otro del mismo día o, si era una exposición, a otra exposición, y si no hay, al mejor de los que quedan. Al
+ * deshacer vuelve el suyo. En el orden en que se leen: por hora y, al final, las exposiciones.
+ */
+export function vigentes(tres: readonly PlanVivo[], suplentes: readonly PlanVivo[], respuestas: Respuestas, ahora: Date): PlanVivo[] {
+  const porVenir = (p: PlanVivo) => !renglonDelPlan(p.plan, p.evento, ahora).paso;
+  const cubre = (p: PlanVivo) => hueco({ dia: p.plan.dia, expo: esExposicion(p.evento) });
+  const libres = suplentes.filter((p) => !respuestas[p.evento.id] && porVenir(p));
+  const quedan = tres.filter(porVenir).flatMap((p) => {
+    if (!respuestas[p.evento.id]) return [p];
+    const otro = libres.find((s) => cubre(s) === cubre(p)) ?? libres[0];
+    if (!otro) return [];
+    libres.splice(libres.indexOf(otro), 1);
+    return [otro];
+  });
+  const hora = (p: PlanVivo) => (esExposicion(p.evento) ? Infinity : Date.parse(renglonDelPlan(p.plan, p.evento, ahora).evento.inicio));
+  return quedan.map((p) => ({ p, hora: hora(p) })).toSorted((a, b) => (a.hora === b.hora ? 0 : a.hora - b.hora)).map((x) => x.p);
+}
+
+/** Lo que el bloque ya enseña, con la llave de las listas (`claveDe`): de un evento con varias funciones, solo la suya; las demás siguen en sus días. */
+export const clavesDelBloque = (planes: readonly PlanVivo[], ahora: Date): ReadonlySet<string> => new Set(planes.map((p) => claveDe(renglonDelPlan(p.plan, p.evento, ahora).evento)));
 
 const esTexto = (x: unknown): x is string => typeof x === "string";
 /** Los planes guardados, sin fiarse de su forma: null si no son tres planes enteros. */

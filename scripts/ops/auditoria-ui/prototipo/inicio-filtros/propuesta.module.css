@@ -1,0 +1,126 @@
+/* Lo único propio de la propuesta (OL-548 y OL-550): colocar piezas que ya existen. */
+
+/* La primera fila: la ciudad cede (se corta) antes de que Cuándo o Filtros salgan de la pantalla. */
+.puertas {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content max-content;
+  gap: var(--espacio-2);
+  width: 100%;
+}
+/* En un teléfono angosto los tres van sin su icono y con menos aire: así «San Luis Potosí» se lee entero. */
+@media (max-width: 360px) {
+  .puertas > button {
+    padding-inline: 10px;
+  }
+  .puertas > button > svg:first-child {
+    display: none;
+  }
+}
+
+/* La segunda: lo puesto y lo que sigue por elegir. */
+.puestos {
+  display: flex;
+  gap: var(--espacio-2);
+  overflow-x: auto;
+  padding: 0 var(--gutter) var(--espacio-3);
+  scrollbar-width: none;
+  scroll-padding-inline: var(--gutter);
+}
+.puestos::-webkit-scrollbar {
+  display: none;
+}
+.apagada {
+  opacity: 0.45;
+}
+/* Al bajar, la primera fila se va con la barra de la app y queda la de lo puesto: con el título del día son dos franjas fijas, nunca tres (la regla
+   de Artistas, OL-528). Al subir un poco vuelven las dos, como la barra. Al construirlo, esto lo hace ui/Cabecera. */
+:global([data-recogida] main):has(.puestos) {
+  --fila-puertas: calc(var(--espacio-1) + var(--alto-chip) + var(--espacio-1)); /* deja 8px de aire sobre lo puesto */
+  --pegado-grupo: calc(var(--barra-vista, var(--tope)) + var(--alto-cabecera) - var(--fila-puertas));
+}
+:global([data-recogida] main):has(.puestos) > header {
+  top: calc(var(--barra-vista, var(--tope)) - var(--fila-puertas));
+}
+:global([data-recogida] main):has(.puestos) > header > :first-child {
+  visibility: hidden;
+}
+
+/* Cuántos son y «Quitar todo». */
+.resultado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+  min-height: var(--toque-min);
+  padding-inline: var(--gutter);
+  color: var(--texto-suave);
+  font-size: var(--letra-sm);
+}
+.resultado > button {
+  flex: none;
+  min-height: var(--toque-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primario);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* «···» y «Voy» de un plan; en un teléfono angosto, uno sobre otro: juntos le dejaban 112 px al título y a la hora. */
+.dos {
+  display: flex;
+}
+.dos > button:not([aria-pressed="true"]) {
+  color: var(--primario);
+}
+@media (max-width: 360px) {
+  .dos {
+    flex-direction: column;
+  }
+}
+
+/* «Ver todo», en la línea del título del bloque: no gasta alto. Encima del grupo, en su misma celda, y pegado donde se pega su título
+   (`.titulo` de ui/Grupo). Al construirlo, el grupo lo recibe y esto sobra. */
+.bloque {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bloque > section,
+.bloque > button {
+  grid-area: 1 / 1;
+}
+.bloque > button {
+  position: sticky;
+  top: calc(var(--barra-vista, var(--tope)) + var(--alto-cabecera));
+  z-index: calc(var(--z-pegajoso) - 1);
+  place-self: start end;
+  min-height: var(--toque-min);
+  margin-top: var(--espacio-5);
+  padding: 0 var(--gutter);
+  border: 0;
+  background: none;
+  color: var(--primario);
+  font: inherit;
+  font-size: var(--letra-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: top var(--duracion-recogida, var(--duracion)) var(--curva);
+}
+
+/* La pregunta del pie. */
+.pregunta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--espacio-2);
+  padding: var(--espacio-2) var(--gutter) 0;
+  font-size: var(--letra-sm);
+}
+
+.vacio {
+  display: grid;
+  justify-items: start;
+  gap: var(--espacio-2);
+}

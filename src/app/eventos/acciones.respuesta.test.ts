@@ -5,7 +5,7 @@ const USUARIO = "00000000-0000-4000-8000-0000000000f5";
 const EVENTO_ID = "00000000-0000-4000-8000-0000000000f6";
 
 const m = vi.hoisted(() => ({ sesion: vi.fn(), invalidar: vi.fn(), despues: vi.fn() }));
-vi.mock("next/cache", () => ({ revalidatePath: m.invalidar }));
+vi.mock("next/cache", () => ({ revalidatePath: m.invalidar, unstable_cache: (f: unknown) => f }));
 vi.mock("next/server", () => ({ after: m.despues }));
 vi.mock("@/lib/supabase/sesion", () => ({ sesionOEntrar: m.sesion }));
 
