@@ -1,77 +1,91 @@
-"use client";
-
-import { use, type ReactNode } from "react";
-import type { Agenda } from "@/lib/cargarAgenda";
-import { soloInteres } from "@/lib/claseEvento";
+import type { ReactNode } from "react";
+import { festivalComoEvento, soloInteres } from "@/lib/claseEvento";
 import { recortar } from "@/lib/deslizar";
-import { pieDelFinde, porqueDe, renglonDelPlan } from "@/lib/finDeSemana";
-import type { FindeGuardado } from "@/lib/finDeSemanaServidor";
-import { etiquetaRespuesta, puedeDecirYaFui } from "@/lib/respuestasEvento";
-import RenglonEvento from "../RenglonEvento";
+import { cuandoDeTarjeta } from "@/lib/destacados";
+import { costoEnLista, fotoDeEvento, hrefEvento, sitioEnLista } from "@/lib/eventos";
+import { porqueDe, renglonDelPlan, type PlanVivo } from "@/lib/finDeSemana";
+import { puedeDecirYaFui } from "@/lib/respuestasEvento";
+import Boton from "../ui/Boton";
+import BotonRenglon from "../ui/BotonRenglon";
+import { Chip } from "../ui/Chip";
 import Grupo from "../ui/Grupo";
-import { useAsistenciaEnLista } from "../useAsistenciaEnLista";
-import { useCanalDePantalla } from "../useCanalDeListas";
-import { useRespuestasEvento } from "../useRespuestasEvento";
-import type { AvisosLista } from "../useSeguirEnLista";
+import { IconoCalendario, IconoPin, IconoReloj } from "../ui/Iconos";
+import Renglon from "../ui/Renglon";
+import lineas from "../ui/Renglon.module.css";
+import type { useAsistenciaEnLista } from "../useAsistenciaEnLista";
+import type { useRespuestasEvento } from "../useRespuestasEvento";
 import { MenuExposicion } from "./RespuestasExposicion";
-import estilos from "./RespuestasExposicion.module.css";
 
 type Props = {
-  finde: Promise<FindeGuardado | null>;
-  agenda: Promise<Agenda>;
-  avisos: AvisosLista | null;
-  /** «Ver todo el fin de semana»: Inicio con el Cuándo «Fin de semana» puesto. */
-  onVerTodo: () => void;
-  /** El Inicio de siempre: lo que se ve si no hay planes que enseñar (el aviso es de otra semana, otra cuenta, o ninguno sigue publicado). */
-  children: ReactNode;
+  /** Los que hay que enseñar ahora mismo (`vigentes`), en su orden. */
+  planes: readonly PlanVivo[];
+  ahora: Date;
+  asistencia: ReturnType<typeof useAsistenciaEnLista>;
+  contestado: ReturnType<typeof useRespuestasEvento>;
+  /** «Ver todo»: Inicio con «Fin de semana» puesto. Sin él, el bloque encabeza una lista con filtros. */
+  onVerTodo?: () => void;
+  /** La pregunta del pie (`PreguntaJueves`). */
+  children?: ReactNode;
 };
 
 /**
- * Inicio abierto desde el aviso del jueves (OL-547; prototipo firmado de la bitácora 579, captura 22): «Tu fin de semana · 3» con los tres planes que
- * decía el aviso, los mismos aunque se toque el sábado, cada uno con el control que ya lleva en Inicio («Voy», o el «···» de una exposición o un taller).
- * Lo contestado se queda en su sitio y lo dice su chip, que gana al porqué; un evento que ya terminó dice «Ya pasó» y no ofrece «Voy». Debajo, por qué
- * estos tres y «Ver todo el fin de semana». El Inicio de siempre está en su pestaña, a un toque.
+ * «Tu fin de semana», el primer bloque de Inicio del jueves a las 7 pm al domingo (OL-548; prototipo firmado de la bitácora 583, capturas 02 a 05 y 09 a
+ * 15): los tres planes del aviso, con cuenta o sin ella, cada uno con por qué te toca, cuándo, cuánto y dónde. El precio va junto a la hora: en su
+ * propia línea los tres medían 70 px más y «Hoy» se salía de la primera pantalla. «···» quita un plan y entra otro (`vigentes`, en `lib/finDeSemana`).
  */
-export default function TuFinDeSemana({ finde, agenda, avisos, onVerTodo, children }: Props) {
-  const guardado = use(finde);
-  const datos = use(agenda);
-  const ahora = new Date();
-  const canal = useCanalDePantalla();
-  const asistencia = useAsistenciaEnLista(datos.asistencias, avisos, canal);
-  const contestado = useRespuestasEvento(datos.respuestas, avisos?.cuenta ?? null, canal);
-  const planes = guardado?.planes.flatMap(({ plan, evento }) => (evento ? [{ plan, evento }] : [])) ?? [];
-  if (!guardado || !planes.length) return children;
-
+export default function TuFinDeSemana({ planes, ahora, asistencia, contestado, onVerTodo, children }: Props) {
   return (
     <>
-      <Grupo titulo="Tu fin de semana" aparte cuenta={planes.length} detalle={planes.length === 1 ? "1" : undefined}>
+      <Grupo
+        titulo="Tu fin de semana"
+        aparte={onVerTodo && "primero"}
+        cuenta={planes.length}
+        detalle={planes.length === 1 ? "1" : undefined}
+        accion={
+          onVerTodo && (
+            <Boton variante="texto" alto="control" ancho="contenido" aria-label="Ver todo el fin de semana" onClick={onVerTodo}>
+              Ver todo
+            </Boton>
+          )
+        }
+      >
         {planes.map(({ plan, evento: e }) => {
-          const { evento, cuando, paso } = renglonDelPlan(plan, e, ahora);
-          const estado = asistencia.estado(e.id);
-          const respuesta = contestado.respuestas[e.id];
-          const porque = porqueDe(plan);
-          const conMenu = e.clase === "exposicion" || e.clase === "taller";
+          const { evento, cuando } = renglonDelPlan(plan, e, ahora);
+          const interesa = asistencia.estado(e.id) === "me_interesa";
+          const porque = interesa ? "Te interesa" : porqueDe(plan);
+          const costo = costoEnLista(e.precio);
           return (
-            <RenglonEvento
+            <Renglon
               key={e.id}
-              evento={evento}
-              cuando={cuando ?? undefined}
-              horas={cuando !== null && e.clase !== "exposicion"}
-              conDia={cuando === null}
-              porque={respuesta ? etiquetaRespuesta(respuesta) : estado === "me_interesa" ? "Te interesa" : porque && recortar(porque, 26)}
-              boton={paso || soloInteres(e.clase) ? undefined : asistencia.boton(e)}
-              accion={conMenu ? <MenuExposicion titulo={e.titulo} yaFui={puedeDecirYaFui(e, ahora)} onResponder={(valor) => contestado.responder(e, valor, estado === "me_interesa")} /> : undefined}
-            />
+              href={hrefEvento(e)}
+              foto={fotoDeEvento(e)}
+              titulo={e.titulo}
+              accion={
+                <>
+                  <MenuExposicion titulo={e.titulo} yaFui={puedeDecirYaFui(e, ahora)} onResponder={(valor) => contestado.responder(e, valor, interesa)} />
+                  {!soloInteres(e.clase, festivalComoEvento(e)) && <BotonRenglon {...asistencia.boton(e)} />}
+                </>
+              }
+            >
+              {porque && (
+                <span>
+                  <Chip variante="estado">{recortar(porque, 26)}</Chip>
+                </span>
+              )}
+              <span className={lineas.corrido}>
+                {e.clase === "exposicion" ? <IconoCalendario width={15} height={15} /> : <IconoReloj width={15} height={15} />}
+                <b>{cuando ?? cuandoDeTarjeta(evento, ahora)}</b>
+                {costo && <span>· {costo}</span>}
+              </span>
+              <span>
+                <IconoPin width={15} height={15} />
+                <span>{sitioEnLista(e)}</span>
+              </span>
+            </Renglon>
           );
         })}
       </Grupo>
-      <p className={estilos.pie}>
-        {pieDelFinde(guardado.planes.map((p) => p.plan), planes.length)}{" "}
-        <button type="button" onClick={onVerTodo}>
-          Ver todo el fin de semana
-        </button>
-      </p>
-      {asistencia.extras}
+      {children}
     </>
   );
 }

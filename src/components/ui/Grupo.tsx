@@ -17,6 +17,8 @@ type Props = {
   /** Su título se pega arriba al desplazar (sí, salvo que se diga). Las letras del directorio de Artistas no (OL-528): la tira de letras ya se pega
    *  y dice en qué letra vas, y nunca hay tres franjas fijas. */
   fijo?: boolean;
+  /** Un botón a la derecha del título («Ver todo», en «Tu fin de semana» de Inicio; OL-548): en su misma línea, sin darle más alto. */
+  accion?: ReactNode;
   /** Los renglones (`<li>` de ui/Renglon). */
   children: ReactNode;
 };
@@ -25,15 +27,25 @@ type Props = {
  * Un grupo de una lista de pantalla raíz: un día en Agenda y Perfil, una letra en Artistas (doc 50, 5.3). Su título se
  * queda pegado bajo lo que esté pegado arriba y los renglones pasan por debajo; un solo estilo para todas las listas (H-10).
  */
-export default function Grupo({ titulo, cuenta = 0, detalle, id, aparte = false, fijo = true, children }: Props) {
+export default function Grupo({ titulo, cuenta = 0, detalle, id, aparte = false, fijo = true, accion, children }: Props) {
+  const clase = [styles.titulo, !fijo && styles.suelto, !!accion && styles.conAccion].filter(Boolean).join(" ");
+  const texto = (
+    <>
+      {titulo}
+      {detalle ? <span>· {detalle}</span> : cuenta > 1 && <span>· {cuenta}</span>}
+    </>
+  );
   return (
     <section id={id} className={aparte === "primero" ? styles.primero : aparte ? styles.aparte : undefined}>
-      {titulo && (
-        <h2 className={fijo ? styles.titulo : `${styles.titulo} ${styles.suelto}`}>
-          {titulo}
-          {detalle ? <span>· {detalle}</span> : cuenta > 1 && <span>· {cuenta}</span>}
-        </h2>
-      )}
+      {titulo &&
+        (accion ? (
+          <div className={clase}>
+            <h2>{texto}</h2>
+            {accion}
+          </div>
+        ) : (
+          <h2 className={clase}>{texto}</h2>
+        ))}
       <ul className={styles.lista}>{children}</ul>
     </section>
   );

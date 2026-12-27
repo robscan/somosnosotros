@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
 import Inicio from "@/components/Inicio";
-import { filtrosDeUrl } from "@/lib/agenda";
 import { cargarAgenda, conFechaDeDestacados } from "@/lib/cargarAgenda";
 import { CIUDAD_INICIAL, ciudadPorSlug } from "@/lib/ciudad";
 import { cargarCiudades } from "@/lib/ciudades";
 import { anotarConsulta } from "@/lib/ciudadesVistas";
 import { enmascararCorreo } from "@/lib/comunidad";
 import { diaLocal } from "@/lib/fechas";
-import { VER_FINDE } from "@/lib/finDeSemana";
-import { cargarMiFinde } from "@/lib/finDeSemanaServidor";
+import { semanaDelBloque, VER_FINDE } from "@/lib/finDeSemana";
+import { cargarFindeDeInicio } from "@/lib/finDeSemanaServidor";
 import { clienteServidor, usuarioActual } from "@/lib/supabase/servidor";
 import plantilla from "@/components/ui/Plantilla.module.css";
 import { MARCA } from "@/lib/marca";
 
-type SearchParams = { ciudad?: string; desde?: string; hasta?: string; cuanto?: string; filtro?: string; que?: string; ver?: string };
+type SearchParams = { ciudad?: string; ver?: string };
 
 /**
  * La app abre siempre en Inicio (OL-156, segunda vuelta): esta pantalla es la raíz del dominio. Título propio y canonical con la ciudad (mismo
@@ -36,10 +35,11 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
  * Inicio por tiempo (OL-521). Carga progresiva (OL-156): esta función solo espera la ciudad y la sesión antes de pintar la cabecera; la agenda de la
  * ciudad (`cargarAgenda`, la misma consulta de Agenda) no se espera: viaja como promesa a `Inicio`, que la espera en su `<Suspense>`. Es la única
  * lectura de la pantalla: desde OL-521 ya no se piden los lugares y artistas de la semana, los artistas destacados ni «Tus planes». Sobre la agenda,
- * solo cuándo se eligió cada destacado (`conFechaDeDestacados`), para que un destacado deje de subir a los 7 días.
+ * solo cuándo se eligió cada destacado (`conFechaDeDestacados`), para que un destacado deje de subir a los 7 días. Del jueves a las 7 pm al domingo
+ * viajan también, sin esperarlos aquí, los tres planes de «Tu fin de semana» (OL-548). Los filtros no se leen aquí: `Inicio` los toma de la dirección.
  */
 export default async function InicioPagina({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { ciudad: slug, desde, hasta, cuanto, filtro, que, ver } = await searchParams;
+  const { ciudad: slug, ver } = await searchParams;
   const [ciudades, actual] = await Promise.all([cargarCiudades(true), usuarioActual()]);
   const ciudad = ciudadPorSlug(slug, ciudades);
   // Una consulta más para esta ciudad (OL-427), sin persona y después de responder: no espera ni cambia nada de la pantalla.
@@ -48,9 +48,12 @@ export default async function InicioPagina({ searchParams }: { searchParams: Pro
   const supabase = await clienteServidor();
   // Sin await: la promesa viaja tal cual y la espera la portada (o la lista con filtros) en su propio <Suspense>.
   const agenda = cargarAgenda(ciudad, usuarioId, supabase).then((a) => conFechaDeDestacados(a));
-  const hoy = diaLocal(new Date(), ciudad.zona);
-  // Desde el aviso del jueves (OL-547): sus tres planes, también sin esperarlos aquí.
-  const finde = ver === VER_FINDE ? cargarMiFinde(supabase, usuarioId, hoy) : null;
+  const ahora = new Date();
+  const hoy = diaLocal(ahora, ciudad.zona);
+  const semana = semanaDelBloque(ahora, ciudad.zona);
+  const persona = actual && { id: actual.perfil.id, conAvisos: actual.perfil.avisos_push === true };
+  const deAviso = ver === VER_FINDE && !!persona;
+  const finde = semana || deAviso ? cargarFindeDeInicio({ supabase, persona, ciudad, agenda, semana, deAviso, hoy, ahora }) : null;
   const avisos = actual ? { cuenta: actual.perfil.id, preguntado: actual.perfil.avisos_preguntado ?? true, correo: actual.correo ? enmascararCorreo(actual.correo) : "tu correo", llavePush: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "" } : null;
 
   return (
@@ -65,7 +68,6 @@ export default async function InicioPagina({ searchParams }: { searchParams: Pro
         finde={finde}
         conSesion={!!actual}
         avisos={avisos}
-        filtrosIniciales={filtrosDeUrl({ desde, hasta, cuanto, filtro, que })}
       />
     </main>
   );

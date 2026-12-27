@@ -1,6 +1,5 @@
 import { useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
-import { PortadaEsqueleto } from "@/components/InicioEsqueleto";
+import { useState } from "react";
 import PortadaPorTiempo, { PORTADA_INICIAL } from "@/components/inicio/PortadaPorTiempo";
 import { useAsistenciaEnLista } from "@/components/useAsistenciaEnLista";
 import PantallaConAviso, { useCanalDePantalla } from "@/components/useCanalDeListas";
@@ -44,9 +43,6 @@ export default function InicioPropuesta(props: Props) {
   );
 }
 
-/** Una promesa que ya se cumplió, para que la portada no enseñe su esqueleto. */
-const yaLista = <T,>(value: T): Promise<T> => Object.assign(Promise.resolve(value), { status: "fulfilled", value });
-
 function Pantalla({ ciudad, ciudades, hoy, zona, datos, tres, suplentes, conSesion, avisos, conAtajos, preguntar }: Props) {
   const ahora = new Date();
   const canal = useCanalDePantalla();
@@ -74,10 +70,9 @@ function Pantalla({ ciudad, ciudades, hoy, zona, datos, tres, suplentes, conSesi
   const filtrando = conFiltros(filtros);
   const cumplen = filtrando ? planes.filter(({ evento }) => cuantos(resultadoDe({ ...visibles, eventos: [evento] }, filtros, ahora)) > 0) : planes;
 
-  // La portada de siempre, sin lo que ya está arriba. La promesa cambia solo si cambia lo que lleva.
-  const arriba = planes.map((p) => p.evento.id).join();
-  const contestadas = JSON.stringify(respuestas);
-  const debajo = useMemo(() => yaLista({ ...datos, eventos: datos.eventos.filter((e) => !arriba.split(",").includes(e.id)), respuestas: datos.respuestas && JSON.parse(contestadas) }), [datos, arriba, contestadas]);
+  // La portada de siempre, sin lo que ya está arriba.
+  const arriba = new Set(planes.map((p) => p.evento.id));
+  const debajo = { ...datos, eventos: datos.eventos.filter((e) => !arriba.has(e.id)) };
 
   const bloque = (
     <TuFinde planes={cumplen} hoy={hoy} asistencia={asistencia} contestado={contestado} onVerTodo={filtrando || !finde ? undefined : () => cambiar({ ...SIN_FILTROS, cuando: finde.cuando })}>
@@ -101,9 +96,7 @@ function Pantalla({ ciudad, ciudades, hoy, zona, datos, tres, suplentes, conSesi
       ) : (
         <>
           {bloque}
-          <Suspense fallback={<PortadaEsqueleto />}>
-            <PortadaPorTiempo agenda={debajo} ciudad={ciudad} hoy={hoy} zona={zona} avisos={avisos} estado={portada} onEstado={setPortada} />
-          </Suspense>
+          <PortadaPorTiempo datos={debajo} arriba={arriba} asistencia={asistencia} contestado={contestado} ciudad={ciudad} hoy={hoy} zona={zona} avisos={avisos} estado={portada} onEstado={setPortada} />
         </>
       )}
       {asistencia.extras}

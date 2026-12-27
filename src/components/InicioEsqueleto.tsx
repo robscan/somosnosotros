@@ -1,4 +1,5 @@
 import CarrilEsqueleto from "./CarrilEsqueleto";
+import { PLANES } from "@/lib/finDeSemana";
 import { CabeceraEsqueleto } from "./ListaEsqueleto";
 import esqueleto from "./ListaEsqueleto.module.css";
 import { EsqueletoRenglones } from "./ui/Esqueleto";
@@ -6,11 +7,17 @@ import plantilla from "@/components/ui/Plantilla.module.css";
 
 /**
  * La portada por tiempo mientras llega la agenda (OL-521): el carril de «Hoy» (tarjetas grandes) y los renglones de lo que sigue, del tamaño de lo
- * que sustituyen. Es el `fallback` de `Inicio.tsx` y lo que pinta `InicioEsqueleto` bajo la cabecera.
+ * que sustituyen. Es el `fallback` de `Inicio.tsx` y lo que pinta `InicioEsqueleto` bajo la cabecera. `conFinde`: del jueves a las 7 pm al domingo, los
+ * tres renglones de «Tu fin de semana» van antes (OL-548).
  */
-export function PortadaEsqueleto() {
+export function PortadaEsqueleto({ conFinde = false }: { conFinde?: boolean }) {
   return (
     <>
+      {conFinde && (
+        <div className={esqueleto.lista}>
+          <EsqueletoRenglones cantidad={PLANES} lineas={2} />
+        </div>
+      )}
       <CarrilEsqueleto forma="grande" cantidad={2} />
       <div className={esqueleto.lista}>
         <EsqueletoRenglones cantidad={4} />

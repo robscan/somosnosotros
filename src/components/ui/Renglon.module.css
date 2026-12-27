@@ -86,6 +86,21 @@
 .lista:has(> .frente + * + *) > .frente {
   margin-right: var(--espacio-3);
 }
+/* En un teléfono angosto van una sobre otra (OL-548, captura 14 del prototipo firmado): lado a lado, al texto le quedaban 112px de 320. */
+@media (max-width: 360px) {
+  .lista:has(> .frente + * + *) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .lista:has(> .frente + * + *) > .frente {
+    grid-row: span 2;
+  }
+  .lista:has(> .frente + * + *) > .frente + * {
+    align-self: end;
+  }
+  .lista:has(> .frente + * + *) > .frente + * + * {
+    align-self: start;
+  }
+}
 /* El sitio del botón mientras llega (`accionEnEspera`): del ancho del botón (ui/BotonRenglon, un control), sin alto ni nada que ver. */
 .accionEnEspera {
   width: var(--control);

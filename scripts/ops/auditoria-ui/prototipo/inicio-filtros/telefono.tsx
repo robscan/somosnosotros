@@ -13,13 +13,12 @@ import nav from "@/components/NavSecciones.module.css";
 import BotonIcono from "@/components/ui/BotonIcono";
 import { IconoCampana, IconoPersona } from "@/components/ui/Iconos";
 import plantilla from "@/components/ui/Plantilla.module.css";
-import { SIN_FILTROS } from "@/lib/agenda";
 import type { Agenda } from "@/lib/cargarAgenda";
 import type { CiudadConDatos } from "@/lib/ciudad";
 import { sumarDiasIso } from "@/lib/calendario";
 import { diaLocal, eventoPaso } from "@/lib/fechas";
 import { elegirFinDeSemana } from "@/lib/finDeSemana";
-import type { FindeGuardado } from "@/lib/finDeSemanaServidor";
+import type { FindeDeInicio } from "@/lib/finDeSemanaServidor";
 import { agendaDe, MOMENTOS, motivosDe, type Config } from "./personas";
 import { suplentesDe } from "./finde";
 import InicioPropuesta from "./InicioPropuesta";
@@ -51,10 +50,10 @@ function Telefono({ config }: { config: Config }) {
     // Los tres se eligen el jueves a las 7 pm, con lo que había entonces; no cambian aunque pase el fin de semana.
     const alElegir = agendaDe(eventos.filter((e) => !eventoPaso(e.inicio, e.fin, new Date(m.eleccion), e.zona)), config.cuenta, new Date(m.eleccion));
     const planes = elegirFinDeSemana({ eventos: alElegir.eventos, semana, destacados: new Set(alElegir.destacados.map((d) => d.id)), motivos: motivosDe(alElegir), fuera: new Set(), ahora: new Date(m.eleccion) });
-    const guardado: FindeGuardado | null = planes && { semana: m.viernes, planes: planes.map((plan) => ({ plan, evento: eventos.find((e) => e.id === plan.evento_id) ?? null })) };
+    const guardado: FindeDeInicio | null = planes && { semana: m.viernes, tres: planes, suplentes: [], pregunta: null };
     // Lo que ya terminó no llega: lo quita la base (`termina`).
     const vigentes = agendaDe(eventos.filter((e) => !eventoPaso(e.inicio, e.fin, ahora, e.zona)), config.cuenta, ahora);
-    const tres = guardado?.planes.flatMap(({ plan, evento }) => (evento ? [{ plan, evento }] : [])) ?? [];
+    const tres = (planes ?? []).flatMap((plan) => eventos.filter((e) => e.id === plan.evento_id).map((evento) => ({ plan, evento })));
     const suplentes = suplentesDe({ agenda: vigentes, semana, motivos: motivosDe(vigentes), ahora }, tres);
     return { datos: vigentes, finde: Promise.resolve(guardado), hoy: diaLocal(ahora, ZONA), tres, suplentes };
   }, [config]);
@@ -68,7 +67,7 @@ function Telefono({ config }: { config: Config }) {
     >
       <main className={plantilla.raiz}>
         {config.version === "hoy" ? (
-          <Inicio {...comunes} agenda={agenda} finde={config.entra === "aviso" ? finde : null} filtrosIniciales={SIN_FILTROS} />
+          <Inicio {...comunes} agenda={agenda} finde={config.entra === "aviso" ? finde : null} />
         ) : (
           <InicioPropuesta {...comunes} datos={datos} tres={tres} suplentes={suplentes} conAtajos={config.atajos} preguntar={config.cuenta && config.entra === "app"} />
         )}

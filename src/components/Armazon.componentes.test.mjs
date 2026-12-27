@@ -65,7 +65,7 @@ before(async () => {
             <Tarea />
             <main className="raiz">
               <EnBarra menu={menu} />
-              <Cabecera contexto={<span style={{ height: 44 }}>chip</span>} />
+              <Cabecera contexto={<span style={{ height: 44 }}>chip</span>} puestos={new URLSearchParams(location.search).get('puestos') ? [{ clave: 'cuando', etiqueta: 'Fin de semana', quitar: () => { window.__quitado = true; } }] : undefined} />
               <div data-gutter style={{ margin: '0 var(--gutter)', height: 10 }} />
               {new URLSearchParams(location.search).get('hecho') && <Hecho texto="Te interesa «Concierto»" onDeshacer={() => {}} onCerrar={() => {}} />}
               <ul style={{ listStyle: 'none' }}>{Array.from({ length: 60 }, (_, i) => <li key={i} style={{ height: 80 }}>fila {i}</li>)}</ul>
@@ -175,6 +175,28 @@ test("teléfono: al bajar la barra sube, la navegación baja y la fila queda arr
   await p.waitForTimeout(600);
   assert.equal(await p.locator("[data-vista]").getAttribute("data-recogida"), null);
   assert.deepEqual([(await caja(barra(p))).y, (await caja(nav(p))).y, (await caja(cabecera(p))).y], [0, 784, 56]);
+});
+
+// OL-548 (prototipo firmado de la bitácora 583): con filtros puestos la cabecera tiene dos filas y al bajar queda la de lo puesto, con su ✕ a la mano.
+test("teléfono: con filtros puestos, al bajar se va también la primera fila y queda arriba la de lo puesto; al subir un poco vuelven las dos", async (t) => {
+  const p = await pagina(t, 390, 844, "?puestos=1");
+  await ir(p, "/agenda");
+  const filas = async () => {
+    const [primera, segunda] = [await caja(cabecera(p).locator("> div").first()), await caja(cabecera(p).locator("> div").nth(1))];
+    return { cabecera: (await caja(cabecera(p))).y, primera: primera.y, segunda: [segunda.y, segunda.b], sePuedeVer: await cabecera(p).locator("> div").first().evaluate((e) => getComputedStyle(e).visibility) };
+  };
+  const arriba = { cabecera: 56, primera: 56, segunda: [112, 164], sePuedeVer: "visible" };
+  assert.deepEqual(await filas(), arriba);
+  await bajar(p, 900);
+  assert.deepEqual(await filas(), { cabecera: -52, primera: -52, segunda: [4, 56], sePuedeVer: "hidden" }, "56 a la vista: los mismos que con una sola fila");
+  assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--fila-recogida")), "52px");
+  const x = await p.getByRole("button", { name: "Quitar Fin de semana" }).boundingBox();
+  await p.mouse.click(x.x + x.width / 2, x.y + x.height / 2);
+  await p.waitForFunction(() => window.__quitado === true);
+  await p.waitForTimeout(400);
+  await p.evaluate(() => window.scrollBy(0, -40));
+  await p.waitForTimeout(600);
+  assert.deepEqual(await filas(), arriba);
 });
 
 test("teléfono: al llegar al final vuelven, y cada pantalla nueva empieza con todo a la vista", async (t) => {

@@ -7,7 +7,8 @@
 //   node --env-file=<checkout principal>/.env scripts/ops/auditoria-ui/prototipo/inicio-filtros-datos.mjs <carpeta>
 //   node scripts/ops/auditoria-ui/prototipo/inicio-filtros.mjs <carpeta>
 //
-// Deja `docs/rediseno/prototipos/inicio-filtros.html`, un solo archivo sin nada de fuera.
+// Deja `docs/rediseno/prototipos/inicio-filtros.html`, un solo archivo sin nada de fuera. El que está ahí se armó en el commit 7cb285e3, antes de
+// construir OL-548 (bitácora 584): desde entonces «Hoy» ya trae el bloque. Para volver a armarlo tal como se firmó, hace falta ese commit.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
