@@ -1029,6 +1029,8 @@ export const rpcs = {
     for (const a of t.artistas.filter(a => a.visible)) grupos.set(a.ciudad, (grupos.get(a.ciudad) ?? 0) + 1);
     return [...grupos].map(([ciudad, artistas]) => ({ ciudad, artistas }));
   },
+  // OL-548: dar de alta el teléfono deja la cuenta con los avisos encendidos y contestados, en memoria (la de verdad, en PostgreSQL).
+  activar_mis_avisos_push: (_args, t, { sub } = {}) => !!Object.assign(t.perfiles.find((p) => p.id === (sub ?? ANA)), { avisos_push: true, avisos_preguntado: true }),
   // Respaldo sintético de la cuenta autenticada (la del token: Ana o, con su cookie, Marcos). Los permisos reales se prueban en PostgreSQL.
   mi_perfil: (_args, t, { sub } = {}) => (sub === ADMIN ? perfilAdmin : sub === ADMIN_SIN ? { ...perfilAdmin, id: ADMIN_SIN, nombre: "Admin sin asistencias" } : t.perfiles.find(p => p.id === (sub ?? ANA)) ?? null),
 
@@ -1080,8 +1082,13 @@ export const rpcs = {
   },
   novedades_recientes_artistas: ({ p_ciudad, p_ids }, t) => [...ultimasNovedades(t, p_ciudad).values()].filter((n) => !p_ids || p_ids.includes(n.artista_id)),
   cuenta_seguidores: ({ p_lugar, p_artista }) => seguimientos.filter((s) => (p_lugar ? s.lugar_id === p_lugar : s.artista_id === p_artista)).length,
-  disciplinas_con_artistas: () => Object.entries(artistas.reduce((m, a) => ((m[a.disciplina] = (m[a.disciplina] || 0) + 1), m), {})).map(([disciplina, n]) => ({ disciplina, n })),
-  detalles_de_disciplina: () => [],
+  disciplinas_con_artistas: ({ p_ciudad }) => Object.entries(artistas.filter((a) => a.visible && a.ciudad === p_ciudad).reduce((m, a) => ((m[a.disciplina] = (m[a.disciplina] || 0) + 1), m), {})).map(([disciplina, n]) => ({ disciplina, n })),
+  // Como en la base (20260914110000): los de la disciplina que tienen al menos tres artistas, los de más primero.
+  detalles_de_disciplina: ({ p_ciudad, p_disciplina, p_minimo = 3 }) => {
+    const n = {};
+    for (const a of artistas) if (a.visible && a.ciudad === p_ciudad && a.disciplina === p_disciplina && a.detalle) n[a.detalle] = (n[a.detalle] ?? 0) + 1;
+    return Object.entries(n).filter(([, cuantos]) => cuantos >= p_minimo).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es")).map(([etiqueta, cuantos]) => ({ clave: etiqueta.toLowerCase(), etiqueta, n: cuantos }));
+  },
   // Como la base: la fila entera (con su ciudad: el mismo nombre en otra ciudad es otro artista), seis como mucho.
   artistas_con_nombre: ({ p_nombre }) => artistas.filter((a) => a.nombre.toLowerCase().includes(String(p_nombre || "").toLowerCase())).slice(0, 6).map((a) => ({ ...resumenArtista(a), ciudad: a.ciudad })),
   lugares_con_nombre: ({ p_nombre }) => lugares.filter((l) => l.nombre.toLowerCase().includes(String(p_nombre || "").toLowerCase())).map((l) => ({ id: l.id, slug: l.slug, nombre: l.nombre, tipo: l.tipo, direccion: l.direccion, lat: l.lat, lng: l.lng, portada: l.portada, zona: l.zona, privado: false, ciudad: l.ciudad })),
@@ -1239,7 +1246,7 @@ Object.assign(rpcs, {
 
 // OL-456: Administración › Lugares, Eventos y Artistas con renglones, para compararlas con su par del front (maqueta-pantalla.mjs): los
 // contratos de `panel_lugares`, `panel_eventos`, `panel_artistas`, `panel_fichas_conteos` y `panel_destacados` (migración 20260917090000) sobre
-// las fichas del respaldo, solo con el filtro por omisión y la búsqueda; los demás filtros devuelven lo mismo (no se miden aquí).
+// las fichas del respaldo, con sus filtros y la búsqueda.
 // La ciudad, como `ciudad_slug` (migración 20261023120000): sin acentos ni signos; Soledad y el texto vacío, San Luis Potosí.
 const slugCiudad = (c) => { const s = sinAcentosPanel(c).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return !s || s === "soledad-de-graciano-sanchez" ? "san-luis-potosi" : s; };
 const enCiudad = (filas, ciudad) => (ciudad ? filas.filter((x) => slugCiudad(x.ciudad) === ciudad) : filas);
@@ -1261,29 +1268,41 @@ const proximasDe = (campo, id, t) => t.eventos.filter((e) => e.visible && new Da
 const conBusqueda = (filas, q, campo = "nombre") => (q ? filas.filter((x) => sinAcentosPanel(x[campo]).includes(sinAcentosPanel(q))) : filas);
 const sinAcentosPanel = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const llevaFicha = (tabla, col, id, t) => { const l = t[tabla].filter((c) => c[col] === id); return { lleva: l[0] ? personasPanel(t).find((p) => p.id === l[0].perfil_id)?.nombre ?? null : null, lleva_n: l.length }; };
+// Los filtros de cada lista de fichas, con la regla de su `case` en la base. Los usan la lista y sus cuentas: lo que dice una opción es lo que da (OL-550).
+const vigentes = (eventos) => eventos.filter((e) => !e.evento_padre_id && new Date(e.termina ?? e.inicio) >= new Date());
+const fichaOculta = (x) => x.visible === false;
+const REGLAS_FICHAS = {
+  lugares: (t) => ({ ocultos: fichaOculta, sin_fecha: (l) => !fichaOculta(l) && !l.privado && !proximasDe("lugar_id", l.id, t), sin_foto: (l) => !l.portada, catalogo: (l) => l.origen === "capo" }),
+  eventos: () => ({ semana: (e) => Date.parse(e.inicio) < Date.now() + 7 * 86400e3, coincidencias: () => false, sin_imagen: (e) => !e.imagen, comunidad: (e) => e.creado_por && e.creado_por !== ADMIN, ocultos: fichaOculta }),
+  artistas: (t) => {
+    const llevado = (a) => t.artistas_cuentas.some((c) => c.artista_id === a.id);
+    return { por_reclamar: (a) => a.origen === "capo" && !llevado(a), llevados: llevado, sin_foto: (a) => !a.foto, ocultos: fichaOculta };
+  },
+};
+const conFiltro = (tipo, filas, filtro, t) => filas.filter(REGLAS_FICHAS[tipo](t)[filtro] ?? (() => true));
 Object.assign(rpcs, {
   // OL-495: Administración › Instagram abre con la ciudad de quien entra (en la base solo la llama la llave de servicio).
   ciudad_de_persona: ({ p_perfil }, t) => ciudadDePersona(p_perfil, t),
-  panel_lugares: ({ p_ciudad = null, p_buscar = null, p_limite = 30, p_desde = 0 }, t) => {
-    const filas = conBusqueda(enCiudad(t.lugares, p_ciudad), p_buscar).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  panel_lugares: ({ p_ciudad = null, p_buscar = null, p_filtro = null, p_limite = 30, p_desde = 0 }, t) => {
+    const filas = conBusqueda(conFiltro("lugares", enCiudad(t.lugares, p_ciudad), p_filtro, t), p_buscar).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
     return filas.slice(p_desde, p_desde + p_limite).map((l) => ({ id: l.id, nombre: l.nombre, foto: l.portada ?? null, tipo: l.tipo, detalle: l.detalle ?? null, visible: l.visible !== false, privado: !!l.privado, origen: l.origen ?? null, proximas: proximasDe("lugar_id", l.id, t), ...llevaFicha("lugares_cuentas", "lugar_id", l.id, t), total: filas.length }));
   },
-  panel_eventos: ({ p_ciudad = null, p_buscar = null, p_limite = 30, p_desde = 0 }, t) => {
-    const filas = conBusqueda(enCiudad(t.eventos, p_ciudad).filter((e) => !e.evento_padre_id && new Date(e.termina ?? e.inicio) >= new Date()), p_buscar, "titulo").sort((a, b) => a.inicio.localeCompare(b.inicio));
+  panel_eventos: ({ p_ciudad = null, p_buscar = null, p_filtro = null, p_limite = 30, p_desde = 0 }, t) => {
+    const filas = conBusqueda(conFiltro("eventos", vigentes(enCiudad(t.eventos, p_ciudad)), p_filtro, t), p_buscar, "titulo").sort((a, b) => a.inicio.localeCompare(b.inicio));
     return filas.slice(p_desde, p_desde + p_limite).map((e) => {
       const autor = personasPanel(t).find((p) => p.id === e.creado_por);
       return { id: e.id, titulo: e.titulo, imagen: e.imagen ?? null, inicio: e.inicio, fin: e.fin ?? null, visible: e.visible !== false, sitio: t.lugares.find((l) => l.id === e.lugar_id)?.nombre ?? e.sitio_texto ?? null, autor: autor?.nombre ?? null, autor_admin: !autor || autor.rol === "admin", van: t.asistencias.filter((a) => a.evento_id === e.id && a.estado === "voy").length, total: filas.length };
     });
   },
-  panel_artistas: ({ p_ciudad = null, p_buscar = null, p_limite = 30, p_desde = 0 }, t) => {
-    const filas = conBusqueda(enCiudad(t.artistas, p_ciudad), p_buscar).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  panel_artistas: ({ p_ciudad = null, p_buscar = null, p_filtro = null, p_limite = 30, p_desde = 0 }, t) => {
+    const filas = conBusqueda(conFiltro("artistas", enCiudad(t.artistas, p_ciudad), p_filtro, t), p_buscar).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
     return filas.slice(p_desde, p_desde + p_limite).map((a) => ({ id: a.id, nombre: a.nombre, foto: a.foto ?? null, disciplina: a.disciplina, detalle: a.detalle ?? null, visible: a.visible !== false, origen: a.origen ?? null, proximas: proximasDe("artista_id", a.id, t), ...llevaFicha("artistas_cuentas", "artista_id", a.id, t), total: filas.length }));
   },
-  panel_fichas_conteos: ({ p_tipo, p_ciudad = null }, todo) => {
-    const t = { ...todo, lugares: enCiudad(todo.lugares, p_ciudad), eventos: enCiudad(todo.eventos, p_ciudad), artistas: enCiudad(todo.artistas, p_ciudad) };
-    if (p_tipo === "lugares") return { todos: t.lugares.length, ocultos: t.lugares.filter((l) => l.visible === false).length, sin_fecha: t.lugares.filter((l) => !proximasDe("lugar_id", l.id, t)).length, sin_foto: t.lugares.filter((l) => !l.portada).length, catalogo: t.lugares.filter((l) => l.origen === "capo").length };
-    if (p_tipo === "eventos") { const p = t.eventos.filter((e) => !e.evento_padre_id && new Date(e.termina ?? e.inicio) >= new Date()); return { proximos: p.length, semana: p.filter((e) => Date.parse(e.inicio) < Date.now() + 7 * 86400e3).length, coincidencias: 0, sin_imagen: p.filter((e) => !e.imagen).length, comunidad: p.filter((e) => e.creado_por && e.creado_por !== ADMIN).length, ocultos: p.filter((e) => e.visible === false).length }; }
-    return { todos: t.artistas.length, por_reclamar: t.artistas.filter((a) => a.origen === "capo").length, llevados: t.artistas_cuentas.length, sin_foto: t.artistas.filter((a) => !a.foto).length, ocultos: t.artistas.filter((a) => a.visible === false).length };
+  panel_fichas_conteos: ({ p_tipo, p_ciudad = null }, t) => {
+    const deLaCiudad = enCiudad(t[p_tipo], p_ciudad);
+    const filas = p_tipo === "eventos" ? vigentes(deLaCiudad) : deLaCiudad;
+    const cuentas = Object.entries(REGLAS_FICHAS[p_tipo](t)).map(([filtro, pasa]) => [filtro, filas.filter(pasa).length]);
+    return { [p_tipo === "eventos" ? "proximos" : "todos"]: filas.length, ...Object.fromEntries(cuentas) };
   },
   panel_destacados: () => [],
   panel_en_ciudad: ({ p_tipo, p_ciudad, p_ids }, t) => enCiudad(t[p_tipo] ?? [], p_ciudad).filter((x) => p_ids.includes(x.id)).map((x) => x.id),

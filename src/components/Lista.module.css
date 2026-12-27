@@ -11,6 +11,10 @@
   margin-bottom: 6px;
   font-size: var(--letra-xl);
 }
+/* Su botón dice qué hacer entero: si no cabe (un nombre largo en un teléfono angosto, la letra grande), sigue en otro renglón. */
+.vacio > :is(a, button) {
+  white-space: normal;
+}
 .vacio p {
   margin-bottom: var(--espacio-4);
   color: var(--texto-suave);

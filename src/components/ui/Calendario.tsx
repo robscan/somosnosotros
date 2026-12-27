@@ -35,6 +35,8 @@ type Props = {
   /** Días sueltos elegidos, cada uno en su círculo lleno y sin banda entre ellos (las sesiones de un taller, OL-321); con ellos no cuentan
    *  `desde` ni `hasta` para marcar, solo para el mes con que se abre. */
   sueltos?: readonly string[];
+  /** Al aparecer, da el foco a su día: se abrió para elegirlo. En una hoja que lo trae a la vista junto a otras opciones (Cuándo), no: empieza por la primera. */
+  enfocar?: boolean;
   /** Un toque en un día que se puede elegir. Qué se hace con él (un día, un rango, quitarlo) lo decide quien la usa. */
   onElegir: (dia: string) => void;
 };
@@ -45,7 +47,7 @@ type Props = {
  * punto en los que tienen eventos. Un día elegido va en círculo lleno; con un rango, los dos extremos van llenos y los
  * de en medio en el tono suave. Teclado de rejilla: flechas entre días (y meses), Enter o espacio para elegir.
  */
-export default function Calendario({ hoy, min, zona, desde, hasta, diasActivos, pasadoPermitido, sinSemanasPasadas = false, permiteQuitar, sueltos, onElegir }: Props) {
+export default function Calendario({ hoy, min, zona, desde, hasta, diasActivos, pasadoPermitido, sinSemanasPasadas = false, permiteQuitar, sueltos, enfocar = true, onElegir }: Props) {
   const limite = min && min > hoy ? min : hoy;
   const [anio, setAnio] = useState(() => mesInicial(desde, limite).anio);
   const [mes, setMes] = useState(() => mesInicial(desde, limite).mes);
@@ -112,9 +114,13 @@ export default function Calendario({ hoy, min, zona, desde, hasta, diasActivos, 
   // El foco de teclado sigue a `foco` (roving tabindex): cuando cambia (flechas, o al cambiar de mes) se lo damos al botón
   // del día, para que las flechas del teclado se sientan continuas entre meses. Un día "fuera del mes" no tiene
   // `data-fecha` (vacío e intocable): si `foco` cae ahí, el `querySelector` no halla nada y el foco se queda donde estaba.
+  const lugarDelFoco = `${anio}-${mes} ${foco}`;
+  const enfocado = useRef(enfocar ? "" : lugarDelFoco);
   useEffect(() => {
+    if (enfocado.current === lugarDelFoco) return;
+    enfocado.current = lugarDelFoco;
     gridRef.current?.querySelector<HTMLButtonElement>(`[data-fecha="${foco}"]`)?.focus();
-  }, [foco, anio, mes]);
+  }, [foco, lugarDelFoco]);
 
   return (
     <>

@@ -3,28 +3,32 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import ChipCiudad from "@/components/Ciudad";
-import { Chip, Chips, Cuenta } from "@/components/ui/Chip";
+import { Chip } from "@/components/ui/Chip";
 import { etiquetaDisciplina, hrefArtistas, type ArtistaLista, type FiltroLeido } from "@/lib/artistas";
 import { enlaceDeAlta } from "@/lib/armazon";
 import { CIUDAD_INICIAL, type Ciudad, type CiudadConArtistas } from "@/lib/ciudad";
+import type { Nombres } from "@/lib/filtros";
+import { cuantosArtistas, opcionesDeArtistas, porElegirArtistas, puestosDeArtistas, SIN_ELECCION_ARTISTAS, type ArtistasContados, type EleccionArtistas } from "@/lib/filtrosArtistas";
 import { agruparPorLetra, idGrupo } from "@/lib/indice";
 import { PORTADA_ARTISTAS_VACIA, type PortadaArtistas as Portada } from "@/lib/portadaArtistas";
 import { useMemoriaPantalla } from "./MemoriaPantalla";
 import PortadaArtistas from "./PortadaArtistas";
 import RenglonArtista from "./RenglonArtista";
+import { SinResultados } from "./Resultados";
 import TiraLetras, { irAlGrupo, useLetraActiva } from "./TiraLetras";
 import Cabecera from "./ui/Cabecera";
 import { EsqueletoRenglones } from "./ui/Esqueleto";
 import Grupo from "./ui/Grupo";
-import HojaFiltros, { BloqueFiltro } from "./ui/HojaFiltros";
+import HojaFiltros from "./ui/HojaFiltros";
 import { IconoFiltros } from "./ui/Iconos";
 import { useCentinela } from "./useCentinela";
+import { useFiltrosDelServidor } from "./useFiltrosEnUrl";
 import { useSeguirEnLista, type AvisosLista } from "./useSeguirEnLista";
 import Boton from "@/components/ui/Boton";
 import comun from "./Lista.module.css";
 import styles from "./ListaArtistas.module.css";
 
-type Opcion = { valor: string; etiqueta: string; n?: number };
+const ARTISTAS: Nombres = ["artista", "artistas"];
 type Props = {
   artistas: ArtistaLista[];
   /** Cuántos cumplen el filtro (disciplina o detalle), se vean o no (la página trae `n`). */
@@ -32,8 +36,9 @@ type Props = {
   /** Cuántos faltan por ver tras los que trae la página. */
   quedan: number;
   totalCiudad: number;
-  disciplinas: Opcion[];
-  detalles: Opcion[];
+  /** Las de la ciudad y, con una elegida, sus detalles, con cuántos hay de cada una. */
+  disciplinas: ArtistasContados["disciplinas"];
+  detalles: ArtistasContados["detalles"];
   /** Las letras de la tira, en el orden real de la lista, y en qué posición (0-based) empieza cada una. */
   letras: string[];
   posiciones: Record<string, number>;
@@ -60,13 +65,13 @@ type Props = {
 type EstadoArtistas = { siguen: boolean; semana: boolean };
 
 /**
- * Artistas (OL-528, prototipo firmado «Artistas vuelve a la barra», bitácora 562): en ui/Cabecera, la fila de contexto —ciudad, Filtros y, después,
- * lo que hay puesto con su ✕—; debajo, lo de arriba (`PortadaArtistas`: destacados, «Con eventos esta semana» y «Siguen en exposición») y el
+ * Artistas (OL-528, prototipo firmado «Artistas vuelve a la barra», bitácora 562): en ui/Cabecera, la ciudad y Filtros y, con algo puesto, la fila que
+ * lo dice con su ✕ y ofrece los detalles de la disciplina (OL-550); debajo, lo de arriba (`PortadaArtistas`: destacados, «Con eventos esta semana» y «Siguen en exposición») y el
  * directorio, «Todos los artistas · N», con la tira de letras, que se pega bajo la cabecera al llegar a él, y un grupo por letra (`ui/Grupo`, sin
  * pegarse: arriba solo la cabecera y la tira). Renglones como los de Lugares (foto redonda, nombre, qué hace, próxima fecha y dónde). Los filtros
  * valen para todo: destacados, semana y directorio. Filtros aparece a partir de 12 artistas (decisión 2, OL-087); buscar por nombre es
- * la lupa de la barra de la app (`app/buscar`); la hoja de Filtros trae las disciplinas y, dentro de una con muchos artistas, un
- * segundo bloque por detalle (género, técnica). Una tira de letras lleva a cada grupo, sin filtrar ni seleccionar nada (corrección del founder,
+ * la lupa de la barra de la app (`app/buscar`); la hoja de Filtros trae las disciplinas y, con una puesta, un segundo bloque por detalle (género,
+ * técnica): un toque pone la opción y cierra. Una tira de letras lleva a cada grupo, sin filtrar ni seleccionar nada (corrección del founder,
  * 2026-09-19): si la letra no está cargada, pide con `n` lo justo para que lo esté. El filtro vive en la URL y lo aplica el
  * servidor: la página trae `pagina` artistas y "Ver más" pide otros tantos. La cifra es una sola: la del título del directorio.
  */
@@ -79,8 +84,8 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
     const destino = enlaceDeAlta("artista", cSlug).href;
     return conSesion ? destino : `/entrar?siguiente=${encodeURIComponent(destino)}`;
   };
-  const queHacen = filtro.que ? (detalles.find((x) => x.valor === filtro.que)?.etiqueta ?? filtro.que) : filtro.hace ? etiquetaDisciplina(filtro.hace) : null;
-  // Filtrar no es navegar: quitar o cambiar lo que hay puesto reemplaza la entrada del historial y no mueve la página.
+  const queHacen = puestosDeArtistas(filtro, detalles).at(-1)?.etiqueta;
+  // Filtrar no es navegar: poner o quitar algo reemplaza la entrada del historial.
   const router = useRouter();
   const irA = (href: string) => router.replace(href, { scroll: false });
   // La letra no filtra ni navega la URL: es un acceso directo. Si ya está cargada, salta a su grupo; si no, pide con
@@ -117,72 +122,44 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
     if (hrefSiguiente) iniciarCargaMas(() => irA(hrefSiguiente));
   });
 
-  const hrefSin = (quitar: "hace" | "que") => hrefArtistas({ ciudad: cSlug, hace: quitar === "que" ? filtro.hace : null });
+  // Los detalles que trajo el servidor son de su disciplina: mientras llegan los de otra recién puesta, no hay.
+  const detallesDe = (e: EleccionArtistas) => (e.hace === filtro.hace ? detalles : []);
+  const filtros = useFiltrosDelServidor<EleccionArtistas>({
+    valor: { hace: filtro.hace, que: filtro.que },
+    vacio: SIN_ELECCION_ARTISTAS,
+    puestosDe: (e) => puestosDeArtistas(e, detallesDe(e)),
+    hrefDe: (e) => hrefArtistas({ ...e, ciudad: cSlug }),
+  });
+  const elegido = filtros.valor;
+  const contados: ArtistasContados = { totalCiudad, disciplinas, detalles: detallesDe(elegido) };
+  const opciones = opcionesDeArtistas(elegido, contados);
   const cabecera = (
     <Cabecera
       contexto={
         <>
           <ChipCiudad ciudad={ciudad} ciudades={ciudades} seccion="artistas" hrefDe={(c) => hrefArtistas({ ciudad: c.slug === CIUDAD_INICIAL.slug ? null : c.slug })} />
           {conChips && disciplinas.length > 1 && (
-            <Chip variante="contexto" icono={<IconoFiltros width={16} height={16} />} cuenta={(filtro.hace ? 1 : 0) + (filtro.que ? 1 : 0)} onClick={() => setFiltrando(true)}>
+            <Chip variante="contexto" icono={<IconoFiltros width={16} height={16} />} onClick={() => setFiltrando(true)}>
               Filtros
-            </Chip>
-          )}
-          {filtro.hace && (
-            <Chip variante="quitar" onClick={() => irA(hrefSin("hace"))}>
-              {etiquetaDisciplina(filtro.hace)}
-            </Chip>
-          )}
-          {filtro.que && queHacen && (
-            <Chip variante="quitar" onClick={() => irA(hrefSin("que"))}>
-              {queHacen}
             </Chip>
           )}
         </>
       }
+      filtros={filtros}
+      // Las blancas son las que acortan la lista que se ve: mientras llega otra, todavía no se sabe cuáles.
+      opciones={conChips && !filtros.cambiando ? porElegirArtistas(opciones, elegido, total) : undefined}
     />
   );
-  /** La hoja Filtros: cada chip cambia la URL (el servidor filtra) y la hoja queda abierta, con el número al día. */
   const hoja = filtrando && (
     <HojaFiltros
       titulo="Filtros"
-      resultado={total === 1 ? "Ver 1 artista" : `Ver ${total} artistas`}
-      sinResultados={total === 0}
-      onLimpiar={() => irA(hrefArtistas({ ciudad: cSlug }))}
-      onVer={() => setFiltrando(false)}
+      bloques={[
+        { rotulo: "Disciplina", opciones: opciones.hace },
+        { rotulo: `Qué ${etiquetaDisciplina(elegido.hace ?? "").toLowerCase()}`, opciones: opciones.que },
+      ]}
+      onElegir={filtros.onCambiar}
       onCerrar={() => setFiltrando(false)}
-    >
-      <BloqueFiltro rotulo="Disciplina">
-        <Chips ariaLabel="Qué hacen" envuelve>
-          <Chip activo={!filtro.hace} href={hrefArtistas({ ciudad: cSlug })}>
-            Todos
-            <Cuenta n={totalCiudad} />
-          </Chip>
-          {disciplinas.map((d) => (
-            <Chip key={d.valor} activo={filtro.hace === d.valor} href={hrefArtistas({ ciudad: cSlug, hace: d.valor })}>
-              {d.etiqueta}
-              {d.n != null && <Cuenta n={d.n} />}
-            </Chip>
-          ))}
-        </Chips>
-      </BloqueFiltro>
-      {conChips && detalles.length > 0 && filtro.hace && (
-        <BloqueFiltro rotulo={`Qué ${etiquetaDisciplina(filtro.hace).toLowerCase()}`}>
-          <Chips ariaLabel={`Qué ${etiquetaDisciplina(filtro.hace).toLowerCase()}`} envuelve>
-            <Chip activo={!filtro.que} href={hrefArtistas({ ciudad: cSlug, hace: filtro.hace })}>
-              Todo
-              {disciplinas.find((d) => d.valor === filtro.hace)?.n != null && <Cuenta n={disciplinas.find((d) => d.valor === filtro.hace)!.n!} />}
-            </Chip>
-            {detalles.map((d) => (
-              <Chip key={d.valor} activo={filtro.que === d.valor} href={hrefArtistas({ ciudad: cSlug, hace: filtro.hace, que: filtro.que === d.valor ? null : d.valor })}>
-                {d.etiqueta}
-                {d.n != null && <Cuenta n={d.n} />}
-              </Chip>
-            ))}
-          </Chips>
-        </BloqueFiltro>
-      )}
-    </HojaFiltros>
+    />
   );
   const renglon = (a: ArtistaLista) => <RenglonArtista key={a.id} artista={a} boton={seguir.boton(a.id, a.nombre)} />;
   const arribaDelDirectorio = <PortadaArtistas portada={portada} boton={seguir.boton} siguenAbierto={estado.siguen} onSiguen={(si) => setEstado((e) => ({ ...e, siguen: si }))} semanaAbierta={estado.semana} onSemana={() => setEstado((e) => ({ ...e, semana: true }))} />;
@@ -209,12 +186,10 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
       {arriba}
       {arribaDelDirectorio}
       {artistas.length === 0 ? (
-        <div className={comun.vacio}>
-          <p>{queHacen ? `Todavía no hay fichas de artista registradas en ${queHacen.toLowerCase()}.` : "Todavía no hay fichas de artista registradas."}</p>
-        </div>
+        <SinResultados filtros={filtros} contar={(e) => cuantosArtistas(e, contados)} nombres={ARTISTAS} />
       ) : (
         <section className={styles.directorio} aria-labelledby="todos-los-artistas">
-          <h2 id="todos-los-artistas" className={styles.titulo}>
+          <h2 id="todos-los-artistas" className={styles.titulo} aria-live="polite">
             {queHacen ?? "Todos los artistas"}
             <span>· {total}</span>
           </h2>

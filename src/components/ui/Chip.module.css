@@ -63,8 +63,9 @@
     opacity: 0.55;
   }
 }
+/* Sin nada que dar (una opción con 0): apagada, a la vista para que se sepa que existe. */
 .toque:disabled {
-  color: var(--texto-suave);
+  opacity: 0.45;
   cursor: default;
 }
 
@@ -83,24 +84,6 @@
 .contexto > span {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-/* La cuenta de filtros puestos, dentro del chip Filtros: un círculo del color de acción (del texto, si el chip está activo). */
-.cuentaFiltros {
-  display: grid;
-  place-items: center;
-  flex: none;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 10px;
-  background: var(--primario);
-  color: var(--primario-texto);
-  font-size: var(--letra-2xs);
-  font-weight: 700;
-}
-.activo .cuentaFiltros {
-  background: var(--primario-texto);
-  color: var(--primario);
 }
 
 /* Quitar: un filtro puesto, con su ✕ pegada al texto y menos aire a la derecha. */

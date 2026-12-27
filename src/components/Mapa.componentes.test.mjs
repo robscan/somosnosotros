@@ -3,7 +3,8 @@
  *  con la tarjeta «Lugar nuevo» y su enlace al alta con el punto (y que siga ahí al soltar); que sostener sobre un lugar ya registrado lo abra como un toque y
  *  no ofrezca registrar otro; que la tarjeta se vaya con la ✕, al tocar el mapa, al arrastrarlo y al abrir una ficha; que tocar, arrastrar y pellizcar no la saquen;
  *  y que con «reducir movimiento» no haya anillo pero sí tarjeta. Y (ajuste 3 del founder, 2026-10-01) que arrastrar, pellizcar o tocar dos veces avisen a la hoja
- *  (`onGesto`), y que tocar y los movimientos de cámara de la propia app no. El sitio del mapa base bajo el dedo se prueba aparte (`lib/mapa.test.ts`: los sitios son de los
+ *  (`onGesto`), y que tocar y los movimientos de cámara de la propia app no. Y (OL-550) que el mapa llene su caja cuando cambia de alto sin que cambie la
+ *  ventana: la cabecera de Lugares gana o pierde la fila de lo puesto. El sitio del mapa base bajo el dedo se prueba aparte (`lib/mapa.test.ts`: los sitios son de los
  *  mosaicos vectoriales de Mapbox, que aquí no hay).
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
@@ -50,9 +51,11 @@ before(async () => {
       function App() {
         const [elegido, setElegido] = useState(null);
         const [tapa, setTapa] = useState(Number(new URLSearchParams(location.search).get('tapa') ?? 0));
+        const [alto, setAlto] = useState(500);
         window.qa.elegir = setElegido;
         window.qa.tapar = setTapa;
-        return <div style={{ position: 'relative', width: 390, height: 500 }}><Mapa lugares={lugares} ciudad={ciudad} elegido={elegido} onPin={(l) => window.qa.pines.push(l.id)} tapaAbajo={tapa} onDespejar={() => { window.qa.despejadas++; setTapa(60); }} onGesto={() => window.qa.gestos++} /></div>;
+        window.qa.medir = setAlto;
+        return <div style={{ position: 'relative', width: 390, height: alto }}><Mapa lugares={lugares} ciudad={ciudad} elegido={elegido} onPin={(l) => window.qa.pines.push(l.id)} tapaAbajo={tapa} onDespejar={() => { window.qa.despejadas++; setTapa(60); }} onGesto={() => window.qa.gestos++} /></div>;
       }
       createRoot(document.getElementById('root')).render(<App />);
     `,
@@ -293,5 +296,16 @@ test("arrastrar, pellizcar y el doble toque avisan a la hoja (`onGesto`), un arr
   await page.touchscreen.tap(200, 250);
   await espera(600);
   assert.ok((await gestos()) > antes, "un doble toque avisa");
+  await context.close();
+});
+
+test("OL-550: si su caja cambia de alto sin que cambie la ventana (la cabecera gana o pierde la fila de lo puesto), el mapa la llena", async () => {
+  const { context, page } = await abrir();
+  const lienzo = () => page.evaluate(() => window.qa.mapas[0].getCanvas().clientHeight);
+  assert.equal(await lienzo(), 500);
+  for (const alto of [452, 500]) {
+    await page.evaluate((x) => window.qa.medir(x), alto);
+    await page.waitForFunction((x) => window.qa.mapas[0].getCanvas().clientHeight === x, alto, { timeout: 2000 });
+  }
   await context.close();
 });

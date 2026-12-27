@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tu fin de semana y los filtros · prototipo</title>
+<meta name="claude:search" content="Prototipo que se toca de una app de agenda cultural. Compara el Inicio de hoy con una propuesta: un bloque «Tu fin de semana» que vive en Inicio y filtros que se ponen y se quitan con un toque. Trae un contador de toques, notas de lo que cambia y las decisiones por confirmar.">
+<meta name="robots" content="noindex">
+<style>
+/* Prototipo de OL-548 y OL-550 (bitácora 583). Este archivo lo arma `scripts/ops/auditoria-ui/prototipo/inicio-filtros.mjs`; no se edita a mano.
+   Dentro de cada teléfono corre la app; lo de aquí es solo el marco: elegir momento y persona, contar los toques y las notas. */
+:root { color-scheme: light; --fondo: #e6e4de; --panel: #fbfaf7; --texto: #1a1a1a; --suave: #5e5b54; --borde: #d3d0c8; --acento: #6d34c8; --ancho: 390px; --barra: 108px; }
+* { box-sizing: border-box; }
+html { font: 400 16px/1.45 "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-variation-settings: "wdth" 80; color: var(--texto); background: var(--fondo); -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+button, select { font: inherit; font-variation-settings: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+.mandos { position: sticky; top: 0; z-index: 3; display: grid; gap: 4px; padding: 6px 8px; padding-top: max(6px, env(safe-area-inset-top)); background: var(--fondo); }
+.pestanas { display: grid; grid-template-columns: repeat(3, 1fr); padding: 2px; border-radius: 999px; background: var(--panel); }
+.pestanas button { min-height: 44px; border-radius: 999px; font-weight: 700; line-height: 1.1; color: var(--suave); }
+.pestanas small { display: block; font-size: 13px; font-weight: 500; }
+.pestanas button[aria-pressed="true"] { background: var(--texto); color: var(--panel); }
+.ajustes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; }
+.ajustes > button { display: grid; place-items: center; height: 44px; color: var(--acento); }
+.ajustes label { display: grid; min-width: 0; }
+.ajustes span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ajustes select { width: 100%; min-width: 0; height: 44px; padding: 0 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); font-size: 16px; font-weight: 600; text-overflow: ellipsis; }
+.ajustes .ancho { display: none; }
+
+.telefonos { display: grid; }
+.telefono { grid-area: 1 / 1; min-width: 0; }
+.telefono[data-oculto] { visibility: hidden; }
+.telefono h2, .cuenta { display: none; }
+.telefono iframe { display: block; width: 100%; height: calc(100dvh - var(--barra)); border: 0; background: #fff; }
+
+.notas { padding: 16px; background: var(--panel); }
+.notas[hidden] { display: none; }
+.notas h1 { margin: 0 0 4px; font-size: 26px; line-height: 1.1; font-variation-settings: "wdth" 75; }
+.notas h2 { margin: 24px 0 8px; font-size: 19px; line-height: 1.2; font-variation-settings: "wdth" 75; }
+.notas p, .notas ul, .notas ol { margin: 0; }
+.notas ul, .notas ol { display: grid; gap: 10px; padding-left: 1.25em; }
+.notas .chica { color: var(--suave); font-size: 15px; }
+.notas .chica + ul { margin-top: 8px; }
+.notas table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.3; }
+.notas th, .notas td { padding: 8px 4px; border-top: 1px solid var(--borde); text-align: left; vertical-align: top; }
+.notas th { color: var(--suave); font-weight: 600; }
+.notas :is(th, td):not(:first-child) { width: 5.2em; text-align: right; }
+.notas td:last-child { font-weight: 800; color: var(--acento); }
+.notas li button { min-height: 44px; color: var(--acento); font-weight: 700; }
+
+.dicho { position: fixed; left: 50%; bottom: 84px; z-index: 4; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--acento); color: #fff; font-size: 15px; font-weight: 600; transform: translateX(-50%); }
+.dicho[hidden] { display: none; }
+
+/* En un panel más ancho que un teléfono, el teléfono se queda de su tamaño y al centro: estirado, la app pasaría a su versión de tableta. */
+@media (min-width: 480px) and (max-width: 859px) {
+  .telefono iframe { width: 390px; height: min(844px, calc(100dvh - var(--barra) - 24px)); margin: 4px auto 20px; border-radius: 28px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+  .notas { max-width: 640px; margin: 4px auto 20px; border-radius: 16px; }
+}
+/* Con sitio para los dos, van lado a lado y las notas siempre a la vista. */
+@media (min-width: 860px) {
+  body { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-areas: "mandos mandos" "telefonos notas"; gap: 16px 32px; padding: 0 24px 24px; }
+  .mandos { grid-area: mandos; margin: 0 -24px; padding: 12px 24px; }
+  .pestanas { display: none; }
+  .ajustes { grid-template-columns: repeat(3, max-content); gap: 16px; }
+  .ajustes > button { display: none; }
+  .ajustes label { grid-template-columns: auto auto; align-items: center; gap: 8px; }
+  .ajustes span { position: static; width: auto; height: auto; clip-path: none; color: var(--suave); font-size: 15px; }
+  .ajustes .ancho { display: grid; }
+  .telefonos { grid-area: telefonos; grid-template-columns: var(--ancho) var(--ancho); gap: 24px; align-items: start; align-self: start; }
+  .telefono { grid-area: auto; }
+  .telefono[data-oculto] { visibility: visible; }
+  .telefono h2 { display: block; margin: 0; font-size: 19px; font-variation-settings: "wdth" 75; }
+  .telefono iframe { height: min(844px, calc(100dvh - 160px)); min-height: 568px; border-radius: 28px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+  .cuenta { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0; padding: 0 4px; font-size: 15px; }
+  .cuenta button { min-height: 44px; color: var(--acento); font-weight: 700; }
+  .notas, .notas[hidden] { display: block; grid-area: notas; max-width: 640px; padding: 20px 24px; border-radius: 16px; }
+  .dicho { bottom: 32px; }
+}
+/* Las notas se leen con los teléfonos a la vista. */
+@media (min-width: 1241px) {
+  .telefonos { position: sticky; top: 68px; }
+}
+@media (min-width: 860px) and (max-width: 1240px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "mandos" "telefonos" "notas"; justify-items: center; }
+}
+</style>
+</head>
+<body>
+<div class="mandos">
+  <div class="pestanas" role="group" aria-label="Qué ver">
+    <button type="button" data-ver="propuesta" aria-pressed="true">Propuesta<small data-toques="propuesta"></small></button>
+    <button type="button" data-ver="hoy" aria-pressed="false">Hoy<small data-toques="hoy"></small></button>
+    <button type="button" data-ver="notas" aria-pressed="false">Notas<small>qué cambia</small></button>
+  </div>
+  <div class="ajustes">
+    <label><span>Momento</span>
+      <select id="momento">
+        <option value="jueves">Jueves, 7:30 pm</option>
+        <option value="viernes">Viernes, 5 pm</option>
+        <option value="sabado">Sábado, 1 pm</option>
+        <option value="domingo">Domingo, 10 am</option>
+        <option value="tranquilo">Finde con poco</option>
+      </select>
+    </label>
+    <label><span>Quién</span>
+      <select id="quien">
+        <option value="aviso">Tocó el aviso</option>
+        <option value="cuenta">Abrió la app</option>
+        <option value="sin">Sin cuenta</option>
+      </select>
+    </label>
+    <label class="ancho"><span>Ancho</span>
+      <select id="ancho"><option value="390">390</option><option value="320">320</option></select>
+    </label>
+    <button type="button" data-reiniciar aria-label="Empezar de nuevo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v5h5"/><path d="M4.6 9A8 8 0 1 1 4 13"/></svg></button>
+  </div>
+</div>
+
+<main class="telefonos" id="telefonos">
+  <section class="telefono" id="caja-hoy" data-oculto aria-label="El Inicio de hoy">
+    <h2>Hoy, en producción</h2>
+    <p class="cuenta"><span data-toques="hoy"></span><button type="button" data-reiniciar>Empezar de nuevo</button></p>
+    <iframe id="hoy" title="Inicio de hoy"></iframe>
+  </section>
+  <section class="telefono" id="caja-propuesta" aria-label="La propuesta">
+    <h2>Propuesta</h2>
+    <p class="cuenta"><span data-toques="propuesta"></span><button type="button" data-reiniciar>Empezar de nuevo</button></p>
+    <iframe id="propuesta" title="Inicio propuesto"></iframe>
+  </section>
+</main>
+
+<aside class="notas" id="notas" hidden>
+  <h1>Tu fin de semana y los filtros</h1>
+  <p class="chica">«Hoy» es el Inicio que está en producción, tal cual. Los dos usan la agenda pública de diciembre; lo que sigue la persona y lo destacado es inventado. Nada se guarda.</p>
+
+  <h2>Pruébalo así</h2>
+  <ol>
+    <li>Toca «Ver todo», mira la lista y vuelve a tus tres con la ✕.</li>
+    <li>Pon «Fin de semana» y «Gratis», y quita todo. Haz lo mismo en «Hoy» y compara los toques.</li>
+    <li>Toca los tres puntos de un plan y «No me interesa»: entra otro.</li>
+    <li>Pon un filtro y toca la pestaña Inicio, en los dos.</li>
+  </ol>
+
+  <h2>Qué cambia</h2>
+  <ol>
+    <li><b>«Tu fin de semana» vive en Inicio.</b> De jueves a las 7 pm a domingo es el primer bloque, para todos. El aviso abre Inicio y ahí está; ya no hay una pantalla aparte que se pierde al tocar un filtro.</li>
+    <li><b>Con filtros, los que cumplen siguen arriba.</b> Con «Fin de semana», los tres. Al quitar el filtro, vuelven.</li>
+    <li><b>«No me interesa» trae otro plan del mismo día.</b> Lo que ya terminó se va solo, y nada se repite más abajo.</li>
+    <li><b>Un toque pone y un toque quita.</b> Elegir una opción la aplica y cierra la hoja. Todo lo puesto lleva su ✕, la fecha también, y sigue a la vista al bajar. «Limpiar» desaparece.</li>
+    <li><b>Cada opción dice cuántos resultados da.</b> La que no da ninguno sale apagada. Si la lista queda vacía, la pantalla dice qué filtro quitar y cuánto aparece.</li>
+    <li><b>La pestaña Inicio y el logotipo quitan los filtros.</b> Hoy no lo hacen: los filtros se quedan puestos.</li>
+  </ol>
+
+  <h2>Toques</h2>
+  <table>
+    <thead><tr><th scope="col">Para…</th><th scope="col">Hoy</th><th scope="col">Propuesta</th></tr></thead>
+    <tbody>/*@TOQUES*/</tbody>
+  </table>
+
+  <h2>Por confirmar contigo</h2>
+  <p class="chica">Queda como se ve si no dices otra cosa.</p>
+  <ul>
+    <li><b>El bloque va antes que «Hoy».</b> Cambia el orden de Inicio que firmaste el 7 de diciembre. /*@ALTO*/</li>
+    <li><b>Opciones blancas junto a lo puesto,</b> como «Gratis 20». En septiembre quitamos los atajos sueltos de esa fila; estos salen solo cuando ya estás filtrando. Sin ellas, la hoja Filtros se queda abierta para elegir varios.<br><button type="button" id="atajos" aria-pressed="false">Verlo sin esas opciones</button></li>
+    <li><b>La pregunta «¿Te los mando los jueves?»</b> sale una sola vez, a quien tiene cuenta y no ha encendido ese aviso. Se ve con «Abrió la app».</li>
+    <li><b>Lo que quitaste con «No me interesa» tampoco sale al filtrar.</b> Hoy vuelve a aparecer.</li>
+    <li><b>Con filtros, primero lo que tiene día</b> y al final tres exposiciones con «Ver más». Hoy las exposiciones pueden tapar el único evento.</li>
+  </ul>
+
+  <h2>Lo que descarté</h2>
+  <ul>
+    <li>Encoger el bloque a un renglón mientras filtras, como lo había anotado: gasta alto en cada lista y es una cosa más que abrir.</li>
+    <li>Atajos fijos en la portada: a 390 la fila ya está llena.</li>
+  </ul>
+
+  <h2>Al construirlo</h2>
+  <ul>
+    <li>Los mismos filtros irán en Agenda, Lugares, Artistas y las listas de administración.</li>
+    <li>«Gratis» enseñará solo lo que sabemos que es gratis. Hoy también salen exposiciones sin costo anotado: 11 de las 20 de este fin de semana.</li>
+    <li>La disciplina (música, teatro…), que ya firmaste, entra en la hoja Filtros cuando cada evento la tenga.</li>
+    <li>Que la ciudad siga a donde estás es otra pieza.</li>
+  </ul>
+</aside>
+
+<p class="dicho" id="dicho" role="status" hidden></p>
+
+<script>
+const P = /*@PIEZAS*/null;
+const $ = (id) => document.getElementById(id);
+{
+  const letra = document.createElement("style");
+  letra.textContent = `@font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:200 800;font-stretch:75% 100%;font-display:swap;src:url(${P.letra}) format("woff2")}`;
+  document.head.append(letra);
+}
+const VERSIONES = ["hoy", "propuesta"];
+const toques = { hoy: 0, propuesta: 0 };
+let atajos = true, ver = "propuesta", reloj = 0;
+
+const configDe = (version) => ({ version, momento: $("momento").value, entra: $("quien").value === "aviso" ? "aviso" : "app", cuenta: $("quien").value !== "sin", atajos });
+/* El teléfono se escribe aquí, con la app dentro; habla con esta página solo por mensajes. */
+const documento = (version) => `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>@font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:200 800;font-stretch:75% 100%;font-display:block;src:url(${P.letra}) format("woff2")}:root{--fuente-bricolage:"Bricolage Grotesque"}${P.css}</style></head><body><div id="root" style="display:contents"></div><script>window.__clave=${JSON.stringify(version)};window.__config=${JSON.stringify(configDe(version))};window.__datos=${P.datos.replace(/</g, "\\u003c")};${P.arranque}<\/script><script>${P.app}<\/script></body></html>`;
+
+const lado = matchMedia("(min-width: 860px)");
+const cargado = new Set();
+function cargar() {
+  for (const v of VERSIONES) if (!cargado.has(v) && (lado.matches || ver === v)) { cargado.add(v); $(v).srcdoc = documento(v); }
+}
+function pintar() {
+  for (const v of VERSIONES) $("caja-" + v).toggleAttribute("data-oculto", ver !== v);
+  for (const n of document.querySelectorAll("[data-toques]")) n.textContent = toques[n.dataset.toques] === 1 ? "1 toque" : `${toques[n.dataset.toques]} toques`;
+  for (const b of document.querySelectorAll("[data-ver]")) b.setAttribute("aria-pressed", String(b.dataset.ver === ver));
+  $("telefonos").style.display = !lado.matches && ver === "notas" ? "none" : "";
+  $("notas").hidden = ver !== "notas";
+  $("atajos").setAttribute("aria-pressed", String(!atajos));
+  $("atajos").textContent = atajos ? "Verlo sin esas opciones" : "Volver a ponerlas";
+  document.documentElement.style.setProperty("--ancho", $("ancho").value + "px");
+  cargar();
+}
+function reiniciar() {
+  for (const v of VERSIONES) { toques[v] = 0; if (cargado.has(v)) $(v).contentWindow.postMessage({ configurar: configDe(v) }, "*"); }
+  $("dicho").hidden = true;
+  pintar();
+}
+function mostrar(cual) { ver = cual; pintar(); scrollTo(0, 0); }
+
+addEventListener("message", ({ data }) => {
+  if (!data || !VERSIONES.includes(data.de)) return;
+  if (data.tipo === "toque") { toques[data.de]++; pintar(); }
+  if (data.tipo === "fuera") { $("dicho").textContent = data.texto; $("dicho").hidden = false; clearTimeout(reloj); reloj = setTimeout(() => { $("dicho").hidden = true; }, 2600); }
+  if (data.tipo === "error") console.error(data.de, data.texto);
+});
+for (const b of document.querySelectorAll("[data-ver]")) b.addEventListener("click", () => mostrar(b.dataset.ver));
+for (const b of document.querySelectorAll("[data-reiniciar]")) b.addEventListener("click", reiniciar);
+for (const id of ["momento", "quien"]) $(id).addEventListener("change", reiniciar);
+$("ancho").addEventListener("change", pintar);
+$("atajos").addEventListener("click", () => { atajos = !atajos; reiniciar(); if (!lado.matches) mostrar("propuesta"); });
+lado.addEventListener("change", pintar);
+pintar();
+</script>
+</body>
+</html>

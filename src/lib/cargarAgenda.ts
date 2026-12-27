@@ -97,6 +97,8 @@ export async function completarEventos(supabase: SupabaseClient, filasDadas: rea
   ]);
   const porEvento = agruparFranjas(hp, "evento_id");
   const porLugar = agruparFranjas(hl, "lugar_id");
+  // Los actos que inauguran una exposición de la lista: heredan su costo, así que sin precio tampoco se sabe (OL-411).
+  const inauguraciones = new Set(filasDadas.map((x) => x.inaugura_id).filter(Boolean));
   const van = new Map<string, number>();
   for (const fila of (a ?? []) as { evento_id: string; n: number }[]) van.set(fila.evento_id, Number(fila.n));
   const eventos: EventoAgenda[] = [];
@@ -113,7 +115,7 @@ export async function completarEventos(supabase: SupabaseClient, filasDadas: rea
     const sedes = suyos ? sedesDeFestival(suyos) : [];
     const acto = suyos && !fila.imagen ? actoDePortada(suyos, ahora) : null;
     const portada = acto?.imagen ? { portadaActo: acto.imagen, coloresActo: acto.colores_cartel ?? null } : {};
-    eventos.push({ ...fila, lugar, ...(sesiones.length > 0 ? { sesiones } : {}), ...(horario ? { horario } : {}), ...(programa ? { programa } : {}), ...(sedes.length ? { sedes: sedesParaLista(sedes) } : {}), ...portada, van: a === null ? null : (van.get(fila.id) ?? 0) });
+    eventos.push({ ...fila, lugar, ...(sesiones.length > 0 ? { sesiones } : {}), ...(horario ? { horario } : {}), ...(programa ? { programa } : {}), ...(sedes.length ? { sedes: sedesParaLista(sedes) } : {}), ...(inauguraciones.has(fila.id) ? { inauguracion: true } : {}), ...portada, van: a === null ? null : (van.get(fila.id) ?? 0) });
   }
   return eventos;
 }

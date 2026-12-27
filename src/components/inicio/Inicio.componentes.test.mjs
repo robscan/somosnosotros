@@ -71,6 +71,8 @@ const mocks = {
   "@/app/eventos/acciones": `export async function cambiarAsistencia(){return true}
     export async function responderEvento(id, valor, opciones){(window.__respondido ??= []).push([id, valor, opciones]);return !new URLSearchParams(location.search).has('falla')}`,
   "./ConsentimientoAvisos": "export default function Consentimiento(){return null}",
+  // La pregunta al pie de «Tu fin de semana», con sus acciones: ese bloque se prueba en `TuFinDeSemana.componentes.test.mjs`.
+  "./inicio/PreguntaJueves": "export default function Pregunta(){return null}",
 };
 
 before(async () => {
@@ -86,15 +88,14 @@ before(async () => {
       loader: "tsx",
       contents: `
       import React from 'react';import {createRoot} from 'react-dom/client';
-      import Inicio from './src/components/Inicio';import {filtrosDeUrl} from './src/lib/agenda';import './src/app/globals.css';
+      import Inicio from './src/components/Inicio';import './src/app/globals.css';
       const q = new URLSearchParams(location.search);
       const vacia = q.get('modo') === 'vacia';
       // Con cuenta (OL-543): le interesa «Fotovisión»; con \`contestado\`, ya dijo «Ya fui» a «Ecos de papel».
       const sesion = q.get('modo') === 'sesion';
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 4, zona: '${ZONA}' };
       const agenda = Promise.resolve({ eventos: vacia ? [] : q.get('modo') === 'expos-lejanas' ? ${JSON.stringify(EVENTOS_EXPOS_LEJANAS)} : q.get('modo') === 'taller' ? ${JSON.stringify(EVENTOS_CON_TALLER)} : q.get('modo') === 'solo-taller' ? ${JSON.stringify(EVENTOS_SOLO_TALLER)} : q.get('modo') === 'expo-por-abrir' ? ${JSON.stringify(EVENTOS_EXPO_POR_ABRIR)} : ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: q.get('modo') === 'voy' ? { h1: 'voy' } : sesion ? { sigue1: 'me_interesa' } : null, respuestas: sesion ? (q.get('contestado') ? { cierra: 'fui' } : {}) : null, destacados: [] });
-      const filtros = filtrosDeUrl({ desde: q.get('desde') ?? undefined, hasta: q.get('hasta') ?? undefined });
-      createRoot(document.getElementById('root')).render(<Inicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-12-07" zona={ciudad.zona} conSesion={sesion} avisos={sesion ? { cuenta: 'cuenta-de-prueba', preguntado: true, correo: '', llavePush: '' } : null} filtrosIniciales={filtros} />);
+      createRoot(document.getElementById('root')).render(<Inicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-12-07" zona={ciudad.zona} conSesion={sesion} avisos={sesion ? { cuenta: 'cuenta-de-prueba', preguntado: true, correo: '', llavePush: '' } : null} finde={null} />);
     `,
     },
     plugins: [

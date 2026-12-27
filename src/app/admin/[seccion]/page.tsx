@@ -10,17 +10,18 @@ import lista from "@/components/Lista.module.css";
 import { puedeDestacarse, SIN_DECIDIR, TIPO_DE, textoMotivo } from "@/lib/destacados";
 import { eventoPaso } from "@/lib/fechas";
 import { normalizarNombre } from "@/lib/lugares";
-import { contar, detalleArtista, enDosLineas, detalleEvento, detalleLugar, esSeccionFichas, GALLETA_CIUDAD, hrefLista, leerLista, PAGINA_PANEL, unir, vacioDe, type ArtistaFila, type EventoFila, type LugarFila } from "@/lib/panel";
+import { contarCon } from "@/lib/filtros";
+import { detalleArtista, enDosLineas, detalleEvento, detalleLugar, esSeccionFichas, GALLETA_CIUDAD, hrefLista, leerLista, NOMBRES_LISTA, PAGINA_PANEL, unir, type ArtistaFila, type EventoFila, type LugarFila } from "@/lib/panel";
 import { usuarioActual } from "@/lib/supabase/servidor";
 import CabeceraLista from "../CabeceraLista";
 import { cargarCiudades, cargarFichas, conLaElegida } from "../consultas";
 import Reintentar from "../Reintentar";
+import VacioLista from "../VacioLista";
 import MenuFicha from "./MenuFicha";
 import styles from "../admin.module.css";
 import { tituloDePagina } from "@/lib/marca";
 
 const TITULO = { lugares: "Lugares", eventos: "Eventos", artistas: "Artistas" } as const;
-const CUANTOS = { lugares: ["lugar", "lugares"], eventos: ["evento", "eventos"], artistas: ["artista", "artistas"] } as const;
 const BUSCAR = { lugares: "Buscar lugar", eventos: "Buscar evento", artistas: "Buscar artista" } as const;
 
 export async function generateMetadata({ params }: { params: Promise<{ seccion: string }> }) {
@@ -64,10 +65,10 @@ export default async function ListaFichas({ params, searchParams }: { params: Pr
       {error ? (
         <Reintentar texto={`No pudimos leer ${TITULO[seccion].toLowerCase()}.`} />
       ) : renglones.length === 0 ? (
-        <p className={lista.vacio}>{vacioDe(seccion, l.filtro, l.q)}</p>
+        <VacioLista seccion={seccion} lista={l} conteos={conteos} />
       ) : (
         <>
-          <p className={lista.conteo}>{contar(cuantos, CUANTOS[seccion][0], CUANTOS[seccion][1])}</p>
+          <p className={lista.conteo}>{contarCon(cuantos, NOMBRES_LISTA[seccion])}</p>
           <Grupo>
             {renglones.map((r) => (
               <Renglon key={r.id} href={`/${seccion}/${r.id}`} foto={r.foto} redonda={seccion === "artistas"} perezosa titulo={r.nombre} accion={<MenuFicha seccion={seccion} id={r.id} nombre={r.nombre} visible={r.visible} destacable={r.destacable} decidido={decididos.get(r.id) ?? SIN_DECIDIR} enTira={destacadoDe.get(r.id) ?? null} />}>

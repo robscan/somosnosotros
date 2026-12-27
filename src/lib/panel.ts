@@ -1,5 +1,6 @@
 import { diaCorto, diaLocal, formatearCuando } from "./fechas";
 import { etiquetaDisciplina } from "./artistas";
+import type { Nombres, Opcion, Puesto } from "./filtros";
 import { etiquetaLugar, normalizarNombre } from "./lugares";
 import { MARCA } from "./marca";
 
@@ -785,6 +786,14 @@ export const FILTROS = {
   ],
 } as const;
 export type SeccionPanel = keyof typeof FILTROS;
+/** Cómo se llama una cosa de cada lista, y cómo varias. */
+export const NOMBRES_LISTA: Record<SeccionPanel, Nombres> = {
+  personas: ["persona", "personas"],
+  lugares: ["lugar", "lugares"],
+  eventos: ["evento", "eventos"],
+  artistas: ["artista", "artistas"],
+  "sin-artista": ["evento", "eventos"],
+};
 /** `ciudad`: el slug de la ciudad elegida (`?ciudad=`, o la de la sesión); 'sin' es «Sin ciudad» (solo Personas); null, todas. */
 export type Lista = { q: string | null; filtro: string; n: number; ciudad: string | null };
 
@@ -829,6 +838,23 @@ export function enDosLineas(detalle: string): string[] {
   const partes = detalle.split(" · ");
   return [partes.slice(0, 2).join(" · "), partes.slice(2).join(" · ")].filter(Boolean);
 }
+
+/** Una lista sin filtro: el primero de los suyos, que por eso no se ofrece como opción. */
+export const sinFiltroDe = (seccion: SeccionPanel): string => FILTROS[seccion][0].valor;
+const filtrosDe = (seccion: SeccionPanel) => FILTROS[seccion].slice(1);
+
+/** Lo puesto en una lista (OL-550): un filtro, que es su `valor`, o ninguno. */
+export const puestosDeLista = (seccion: SeccionPanel, filtro: string): Puesto<string>[] =>
+  filtrosDe(seccion)
+    .filter((f) => f.valor === filtro)
+    .map((f) => ({ clave: f.valor, etiqueta: f.etiqueta, sin: sinFiltroDe(seccion) }));
+
+/** Lo que ofrece su hoja Filtros: poner uno cambia el que había y tocar el puesto lo quita. Con `conteos` null, sin su número. */
+export const opcionesDeLista = (seccion: SeccionPanel, filtro: string, conteos: Record<string, number> | null): Opcion<string>[] =>
+  filtrosDe(seccion).map(({ valor, etiqueta }) => {
+    const puesta = valor === filtro;
+    return { clave: valor, etiqueta, puesta, alTocar: puesta ? sinFiltroDe(seccion) : valor, n: conteos?.[valor] ?? null };
+  });
 
 export function vacioDe(seccion: SeccionPanel, filtro: string, q: string | null): string {
   if (q) return seccion === "personas" ? `Nadie con «${q}».` : `Nada con «${q}».`;

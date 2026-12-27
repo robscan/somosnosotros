@@ -20,7 +20,8 @@ Herramientas de operación (no son código de la app). Las dos primeras son las 
   - un margen negativo o un error de página.
 
   No usa llaves reales ni red: las imágenes y el estilo del mapa se contestan en el navegador, y el reloj está fijo
-  (`reloj-fijo.cjs`), así que salen los mismos números cualquier día y a cualquier hora. Compila la app en `.next`: no la
+  (`reloj-fijo.cjs`), así que salen los mismos números cualquier día y a cualquier hora. Es un miércoles; una pantalla que solo
+  sale otros días trae el suyo (`ahora`, en su entrada) y la prueba arranca otra app en ese instante. Compila la app en `.next`: no la
   corras con `next dev` abierto. La URL de Supabase, la llave y el token de Mapbox los pone la prueba (son inventados) y mandan
   sobre cualquier `.env.local`: la app solo llega al respaldo. Opciones: `--solo=texto` (solo las pantallas cuyo id lo
   contiene), `--letra=2` (OL-373: la letra de fábrica de Chromium al doble, 32 px, como quien agranda el texto en su
@@ -120,10 +121,18 @@ empezado: las dos respuestas y todas sus sesiones fuera; sin empezar: solo «No 
 `RESPALDO_ARTISTAS_SEMANA=1` (cuatro exposiciones en San Luis: tres a la vista y una plegada). Respaldo en el puerto 8897; `SIN_COMPILAR=1`
 reutiliza la compilación.
 
-«Tu fin de semana» (OL-547, bitácora 581): el respaldo trae los tres planes guardados de Ana (se ven solo en `/?ver=tu-fin-de-semana`) y guarda en memoria
-`avisos_preferencias` (las palancas de Ajustes › Avisos). `capturar-tu-fin-de-semana.mjs <carpeta>` recorre con toques reales, a 390 y 320, Inicio abierto
-desde el aviso (el jueves y, en otro arranque, el sábado) y Ajustes con las palancas, la ciudad y el teléfono apagado. Respaldo en el puerto 8898;
-`SIN_COMPILAR=1` reutiliza la compilación.
+«Tu fin de semana» (OL-547 y OL-548, bitácoras 581 y 584): el respaldo trae los tres planes guardados de Ana y guarda en memoria `avisos_preferencias` (las
+palancas de Ajustes › Avisos y lo que se contesta en la pregunta del pie). `capturar-tu-fin-de-semana.mjs <carpeta> [inicio|ajustes]` recorre con toques
+reales Inicio (quien abre la app y quien toca el aviso el jueves a las 7:05 pm, «Ver todo» y la ✕ de la fecha, «No me interesa», volver de una ficha, el
+sábado en otro arranque, sin cuenta, un iPhone sin instalar, a 320 y en el escritorio) y Ajustes con las palancas, la ciudad y el teléfono apagado.
+Respaldo en el puerto 8898; `SIN_COMPILAR=1` reutiliza la compilación. `npm run medir` mide el Inicio del jueves (s52) y uno con filtros puestos (s53).
+
+Los filtros de un toque (OL-550, bitácora 585): `capturar-filtros.mjs <carpeta> [inicio,agenda,lugares,artistas,admin,showcase,anchos]` recorre las seis
+pantallas con toques reales, el jueves a las 7:05 pm. Toca cada opción de cada hoja, comprueba que la lista da el número que promete y la quita con su ✕;
+cuenta los toques de la tabla firmada; y mira lo que queda fijo al bajar, «Quitar todo» con «Deshacer», las salidas de una lista vacía y que nada apile
+historial. Las partes corren a la vez (un minuto, más la compilación). Respaldo en el puerto 8898, con 60 artistas de más; `SIN_COMPILAR=1` reutiliza la
+compilación. `npm run medir` mide lo mismo con algo puesto: Inicio sin resultados (s54), Agenda (s55), Lugares (s56), Artistas (s57), una lista de
+Administración (s58) y el Showcase (s59).
 
 El espejo a Facebook (OL-461, bitácora 493): el mismo `/graph/v23.0/…` hace de página de Facebook DE MENTIRA (`/{página}/photos` con o sin
 `published=false`, `/{página}/photo_stories` y el enlace de `<página>_<publicación>`), apunta en el registro lo que llega a la página (`  facebook:

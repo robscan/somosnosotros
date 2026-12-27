@@ -515,6 +515,10 @@ recomendaciones en general»:
   como chip que se quita con ✕. «Filtros» abre una **hoja inferior de selección múltiple** por bloques (Agenda: Cuándo,
   Cuánto, Siguiendo, Dónde; Lugares: Tipo con conteos, Cuándo, Siguiendo, Dónde; Artistas: Disciplina con conteos, Con
   fechas, Siguiendo, Dónde) con «Limpiar» y «Ver N eventos/lugares/artistas». Se retiran los chips rápidos sueltos.
+  **Cambió con OL-550 (2026-12-26, prototipo firmado; bitácoras [583](../bitacora/2026/12/583-prototipo-inicio-filtros.md) y
+  [585](../bitacora/2026/12/585-filtros-un-toque.md)):** tocar una opción la aplica y cierra la hoja, así que «Limpiar» y «Ver N» desaparecen; lo
+  puesto va en una segunda fila con su ✕, la fecha también, y «Filtros» ya no lleva conteo; y mientras se filtra salen junto a lo puesto las
+  opciones que acortan la lista, en blanco y con su número.
 - **Lugares sin segmento Mapa · Lista** («no me gusta dónde se colocó»; «Analiza, cuestiona, propón»): el mapa llena la
   pantalla y **la lista vive en una hoja inferior** con tres alturas (asoma: resumen y primer renglón; media; llena)
   que se arrastra o se toca en el asa; tocar un pin muestra su tarjeta en la hoja («Ver la ficha», «Volver a la
@@ -1031,7 +1035,8 @@ Lo que la v2 decide y el founder confirma o corrige al probarla:
 
 5. **La lupa arriba a la derecha** abre la búsqueda (y no un sexto destino en la barra inferior): cinco destinos con
    Perfil ya llenan los 390 px a 44 por destino; Instagram tampoco mete Buscar en la barra en la web.
-6. **La fila de filtros sin chips rápidos**: Filtros (con conteo) · ciudad · activos con ✕. Todo lo demás, en la hoja.
+6. **La fila de filtros sin chips rápidos**: Filtros (con conteo) · ciudad · activos con ✕. Todo lo demás, en la hoja. (Desde OL-550, los activos
+   van en su propia fila y, solo mientras se filtra, con opciones blancas al lado: 6.2.)
 7. **Etiquetas de los KPI**: Fecha · Costo · Van; Distancia · Eventos · Seguidores; Fechas · Seguidores · Lugares.
 8. **El alta con tira de tipos** y el tipo inicial por contexto (Inicio y Agenda → evento; Lugares → lugar; Artistas →
    artista).

@@ -165,7 +165,7 @@ const rueda = async (page, dy) => {
   await page.waitForTimeout(900);
 };
 const cerca = (a, b, t = 2) => assert.ok(Math.abs(a - b) <= t, `${a} debía estar a ${t} de ${b}`);
-/** El color llega en el cuadro siguiente (con «reducir movimiento» las transiciones duran 0,01 ms, pero no cero): se espera a que llegue. */
+/** El color puede llegar en el cuadro siguiente: se espera a que llegue. */
 async function colorLlega(p, loc, propiedad, esperado, mensaje) {
   let visto;
   for (let i = 0; i < 100; i++) {
@@ -217,6 +217,15 @@ test("la lista abre asomando dos renglones y medio; recogida es la franja y llen
   await rueda(page, -3000);
   assert.equal((await estado(page)).hoja, "recogida", "jalar hacia abajo la recoge hasta la franja: nunca la cierra");
   assert.deepEqual(await ultimoAviso(page), { llena: false }, "y la navegación vuelve");
+  assert.deepEqual(page.errores, []);
+});
+
+test("con «Reducir movimiento» abre a la misma altura: asomando, con el mapa y la navegación a la vista", async () => {
+  const page = await abrir(390, 844, true);
+  const e = await estado(page);
+  assert.equal(e.hoja, "asoma", "ni a pantalla completa ni recogida");
+  cerca(e.y, 250);
+  assert.equal(await page.evaluate(() => document.elementFromPoint(195, 200)?.id), "mapa");
   assert.deepEqual(page.errores, []);
 });
 
@@ -554,8 +563,8 @@ test("con un toque de verdad (touchstart y touchend), la flecha de la ficha llen
   cerca(recogida.visible, 76);
 });
 
-/** El movimiento de la hoja ahora: cuánto lleva corrida hacia abajo (px), cuántas animaciones de `transform` tiene (con «reducir movimiento» las
- *  transiciones de lo demás duran 0,01 ms y aparecen en `getAnimations`), si la ficha sigue a la vista y si ya no recibe toques. */
+/** El movimiento de la hoja ahora: cuánto lleva corrida hacia abajo (px), cuántas animaciones de `transform` tiene, si la ficha sigue a la vista y si ya
+ *  no recibe toques. */
 const movimiento = (page) =>
   page.evaluate(() => {
     const hoja = document.querySelector('[role="region"][aria-label="Lugares"]');

@@ -50,15 +50,13 @@ const nextConfig: NextConfig = {
   },
   /**
    * Segunda vuelta de Inicio (OL-156): la app abre siempre en Inicio y Agenda pasa a `/agenda`. "/inicio" ya no
-   * existe (redirige 308 a "/"). Un enlace viejo que pedía la Agenda en la raíz con un filtro (`/?filtro=…`) tampoco
-   * tiene ya sentido ahí — "/" es Inicio, sin ese parámetro — así que se manda a `/agenda`; los parámetros que no se
-   * nombran en `destination` viajan solos (comportamiento de Next). Sin parámetros, "/" no redirige a nada: es la
-   * pantalla de Inicio de verdad.
+   * existe (redirige 308 a "/"); los parámetros que no se nombran en `destination` viajan solos (comportamiento de Next).
+   * "/" no redirige nunca por sus filtros: desde OL-521 son los de Inicio, y mandar `/?filtro=siguiendo` a Agenda, como antes, sacaba de
+   * Inicio a quien volvía a la pestaña o recargaba (OL-550).
    */
   async redirects() {
     return [
       { source: "/inicio", destination: "/", permanent: true },
-      { source: "/", has: [{ type: "query", key: "filtro" }], destination: "/agenda", permanent: true },
       // Buscar por nombre es la lupa de la barra (`/buscar`, OL-237): un enlace viejo que filtraba por nombre en Inicio, Agenda,
       // Lugares o Artistas (`?q=…`) lleva a Buscar con lo escrito.
       ...["/", "/agenda", "/lugares", "/artistas"].map((source) => ({ source, has: [{ type: "query" as const, key: "q" }], destination: "/buscar", permanent: true })),

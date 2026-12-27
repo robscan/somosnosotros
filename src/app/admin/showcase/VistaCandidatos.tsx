@@ -1,15 +1,13 @@
 import Link from "next/link";
 import Boton, { claseBoton } from "@/components/ui/Boton";
 import Buscador from "@/components/ui/Buscador";
-import Cabecera from "@/components/ui/Cabecera";
-import { Chip, Chips, Cuenta } from "@/components/ui/Chip";
 import { IconoChevronDerecha, IconoDescarga, IconoPendiente } from "@/components/ui/Iconos";
 import EnCamino from "@/components/ui/EnCamino";
+import PantallaConAviso from "@/components/useCanalDeListas";
 import renglon from "@/components/ui/Renglon.module.css";
 import { etiquetaDisciplina } from "@/lib/artistas";
 import { diaLocal } from "@/lib/fechas";
 import {
-  chipsDisciplina,
   consultaDe,
   conteosEstado,
   cuandoFue,
@@ -39,12 +37,11 @@ import {
   type ContextoFiltro,
   type Vista,
 } from "@/lib/showcase";
-import { filtrosDe, nPuestos, type Grupo } from "@/lib/showcaseFiltros";
+import { nPuestos, type Grupo } from "@/lib/showcaseFiltros";
 import type { Investigaciones } from "./consultas";
-import { FiltrosPuestos } from "./FiltrosShowcase";
+import CabeceraShowcase, { FiltrosShowcase, SinCandidatos } from "./CabeceraShowcase";
 import InvestigarLote from "./InvestigarLote";
 import ListaSeleccionable from "./ListaSeleccionable";
-import OpcionesLista from "./OpcionesLista";
 import { PildoraEstado, PuntajeTabla } from "./Piezas";
 import admin from "../admin.module.css";
 import s from "./showcase.module.css";
@@ -56,8 +53,8 @@ import s from "./showcase.module.css";
  * la prueban los componentes sin servidor. Va como hijos directos de la página (maquetación plana).
  * OL-439: bajo la línea de cifras, el renglón «Investigar» (a varios, `InvestigarLote`) y, en cada tarjeta, cómo va su investigación o cuántas
  * evidencias deja por revisar. Sin `investigaciones` (las pruebas de antes) no hay corridas ni evidencias; con null (no se pudieron leer), sin renglón.
- * OL-446 (lo firmado en OL-443): la hoja Filtros con sus cuentas y los grupos guardados (`FiltrosShowcase`); la fila de disciplinas se queda a la
- * vista (respuesta 1) y Estado entra a la hoja; lo puesto con su ✕; «Por aprobar» antes de «Investigar»; el indicador tocable en cada tarjeta; y
+ * OL-446 (lo firmado en OL-443): la cabecera con sus filtros, sus cuentas y los grupos guardados (`CabeceraShowcase`); la fila de disciplinas se
+ * queda a la vista (respuesta 1) y Estado entra a la hoja; «Por aprobar» antes de «Investigar»; el indicador tocable en cada tarjeta; y
  * «Seleccionar» para investigar a los elegidos (`ListaSeleccionable`).
  */
 const SIN_INVESTIGACIONES: Investigaciones = { corridas: [], porRevisar: {}, credito: null };
@@ -86,7 +83,7 @@ export default function VistaCandidatos({
   const filtrados = ordenarCandidatos(filtrarCandidatos(todos, vista, ctx), vista.orden);
   const visibles = filtrados.slice(0, vista.n);
   const conteos = conteosEstado(todos);
-  const filtrando = !!vista.q || nPuestos(filtrosDe(vista)) > 0;
+  const filtrando = !!vista.q || nPuestos(vista) > 0;
   const sinPagina = { ...vista, n: undefined };
   // El CSV es la lista filtrada entera, en su orden: sin la página ni la vista.
   const consultaCsv = consultaDe({ ...sinPagina, tabla: false });
@@ -96,57 +93,47 @@ export default function VistaCandidatos({
   const resumen = resumenLote(inv.corridas, inv.porRevisar);
   const loteEnCurso = resumen && resumen.enCurso > 0 ? resumen : null;
   return (
-    <>
-      {/* La cabecera de las listas del front (ui/Cabecera, OL-457): Filtros, Orden y Vista en su fila; debajo, las disciplinas y lo puesto. */}
-      <Cabecera contexto={<OpcionesLista vista={vista} hechos={hechos} grupos={grupos ?? []} hoy={hoy} />}>
-        {/* Pasan al renglón de abajo en vez de deslizarse: ninguna disciplina queda cortada en el borde (OL-457). */}
-        <Chips ariaLabel="Filtrar por disciplina" envuelve>
-          {chipsDisciplina(todos).map((d) => (
-            <Chip key={d.valor} activo={vista.disciplina === d.valor} href={hrefShowcase({ ...sinPagina, disciplina: d.valor })}>
-              {d.etiqueta}
-              <Cuenta n={d.n} />
-            </Chip>
-          ))}
-        </Chips>
-        <FiltrosPuestos vista={vista} grupos={grupos} hechos={hechos} hoy={hoy} />
-      </Cabecera>
-      <Buscador valor={vista.q ?? ""} placeholder="Buscar artista" ariaLabel="Buscar artista del showcase" />
-      <ListaSeleccionable
-        cifras={lineaCifras(todos.length, conteos, filtrando ? filtrados.length : null, pasan)}
-        seleccionable={!vista.tabla && filtrados.length > 0}
-        tarjetas={visibles.map((c) => ({ c, investigacion: textoInvestigarTarjeta(ultimas.get(c.id), inv.porRevisar[c.id] ?? 0, hoy, diaDe), porRevisar: inv.porRevisar[c.id] ?? 0 }))}
-        elegibles={filtrados.map((c) => ({ id: c.id, nombre: c.nombre }))}
-        filtrando={filtrando}
-        hoy={hoy}
-        renglones={
-          investigaciones && (
-            <>
-              <RenglonPorAprobar inv={investigaciones} hoy={hoy} />
-              <RenglonInvestigar todos={todos} filtrados={filtrados} filtrando={filtrando} inv={investigaciones} hoy={hoy} ahora={instante} />
-            </>
-          )
-        }
-        enLugar={!filtrados.length ? <p className={admin.vacio}>{vista.q ? `Nadie con «${vista.q}» aquí.` : "Nadie con estos filtros. Quita uno de arriba."}</p> : vista.tabla ? <TablaCandidatos lista={visibles} orden={vista.orden} hoy={hoy} /> : null}
-        verMas={
-          filtrados.length > visibles.length && (
-            <Boton href={hrefShowcase({ ...vista, n: vista.n + paginaDe(vista.tabla) })} variante="secundario" className={admin.verMas} scroll={false} replace>
-              Ver más ({filtrados.length - visibles.length} más)
-            </Boton>
-          )
-        }
-        exportar={
-          filtrados.length > 0 && (
-            // Una descarga, no una pantalla: un enlace de siempre (sin el Link de Next) con la lista filtrada, sin la página.
-            <a className={`${claseBoton({ variante: "secundario" })} ${s.exportar}`} href={`/api/showcase/csv${consultaCsv ? `?${consultaCsv}` : ""}`} download>
-              <IconoDescarga width={20} height={20} />
-              Exportar para el consejo (CSV)
-            </a>
-          )
-        }
-        lote={loteEnCurso ? lineaLote(loteEnCurso, hoy, diaDe) : null}
-        disponible={inv.credito ? Math.max(0, inv.credito.usd - inv.credito.gastado) : null}
-      />
-    </>
+    <PantallaConAviso>
+      <FiltrosShowcase vista={vista} hechos={hechos} grupos={grupos} hoy={hoy}>
+        <CabeceraShowcase />
+        <Buscador valor={vista.q ?? ""} placeholder="Buscar artista" ariaLabel="Buscar artista del showcase" />
+        <ListaSeleccionable
+          cifras={lineaCifras(todos.length, conteos, filtrando ? filtrados.length : null, pasan)}
+          seleccionable={!vista.tabla && filtrados.length > 0}
+          tarjetas={visibles.map((c) => ({ c, investigacion: textoInvestigarTarjeta(ultimas.get(c.id), inv.porRevisar[c.id] ?? 0, hoy, diaDe), porRevisar: inv.porRevisar[c.id] ?? 0 }))}
+          elegibles={filtrados.map((c) => ({ id: c.id, nombre: c.nombre }))}
+          filtrando={filtrando}
+          hoy={hoy}
+          renglones={
+            investigaciones && (
+              <>
+                <RenglonPorAprobar inv={investigaciones} hoy={hoy} />
+                <RenglonInvestigar todos={todos} filtrados={filtrados} filtrando={filtrando} inv={investigaciones} hoy={hoy} ahora={instante} />
+              </>
+            )
+          }
+          enLugar={!filtrados.length ? <SinCandidatos /> : vista.tabla ? <TablaCandidatos lista={visibles} orden={vista.orden} hoy={hoy} /> : null}
+          verMas={
+            filtrados.length > visibles.length && (
+              <Boton href={hrefShowcase({ ...vista, n: vista.n + paginaDe(vista.tabla) })} variante="secundario" className={admin.verMas} scroll={false} replace>
+                Ver más ({filtrados.length - visibles.length} más)
+              </Boton>
+            )
+          }
+          exportar={
+            filtrados.length > 0 && (
+              // Una descarga, no una pantalla: un enlace de siempre (sin el Link de Next) con la lista filtrada, sin la página.
+              <a className={`${claseBoton({ variante: "secundario" })} ${s.exportar}`} href={`/api/showcase/csv${consultaCsv ? `?${consultaCsv}` : ""}`} download>
+                <IconoDescarga width={20} height={20} />
+                Exportar para el consejo (CSV)
+              </a>
+            )
+          }
+          lote={loteEnCurso ? lineaLote(loteEnCurso, hoy, diaDe) : null}
+          disponible={inv.credito ? Math.max(0, inv.credito.usd - inv.credito.gastado) : null}
+        />
+      </FiltrosShowcase>
+    </PantallaConAviso>
   );
 }
 

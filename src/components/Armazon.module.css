@@ -21,6 +21,7 @@
   --duracion-recogida: var(--duracion);
   --barra-flujo: 0px;
   --recogida: 0px;
+  --fila-oculta: 0px;
   --barra-vista: calc(var(--barra-flujo) - var(--recogida));
 }
 .pantalla {
@@ -35,12 +36,17 @@
   overflow-x: clip;
 }
 
+/* Con filtros puestos la cabecera tiene dos filas y al bajar sube también la primera (`--fila-recogida`, de ui/Cabecera): queda a la vista la de lo
+   puesto. En Administración, cuya barra se queda, se recoge solo eso (`admin.module.css`). */
+.armazon[data-recogida] {
+  --fila-oculta: var(--fila-recogida, 0px);
+}
 /* Raíz: en el teléfono la barra de la app se ve y, al bajar, sube hasta dejar solo la franja de la hora. */
 .armazon[data-vista="raiz"] {
   --barra-flujo: calc(var(--alto-barra) + var(--tope));
 }
-.armazon[data-recogida] {
-  --recogida: var(--alto-barra);
+.armazon[data-vista="raiz"][data-recogida] {
+  --recogida: calc(var(--alto-barra) + var(--fila-oculta));
 }
 
 /* La pantalla completa se queda con toda la ventana. En el teléfono, las demás vistas que no son raíz llevan su propia

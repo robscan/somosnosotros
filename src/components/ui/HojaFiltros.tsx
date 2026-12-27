@@ -1,59 +1,61 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Boton from "./Boton";
+import type { Bloque } from "@/lib/filtros";
+import { ChipOpcion, Chips } from "./Chip";
 import Hoja from "./Hoja";
 import hoja from "./Hoja.module.css";
 import styles from "./HojaFiltros.module.css";
 
-type Props = {
+type Props<F> = {
   titulo: string;
   /** Una línea que dice para qué sirve, arriba de los bloques. */
   nota?: string;
-  /** Lo que dice el botón que aplica: «Ver 14 eventos», «Sin eventos». */
-  resultado: string;
-  /** Sin nada que ver, el botón se apaga (y su texto dice por qué). */
-  sinResultados?: boolean;
-  onLimpiar: () => void;
-  onVer: () => void;
+  /** Lo que se puede elegir, por bloques; uno sin opciones no sale, y el que se llama como la hoja no repite su nombre. */
+  bloques: readonly Bloque<F>[];
+  onElegir: (f: F) => void;
   onCerrar: () => void;
-  /** Los bloques de la hoja (`BloqueFiltro`). */
-  children: ReactNode;
+  /** Bajo los bloques: lo que no se elige con un chip (el calendario de Cuándo). */
+  children?: ReactNode;
+  /** Solo si algo de la hoja se aplica sin cerrarla (el calendario): cómo salir. */
+  pie?: ReactNode;
 };
 
 /**
- * La hoja de las opciones de una pantalla (Cuándo, Filtros; docs/rediseno/50): el título y sus bloques arriba, y abajo,
- * siempre a la vista, «Limpiar» y el botón que aplica lo elegido y dice cuántos resultados da. Cerrar con la ✕ o tocando
- * fuera no aplica nada.
+ * La hoja de las opciones de una pantalla (Cuándo, Filtros), la misma en todas (OL-550; prototipo firmado, bitácora 583, capturas 06 y 07). Un toque
+ * aplica la opción y cierra la hoja; tocar una puesta la quita. Cada una dice cuántos resultados da antes de tocarla (`ChipOpcion`): por eso no hay
+ * nada que confirmar ni que limpiar aquí. Antes se armaba un borrador, y poner una fecha y dos filtros eran siete toques.
  */
-export default function HojaFiltros({ titulo, nota, resultado, sinResultados = false, onLimpiar, onVer, onCerrar, children }: Props) {
+export default function HojaFiltros<F>({ titulo, nota, bloques, onElegir, onCerrar, children, pie }: Props<F>) {
+  function elegir(f: F) {
+    onCerrar();
+    onElegir(f);
+  }
   return (
-    <Hoja
-      etiqueta={titulo}
-      titulo={titulo}
-      onCerrar={onCerrar}
-      pie={
-        <>
-          <Boton variante="texto" ancho="contenido" onClick={onLimpiar}>
-            Limpiar
-          </Boton>
-          <Boton onClick={onVer} disabled={sinResultados}>
-            {resultado}
-          </Boton>
-        </>
-      }
-    >
+    <Hoja etiqueta={titulo} titulo={titulo} onCerrar={onCerrar} pie={pie}>
       {nota && <p className={hoja.nota}>{nota}</p>}
+      {bloques.map(
+        ({ rotulo, opciones }) =>
+          opciones.length > 0 && (
+            <BloqueFiltro key={rotulo} rotulo={rotulo === titulo ? undefined : rotulo}>
+              <Chips ariaLabel={rotulo} envuelve>
+                {opciones.map((o) => (
+                  <ChipOpcion key={o.clave} opcion={o} onElegir={elegir} />
+                ))}
+              </Chips>
+            </BloqueFiltro>
+          ),
+      )}
       {children}
     </Hoja>
   );
 }
 
-/** Un bloque de la hoja: su rótulo chico y, debajo, lo que se elige (chips, una palanca). */
-export function BloqueFiltro({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+/** Un bloque de la hoja: su rótulo chico y, debajo, lo que se elige. */
+export function BloqueFiltro({ rotulo, children }: { rotulo?: string; children: ReactNode }) {
   return (
     <section className={styles.bloque}>
-      <h4>{rotulo}</h4>
+      {rotulo && <h4>{rotulo}</h4>}
       {children}
     </section>
   );

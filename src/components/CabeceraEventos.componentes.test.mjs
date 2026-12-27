@@ -1,11 +1,10 @@
-/** Prueba de componente de `FilaEventos` (docs/rediseno/50, P5): la fila de contexto de Inicio y Agenda con sus hojas Cuándo y
- *  Filtros, dentro de la `Cabecera` real y con sus estilos. Cubre: los atajos de Cuándo salen de hoy y el botón dice cuántos
- *  eventos da cada uno (o «Sin eventos» y apagado); «Elegir fecha…» abre el calendario en la misma hoja, con un punto en
- *  los días con eventos, un día con un toque y un rango con dos; Filtros cuenta lo gratis y lo que se sigue y lo puesto sale
- *  como chip con su ✕, y «Solo lo que sigo» solo se ofrece con sesión; la hoja de ciudades abre la lista directa y elige con replace; y la fila se desliza y
- *  avisa que sigue cuando los chips no caben (H-11). Y (ajuste del founder, 2026-09-30) lo que se pone en la fila se nota: el chip entra con el
- *  resorte y la fila se desliza para mostrarlo, Cuándo se anima en su sitio con su valor, y al quitar uno sale cerrando el hueco antes de quitarse
- *  el filtro; lo que trae la pantalla al abrir y «reducir movimiento» no se animan. Cerrar una hoja sin aplicar no cambia nada.
+/** Prueba de componente de `CabeceraEventos` (docs/rediseno/50, P5; OL-550): la cabecera de Inicio y Agenda con sus hojas Cuándo y Filtros, con sus
+ *  estilos. Un toque pone y un toque quita: cada opción dice cuántos resultados da (la que no da ninguno sale apagada), tocarla la aplica y cierra la
+ *  hoja, y tocar una puesta la quita; el calendario se aplica día por día sin cerrar, con un punto en los días con algo. Lo puesto va en una segunda
+ *  fila, cada cosa con su ✕, y a su lado las opciones que todavía acortan la lista. «Solo lo que sigo» solo se ofrece con sesión; lo contestado en
+ *  Inicio no cuenta; la hoja de ciudades abre la lista directa y elige con replace. Y (ajuste del founder, 2026-09-30) lo que se pone se nota: el chip
+ *  entra con el resorte y la fila se desliza para mostrarlo, otra fecha se anima en su sitio, y al quitar uno sale cerrando el hueco antes de quitarse
+ *  el filtro; lo que trae la pantalla al abrir y «reducir movimiento» no se animan.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
 import { after, before, test } from "node:test";
@@ -45,16 +44,18 @@ before(async () => {
       loader: "tsx",
       contents: `
       import React, {useState} from 'react';import {createRoot} from 'react-dom/client';
-      import FilaEventos from './src/components/FilaEventos';import Cabecera from './src/components/ui/Cabecera';import './src/app/globals.css';
+      import CabeceraEventos from './src/components/CabeceraEventos';import {puestosDe, SIN_FILTROS} from './src/lib/agenda';import './src/app/globals.css';
       const params = new URLSearchParams(location.search);
-      const inicial = { cuando: null, cuanto: params.get('puestos') ? ['gratis','cooperacion'] : [], siguiendo: !!params.get('puestos') };
+      const inicial = params.get('puestos') ? { cuando: null, cuanto: ['gratis','cooperacion'], siguiendo: true } : SIN_FILTROS;
+      const sin = new Set(params.get('sin')?.split(',') ?? []);
       window.qa = { cambios: [] };
       const agenda = Promise.resolve({ eventos: ${JSON.stringify(EVENTOS)}, seguidos: ['L1'], eventosSeguidos: [], asistencias: null, destacados: [] });
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 5, zona: 'America/Mexico_City' };
       const queretaro = { slug: 'queretaro', nombre: 'Querétaro', centro: { lng: -100.39, lat: 20.59 }, centroConocido: true, zoom: 13, lugares: 3, eventos: 12, zona: 'America/Mexico_City' };
       function App(){
         const [valor,setValor]=useState(inicial);
-        return <Cabecera contexto={<FilaEventos ciudad={ciudad} ciudades={[ciudad, queretaro]} hrefDeCiudad={()=>'/agenda'} hoy='${HOY}' zona='America/Mexico_City' agenda={agenda} conSesion={!params.has('sinSesion')} valor={valor} onCambiar={(v)=>{window.qa.cambios.push(v);setValor(v);}} />} />;
+        const filtros = { valor, vacio: SIN_FILTROS, puestos: puestosDe(valor, '${HOY}', 'America/Mexico_City'), onCambiar: (v)=>{window.qa.cambios.push(v);setValor(v);} };
+        return <CabeceraEventos ciudad={ciudad} ciudades={[ciudad, queretaro]} hrefDeCiudad={()=>'/agenda'} hoy='${HOY}' zona='America/Mexico_City' agenda={agenda} conSesion={!params.has('sinSesion')} filtros={filtros} sin={sin} />;
       }
       createRoot(document.getElementById('root')).render(<App/>);
     `,
@@ -97,74 +98,87 @@ async function abrir(consulta = "", reducir = false, ancho = 390) {
 }
 const hoja = (page, nombre) => page.getByRole("dialog", { name: nombre });
 const dia = (page, fecha) => page.locator(`[data-fecha="${fecha}"]`);
-/** El botón que aplica: «Ver 2 eventos», «Ver 1 evento», «Sin eventos». */
-const aplicar = (page, nombre) => hoja(page, nombre).getByRole("button", { name: /^(Ver|Sin) / });
+const abrirHoja = async (page, nombre) => {
+  await page.getByRole("button", { name: nombre, exact: true }).click();
+  await hoja(page, nombre).waitFor();
+  return hoja(page, nombre);
+};
+/** Lo que dicen los chips de un bloque de la hoja o de una fila de la cabecera: «Hoy 1», «Gratis». */
+const dicen = async (zona) => (await zona.getByRole("button").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+/** La fila de la cabecera: la primera (ciudad, Cuándo y Filtros) y, con algo puesto, la segunda. */
+const fila = (page, n) => page.locator("header > div").nth(n);
+const cambios = (page) => page.evaluate(() => window.qa.cambios);
 const cerca = (a, b, t = 2) => assert.ok(Math.abs(a - b) <= t, `${a} debía estar a ${t} de ${b}`);
 
-test("Cuándo: los atajos se cuentan desde hoy y el botón dice cuántos eventos da cada uno", async () => {
+test("Cuándo: cada atajo dice cuántos resultados da; un toque lo aplica y cierra la hoja, y su ✕ lo quita", async () => {
   const { context, page } = await abrir();
-  await page.getByRole("button", { name: "Cuándo" }).click();
-  const dialogo = hoja(page, "Cuándo");
-  const cuenta = async (atajo) => {
-    await dialogo.getByRole("button", { name: atajo, exact: true }).click();
-    return aplicar(page, "Cuándo").innerText();
-  };
-  assert.equal(await cuenta("Hoy"), "Ver 1 evento");
-  assert.equal(await cuenta("Mañana"), "Ver 1 evento");
-  assert.equal(await cuenta("Fin de semana"), "Ver 2 eventos", "sábado 3 y domingo 4");
-  assert.equal(await cuenta("Esta semana"), "Ver 4 eventos", "de hoy al lunes 5: el 5.º evento es del 10");
-  assert.equal(await cuenta("Todos los próximos"), "Ver 5 eventos");
+  assert.equal(await page.locator("header > div").count(), 1, "sin nada puesto no hay segunda fila");
+  const dialogo = await abrirHoja(page, "Cuándo");
+  assert.deepEqual(await dicen(dialogo.getByRole("group", { name: "Cuándo" })), ["Hoy 1", "Mañana 1", "Fin de semana 2", "Esta semana 4"], "sábado 3 y domingo 4; de hoy al lunes 5, sin el del 10");
+  await dialogo.getByRole("button", { name: /^Fin de semana/ }).click();
+  await dialogo.waitFor({ state: "detached" });
+  assert.deepEqual((await cambios(page)).map((c) => c.cuando), [{ desde: "2026-10-02", hasta: "2026-10-04" }], "un toque: un solo cambio");
+  assert.deepEqual(await dicen(fila(page, 0)), ["San Luis Potosí", "Cuándo", "Filtros"], "la primera fila no cambia");
+  await page.getByRole("button", { name: "Quitar Fin de semana" }).click();
+  await page.waitForFunction(() => window.qa.cambios.length === 2);
+  assert.equal((await cambios(page)).at(-1).cuando, null);
+  await page.waitForFunction(() => document.querySelectorAll("header > div").length === 1);
   await context.close();
 });
 
-test("Cuándo: aplicar un atajo cierra la hoja, pone el valor y el chip lo dice; cerrar sin aplicar no cambia nada", async () => {
+test("en la hoja, tocar lo puesto lo quita y otra opción lo cambia; cerrar sin tocar nada no cambia nada", async () => {
   const { context, page } = await abrir();
-  await page.getByRole("button", { name: "Cuándo" }).click();
-  await hoja(page, "Cuándo").getByRole("button", { name: "Fin de semana", exact: true }).click();
-  await hoja(page, "Cuándo").getByRole("button", { name: "Cerrar" }).click();
-  assert.equal(await page.evaluate(() => window.qa.cambios.length), 0, "la ✕ no aplica");
-  await page.getByRole("button", { name: "Cuándo" }).click();
-  await hoja(page, "Cuándo").getByRole("button", { name: "Fin de semana", exact: true }).click();
-  await aplicar(page, "Cuándo").click();
-  assert.deepEqual(await page.evaluate(() => window.qa.cambios.at(-1).cuando), { desde: "2026-10-02", hasta: "2026-10-04" });
-  await page.getByRole("dialog").waitFor({ state: "detached" });
-  assert.match(await page.getByRole("button", { name: "Fin de semana" }).innerText(), /Fin de semana/);
+  await (await abrirHoja(page, "Cuándo")).getByRole("button", { name: "Cerrar" }).click();
+  assert.deepEqual(await cambios(page), [], "la ✕ de la hoja no aplica nada");
+  await (await abrirHoja(page, "Cuándo")).getByRole("button", { name: /^Hoy/ }).click();
+  await (await abrirHoja(page, "Cuándo")).getByRole("button", { name: /^Mañana/ }).click();
+  await (await abrirHoja(page, "Cuándo")).getByRole("button", { name: "Quitar Mañana" }).click();
+  await page.waitForFunction(() => window.qa.cambios.length === 3);
+  assert.deepEqual((await cambios(page)).map((c) => c.cuando?.desde ?? null), ["2026-09-29", "2026-09-30", null]);
   await context.close();
 });
 
-test("Cuándo: «Elegir fecha…» abre el calendario en la misma hoja, con punto en los días con eventos, un día con un toque y un rango con dos", async () => {
+test("Cuándo: el calendario va en la misma hoja, con punto en los días con algo; un día se aplica al tocarlo y otro más adelante cierra el rango", async () => {
   const { context, page } = await abrir();
-  await page.getByRole("button", { name: "Cuándo" }).click();
-  const dialogo = hoja(page, "Cuándo");
-  assert.equal(await dialogo.getByRole("grid").count(), 0, "sin elegir, no hay calendario");
-  await dialogo.getByRole("button", { name: "Elegir fecha…" }).click();
-  assert.equal(await dialogo.getByRole("grid").count(), 1, "el calendario está dentro de la misma hoja");
+  const dialogo = await abrirHoja(page, "Cuándo");
+  assert.equal(await dialogo.getByRole("grid").count(), 1, "el calendario está a la vista, sin un toque de más");
   const punto = (fecha) => dia(page, fecha).evaluate((e) => getComputedStyle(e, "::after").content !== "none");
   assert.ok(await punto("2026-09-30"), "el 30 de septiembre tiene un evento");
   await dialogo.getByRole("button", { name: "Mes siguiente" }).click();
   assert.ok(await punto("2026-10-03"), "y el 3 de octubre");
   assert.ok(!(await punto("2026-10-06")), "el 6 de octubre no tiene nada");
-  // Un día sin eventos se puede tocar, pero el botón lo dice y se apaga.
+  const pie = dialogo.getByRole("button", { name: /^(Ver \d|Sin resultados)/ });
+  assert.equal(await pie.innerText(), "Ver 5 resultados", "sin fecha, todo lo que hay");
   await dia(page, "2026-10-06").click();
-  assert.equal(await aplicar(page, "Cuándo").innerText(), "Sin eventos");
-  assert.ok(await aplicar(page, "Cuándo").isDisabled());
-  // El mismo día otra vez lo quita; dos toques cierran un rango.
+  assert.equal(await pie.innerText(), "Sin resultados", "un día sin nada se puede tocar, y la hoja lo dice");
   await dia(page, "2026-10-06").click();
+  assert.equal((await cambios(page)).at(-1).cuando, null, "el mismo día otra vez lo quita");
   await dia(page, "2026-10-03").click();
-  assert.equal(await aplicar(page, "Cuándo").innerText(), "Ver 1 evento");
+  assert.equal(await pie.innerText(), "Ver 1 resultado");
+  assert.deepEqual((await cambios(page)).at(-1).cuando, { desde: "2026-10-03", hasta: "2026-10-03" }, "un día ya filtra la lista de atrás");
   await dia(page, "2026-10-04").click();
-  assert.equal(await aplicar(page, "Cuándo").innerText(), "Ver 2 eventos");
+  assert.equal(await pie.innerText(), "Ver 2 resultados");
   assert.equal(await dia(page, "2026-10-03").getAttribute("aria-selected"), "true");
-  await aplicar(page, "Cuándo").click();
-  assert.deepEqual(await page.evaluate(() => window.qa.cambios.at(-1).cuando), { desde: "2026-10-03", hasta: "2026-10-04" });
+  await pie.click();
+  await dialogo.waitFor({ state: "detached" });
+  assert.deepEqual((await cambios(page)).at(-1).cuando, { desde: "2026-10-03", hasta: "2026-10-04" });
+  assert.equal(await page.getByRole("button", { name: /^Quitar .*3.*4/ }).count(), 1, "y el rango queda puesto, con su ✕");
+  await context.close();
+});
+
+test("Cuándo: con un atajo puesto, tocar un día empieza de nuevo por ese día", async () => {
+  const { context, page } = await abrir();
+  await (await abrirHoja(page, "Cuándo")).getByRole("button", { name: /^Hoy/ }).click();
+  await abrirHoja(page, "Cuándo");
+  await dia(page, "2026-09-30").click();
+  assert.deepEqual((await cambios(page)).at(-1).cuando, { desde: "2026-09-30", hasta: "2026-09-30" }, "no «de hoy al 30»");
   await context.close();
 });
 
 test("Cuándo: a 320, 390 y 1280 px los siete días caben en la hoja, el círculo mide 44 donde cabe y el toque llena la fila (OL-282)", async () => {
   for (const ancho of [320, 390, 1280]) {
     const { context, page } = await abrir("", false, ancho);
-    await page.getByRole("button", { name: "Cuándo" }).click();
-    await hoja(page, "Cuándo").getByRole("button", { name: "Elegir fecha…" }).click();
+    await abrirHoja(page, "Cuándo");
     await dia(page, "2026-09-30").waitFor();
     const m = await page.evaluate(() => {
       const grid = document.querySelector('[role="grid"]');
@@ -199,62 +213,55 @@ test("Cuándo: a 320, 390 y 1280 px los siete días caben en la hoja, el círcul
 
 test("Cuándo: el calendario del mes en curso arranca en la semana de hoy, sin las que ya pasaron", async () => {
   const { context, page } = await abrir();
-  await page.getByRole("button", { name: "Cuándo" }).click();
-  await hoja(page, "Cuándo").getByRole("button", { name: "Elegir fecha…" }).click();
+  await abrirHoja(page, "Cuándo");
   assert.equal(await dia(page, "2026-09-14").count(), 0, "el 14 de septiembre ya no está");
   assert.equal(await dia(page, "2026-09-28").count(), 1, "la semana de hoy sí");
   await context.close();
 });
 
-test("Filtros: lo gratis y lo que sigo se cuentan, y lo puesto sale como chip con su ✕", async () => {
+test("Filtros: cada opción dice cuántos da (la de 0, apagada) y un toque la aplica; junto a lo puesto, lo que todavía acorta la lista", async () => {
   const { context, page } = await abrir();
-  await page.getByRole("button", { name: "Filtros" }).click();
-  const dialogo = hoja(page, "Filtros");
-  await dialogo.getByRole("button", { name: "Gratis", exact: true }).click();
-  assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 3 eventos", "e1, e2 y e5 no traen precio");
-  await dialogo.getByRole("switch", { name: "Solo lo que sigo" }).click();
-  assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 1 evento", "solo e2 es de un lugar que sigo");
-  await aplicar(page, "Filtros").click();
-  assert.deepEqual(await page.evaluate(() => window.qa.cambios.at(-1)), { cuando: null, cuanto: ["gratis"], siguiendo: true });
-  await page.getByRole("button", { name: "Quitar Gratis" }).waitFor();
-  assert.match(await page.getByRole("button", { name: /^Filtros/ }).innerText(), /^Filtros\s+2\s+puestos$/, "la cuenta de lo puesto va en el chip");
+  const dialogo = await abrirHoja(page, "Filtros");
+  assert.deepEqual(await dialogo.locator("section h4").allTextContents(), ["Qué", "Cuánto", "Siguiendo"]);
+  assert.deepEqual(await dicen(dialogo.getByRole("group", { name: "Qué" })), ["Eventos 5", "Exposiciones 0", "Talleres 0", "Festivales 0"]);
+  assert.equal(await dialogo.getByRole("button", { name: /^Talleres/ }).isDisabled(), true, "la que no da ninguno sale apagada");
+  assert.deepEqual(await dicen(dialogo.getByRole("group", { name: "Cuánto" })), ["Gratis 3", "Cooperación 1", "Con costo 1"], "e1, e2 y e5 no traen precio");
+  assert.deepEqual(await dicen(dialogo.getByRole("group", { name: "Siguiendo" })), ["Solo lo que sigo 1"], "solo e2 es de un lugar que sigo");
+  await dialogo.getByRole("button", { name: /^Gratis/ }).click();
+  await dialogo.waitFor({ state: "detached" });
+  // «Eventos» da los mismos tres y «Fin de semana», ninguno: no se ofrecen.
+  assert.deepEqual(await dicen(fila(page, 1)), ["Gratis", "Hoy 1", "Solo lo que sigo 1"]);
+  assert.deepEqual(await dicen(fila(page, 0)), ["San Luis Potosí", "Cuándo", "Filtros"], "Filtros no lleva cuenta: lo puesto está a la vista");
+  await fila(page, 1).getByRole("button", { name: /^Solo lo que sigo/ }).click();
+  assert.deepEqual((await cambios(page)).at(-1), { cuando: null, cuanto: ["gratis"], siguiendo: true });
+  assert.deepEqual(await dicen(fila(page, 1)), ["Gratis", "Solo lo que sigo"], "con uno solo, nada lo acorta más");
   await page.getByRole("button", { name: "Quitar Gratis" }).click();
   await page.waitForFunction(() => window.qa.cambios.at(-1).cuanto.length === 0); // el chip sale con su animación y solo entonces se quita el filtro
-  assert.deepEqual(await page.evaluate(() => window.qa.cambios.at(-1)), { cuando: null, cuanto: [], siguiendo: true });
-  await page.getByRole("button", { name: "Quitar Solo lo que sigo" }).click();
-  await page.waitForFunction(() => !document.querySelector('[aria-label^="Quitar"]'));
-  assert.equal(await page.getByRole("button", { name: /^Quitar/ }).count(), 0);
+  assert.deepEqual((await cambios(page)).at(-1), { cuando: null, cuanto: [], siguiendo: true });
   await context.close();
 });
 
-test("Filtros: «Solo lo que sigo» solo se ofrece con sesión; sin ella queda Cuánto, sin título ni raya de más, y todo lo demás sigue igual", async () => {
-  const con = await abrir();
-  await con.page.getByRole("button", { name: "Filtros" }).click();
-  assert.deepEqual(await hoja(con.page, "Filtros").locator("section h4").allTextContents(), ["Qué", "Cuánto", "Siguiendo"], "con sesión: los tres bloques (OL-322: «Qué» arriba)");
-  assert.equal(await hoja(con.page, "Filtros").getByRole("switch", { name: "Solo lo que sigo" }).count(), 1);
-  await con.context.close();
+test("Filtros: «Solo lo que sigo» solo se ofrece con sesión, ni en la hoja ni en la fila; lo demás sigue igual", async () => {
+  const { context, page } = await abrir("/?sinSesion=1");
+  const dialogo = await abrirHoja(page, "Filtros");
+  assert.deepEqual(await dialogo.locator("section h4").allTextContents(), ["Qué", "Cuánto"], "sin sesión: ni el título «Siguiendo» ni su opción");
+  assert.equal(await dialogo.locator("section").count(), 2, "no sobra ninguna raya entre bloques");
+  await dialogo.getByRole("button", { name: /^Gratis/ }).click();
+  assert.deepEqual(await dicen(fila(page, 1)), ["Gratis", "Hoy 1"]);
+  await context.close();
+});
 
-  const sin = await abrir("/?sinSesion=1");
-  await sin.page.getByRole("button", { name: "Filtros" }).click();
-  const dialogo = hoja(sin.page, "Filtros");
-  assert.deepEqual(await dialogo.locator("section h4").allTextContents(), ["Qué", "Cuánto"], "sin sesión: ni el título «Siguiendo» ni su fila");
-  assert.equal(await dialogo.getByText("Solo lo que sigo").count(), 0);
-  assert.equal(await dialogo.getByRole("switch").count(), 0);
-  assert.equal(await dialogo.locator("section").count(), 2, "Qué y Cuánto: no sobra ninguna raya entre bloques");
-  await dialogo.getByRole("button", { name: "Gratis", exact: true }).click();
-  assert.equal(await aplicar(sin.page, "Filtros").innerText(), "Ver 3 eventos", "la cuenta no se ve afectada");
-  await aplicar(sin.page, "Filtros").click();
-  assert.deepEqual(await sin.page.evaluate(() => window.qa.cambios.at(-1)), { cuando: null, cuanto: ["gratis"], siguiendo: false });
-  await sin.context.close();
+test("lo que la persona ya contestó en Inicio no sale, y tampoco cuenta", async () => {
+  const { context, page } = await abrir("/?sin=e1,e3");
+  assert.deepEqual(await dicen((await abrirHoja(page, "Cuándo")).getByRole("group", { name: "Cuándo" })), ["Hoy 0", "Mañana 1", "Fin de semana 1", "Esta semana 2"]);
+  assert.equal(await hoja(page, "Cuándo").getByRole("button", { name: /^Hoy/ }).isDisabled(), true);
+  await context.close();
 });
 
 /** Lo que anima un chip de la fila (por su nombre accesible): la duración y las propiedades de cada animación en curso. */
 const animaciones = (page, nombre) =>
   page.getByRole("button", { name: nombre }).evaluate((e) => e.getAnimations().map((a) => ({ duracion: a.effect.getTiming().duration, propiedades: [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !["offset", "easing", "composite", "computedOffset"].includes(k)).sort() })));
-/** La fila de contexto, la que se desliza. */
-const tira = (page) => page.locator("header > div").first();
-
-test("lo que la persona pone en la fila entra con el resorte y la fila se desliza para mostrarlo; lo que trae la pantalla al abrir no se anima", async () => {
+test("lo que la persona pone entra con el resorte y la fila se desliza para mostrarlo; lo que trae la pantalla al abrir no se anima", async () => {
   // Al abrir con los filtros ya puestos (la URL, la memoria de pantalla) nada se anima.
   const abierta = await abrir("/?puestos=1");
   await abierta.page.getByRole("button", { name: "Quitar Cooperación" }).waitFor();
@@ -262,58 +269,45 @@ test("lo que la persona pone en la fila entra con el resorte y la fila se desliz
   assert.equal(await abierta.page.evaluate(() => document.getAnimations().length), 0, "nada se anima al abrir con filtros puestos");
   await abierta.context.close();
 
-  const { context, page } = await abrir();
+  const { context, page } = await abrir("", false, 320);
   await page.waitForTimeout(200);
-  const antes = await page.evaluate(() => ({ scrollY, izquierda: [...document.querySelectorAll("header > div > *")].map((e) => e.offsetLeft) }));
-  // Se ponen desde la hoja, que se va al aplicar: los tres chips nuevos entran al final.
-  await page.getByRole("button", { name: "Filtros" }).click();
-  await hoja(page, "Filtros").getByRole("button", { name: "Gratis", exact: true }).click();
-  await hoja(page, "Filtros").getByRole("button", { name: "Cooperación", exact: true }).click();
-  await hoja(page, "Filtros").getByRole("switch", { name: "Solo lo que sigo" }).click();
-  await aplicar(page, "Filtros").click();
-  await page.getByRole("button", { name: "Quitar Solo lo que sigo" }).waitFor();
-  for (const nombre of ["Quitar Gratis", "Quitar Cooperación", "Quitar Solo lo que sigo"]) {
-    assert.deepEqual(await animaciones(page, nombre), [{ duracion: 800, propiedades: ["opacity", "transform"] }], `${nombre} entra con el resorte`);
+  const antes = await page.evaluate(() => ({ scrollY, izquierda: [...document.querySelectorAll("header > div:first-child > *")].map((e) => e.offsetLeft) }));
+  // El primero trae la segunda fila; los siguientes entran detrás de los que ya había.
+  for (const [nombre, etiqueta] of [[/^Gratis/, "Quitar Gratis"], [/^Cooperación/, "Quitar Cooperación"], [/^Solo lo que sigo/, "Quitar Solo lo que sigo"]]) {
+    await (await abrirHoja(page, "Filtros")).getByRole("button", { name: nombre }).click();
+    await page.getByRole("button", { name: etiqueta }).waitFor();
+    assert.deepEqual(await animaciones(page, etiqueta), [{ duracion: 800, propiedades: ["opacity", "transform"] }], `${etiqueta} entra con el resorte`);
   }
   // La fila se desliza lo justo para que el último quede entero, y solo de lado; mientras el chip aún crece, recibe el toque (no se le quita).
   await page.waitForFunction(() => { const e = document.querySelector('[aria-label="Quitar Solo lo que sigo"]'); return e.getAnimations().length > 0 && e.getBoundingClientRect().right <= innerWidth; });
   assert.equal(await page.evaluate(() => { const e = document.querySelector('[aria-label="Quitar Solo lo que sigo"]'); const r = e.getBoundingClientRect(); return e.getAnimations().length > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("button") === e; }), true, "el chip recibe el toque mientras todavía entra");
   await page.waitForTimeout(1100);
-  const { chip, fila, relleno } = await page.evaluate(() => {
-    const t = document.querySelector("header > div");
-    return { chip: document.querySelector('[aria-label="Quitar Solo lo que sigo"]').getBoundingClientRect().toJSON(), fila: t.getBoundingClientRect().toJSON(), relleno: parseFloat(getComputedStyle(t).scrollPaddingRight) };
-  });
-  assert.ok(chip.right <= fila.right - relleno + 0.5 && chip.right > fila.right - relleno - 2, `el último chip queda entero y pegado al aire de la fila (${chip.right} contra ${fila.right - relleno})`);
-  assert.ok((await tira(page).evaluate((e) => e.scrollLeft)) > 0, "la fila se deslizó");
-  const despues = await page.evaluate(() => ({ scrollY, izquierda: [...document.querySelectorAll("header > div > *")].map((e) => e.offsetLeft) }));
-  assert.equal(despues.scrollY, antes.scrollY, "la página no se desplazó hacia arriba ni hacia abajo");
-  assert.deepEqual(despues.izquierda.slice(0, antes.izquierda.length), antes.izquierda, "los chips de antes no se movieron de su sitio");
+  const { chip, caja, relleno } = await fila(page, 1).evaluate((t) => ({ chip: document.querySelector('[aria-label="Quitar Solo lo que sigo"]').getBoundingClientRect().toJSON(), caja: t.getBoundingClientRect().toJSON(), relleno: parseFloat(getComputedStyle(t).scrollPaddingRight) }));
+  assert.ok(chip.right <= caja.right - relleno + 0.5 && chip.right > caja.right - relleno - 2, `el último chip queda entero y pegado al aire de la fila (${chip.right} contra ${caja.right - relleno})`);
+  assert.ok((await fila(page, 1).evaluate((e) => e.scrollLeft)) > 0, "la fila se deslizó");
+  const despues = await page.evaluate(() => ({ scrollY, izquierda: [...document.querySelectorAll("header > div:first-child > *")].map((e) => e.offsetLeft) }));
+  assert.deepEqual(despues, antes, "ni la página se desplazó ni los chips de la primera fila se movieron de su sitio");
   assert.equal(await page.evaluate(() => document.getAnimations().length), 0, "al terminar no queda ninguna animación");
   await context.close();
 });
 
-test("Cuándo con un valor nuevo se anima en su sitio; con «reducir movimiento» no se anima nada y la fila se desliza de golpe", async () => {
+test("otra fecha se anima en su sitio; con «reducir movimiento» no se anima nada y la fila se desliza de golpe", async () => {
   const { context, page } = await abrir();
   await page.waitForTimeout(200);
-  await page.getByRole("button", { name: "Cuándo" }).click();
-  await hoja(page, "Cuándo").getByRole("button", { name: "Hoy", exact: true }).click();
-  await aplicar(page, "Cuándo").click();
-  assert.deepEqual(await animaciones(page, /^Hoy/), [{ duracion: 800, propiedades: ["opacity", "transform"] }], "el chip de Cuándo entra en su sitio con su valor");
-  await page.getByRole("button", { name: /^Hoy/ }).click();
-  await hoja(page, "Cuándo").getByRole("button", { name: "Mañana", exact: true }).click();
-  await aplicar(page, "Cuándo").click();
-  assert.deepEqual(await animaciones(page, /^Mañana/), [{ duracion: 800, propiedades: ["opacity", "transform"] }], "y cada valor nuevo lo vuelve a animar");
+  for (const [nombre, etiqueta] of [[/^Hoy/, "Quitar Hoy"], [/^Mañana/, "Quitar Mañana"]]) {
+    await (await abrirHoja(page, "Cuándo")).getByRole("button", { name: nombre }).click();
+    assert.deepEqual(await animaciones(page, etiqueta), [{ duracion: 800, propiedades: ["opacity", "transform"] }], `${etiqueta}: el chip de la fecha se anima con cada valor`);
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+  }
+  assert.equal((await dicen(fila(page, 1)))[0], "Mañana", "en el mismo sitio, no uno más");
   await context.close();
 
-  const quieto = await abrir("", true);
+  const quieto = await abrir("", true, 320);
   await quieto.page.waitForTimeout(200);
-  await quieto.page.getByRole("button", { name: "Filtros" }).click();
-  for (const nombre of ["Gratis", "Cooperación"]) await hoja(quieto.page, "Filtros").getByRole("button", { name: nombre, exact: true }).click();
-  await hoja(quieto.page, "Filtros").getByRole("switch", { name: "Solo lo que sigo" }).click();
-  await aplicar(quieto.page, "Filtros").click();
+  for (const nombre of [/^Gratis/, /^Cooperación/, /^Solo lo que sigo/]) await (await abrirHoja(quieto.page, "Filtros")).getByRole("button", { name: nombre }).click();
   await quieto.page.getByRole("button", { name: "Quitar Solo lo que sigo" }).waitFor();
   assert.equal(await quieto.page.evaluate(() => document.getAnimations().length), 0, "con «reducir movimiento» nada se anima");
-  const chip = await quieto.page.evaluate(() => ({ derecha: document.querySelector('[aria-label="Quitar Solo lo que sigo"]').getBoundingClientRect().right, fila: document.querySelector("header > div").getBoundingClientRect().right }));
+  const chip = await fila(quieto.page, 1).evaluate((t) => ({ derecha: document.querySelector('[aria-label="Quitar Solo lo que sigo"]').getBoundingClientRect().right, fila: t.getBoundingClientRect().right }));
   assert.ok(chip.derecha <= chip.fila, "la fila ya lo enseña entero en el primer cuadro: se desliza de golpe");
   await quieto.context.close();
 });
@@ -355,16 +349,17 @@ test("al quitar un chip, su ✕ lo encoge y cierra el hueco, y solo entonces se 
   await context.close();
 });
 
-test("la fila se desliza cuando los chips no caben y avisa que sigue hasta llegar al final (H-11)", async () => {
-  const { context, page } = await abrir("/?puestos=1");
-  const fila = page.locator("header > div").first();
+test("la primera fila cabe entera hasta en 320, y la de lo puesto se desliza y avisa que sigue hasta llegar al final (H-11)", async () => {
+  const { context, page } = await abrir("/?puestos=1", false, 320);
   await page.getByRole("button", { name: "Quitar Cooperación" }).waitFor();
-  assert.ok(await fila.evaluate((e) => e.scrollWidth > e.clientWidth), "los cinco chips no caben en 390");
-  assert.equal(await fila.getAttribute("data-sigue"), "", "todavía hay más a la derecha");
-  assert.notEqual(await fila.evaluate((e) => getComputedStyle(e).maskImage), "none", "y el borde se desvanece");
-  await fila.evaluate((e) => e.scrollTo({ left: e.scrollWidth }));
-  await page.waitForFunction(() => document.querySelector("header > div").getAttribute("data-sigue") === null);
-  assert.equal(await fila.evaluate((e) => getComputedStyle(e).maskImage), "none", "al final, sin desvanecer");
+  assert.ok(await fila(page, 0).evaluate((e) => e.scrollWidth <= e.clientWidth), "ciudad, Cuándo y Filtros caben sin deslizar");
+  const puestos = fila(page, 1);
+  assert.ok(await puestos.evaluate((e) => e.scrollWidth > e.clientWidth), "los tres puestos no caben en 320");
+  assert.equal(await puestos.getAttribute("data-sigue"), "", "todavía hay más a la derecha");
+  assert.notEqual(await puestos.evaluate((e) => getComputedStyle(e).maskImage), "none", "y el borde se desvanece");
+  await puestos.evaluate((e) => e.scrollTo({ left: e.scrollWidth }));
+  await page.waitForFunction(() => document.querySelectorAll("header > div")[1].getAttribute("data-sigue") === null);
+  assert.equal(await puestos.evaluate((e) => getComputedStyle(e).maskImage), "none", "al final, sin desvanecer");
   await context.close();
 });
 

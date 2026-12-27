@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { estadosInvestigacion, filtrarCandidatos, hechosDe, leerVista, ultimaPublicacionDe, type Candidato } from "./showcase";
 import {
   BLOQUES,
-  cuantosCon,
+  cuantosPasan,
   faltaNombreGrupo,
   filtrosPuestos,
   grupoPuesto,
@@ -10,11 +10,14 @@ import {
   mismosFiltros,
   nombreGrupo,
   nPuestos,
-  opcionesConCuenta,
+  opcionesDeBloque,
+  opcionesDeGrupos,
   pasa,
+  puestosDeShowcase,
   resumenFiltros,
   SIN_FILTROS,
   textoPuesto,
+  type ClaveFiltro,
   type Filtros,
   type Hechos,
 } from "./showcaseFiltros";
@@ -78,29 +81,36 @@ describe("los filtros del Showcase (OL-446)", () => {
     expect(sinLeer.filter((x) => pasa(x, f({ inv: "nunca" }), HOY)).length).toBe(5);
   });
 
-  it("cada chip dice cuántos quedarían con lo demás puesto, y los que darían 0 se esconden", () => {
-    const puesto = f({ disciplina: "musica" });
-    expect(cuantosCon(LISTA, puesto, "puntaje", 5, HOY)).toBe(2);
-    const actividad = opcionesConCuenta(LISTA, puesto, "actividad", HOY);
-    expect(actividad.map((o) => [o.etiqueta, o.n])).toEqual([
-      ["Cualquiera", 3],
-      ["Publicó en 15 días", 1],
-      ["En 30 días", 2],
-      ["En 90 días", 2],
-      ["Sin publicar en 90 días", 1],
+  const contar = (x: Filtros) => cuantosPasan(LISTA, x, HOY);
+  const opciones = (x: Partial<Filtros>, clave: ClaveFiltro) => opcionesDeBloque(f(x), clave, contar);
+  const dice = (l: { etiqueta: string; n: number | null }[]) => l.map((o) => `${o.etiqueta} ${o.n}`);
+  it("cada opción dice cuántos quedarían con lo demás puesto, también si no queda nadie (OL-550: sale apagada); «sin filtro» no se ofrece", () => {
+    expect(dice(opciones({ disciplina: "musica" }, "actividad"))).toEqual(["Publicó en 15 días 1", "En 30 días 2", "En 90 días 2", "Sin publicar en 90 días 1"]);
+    expect(dice(opciones({ disciplina: "danza" }, "circ"))).toEqual(["Con eventos 1", "En 2 foros o más 1", "En 4 foros o más 0", "Con festival 0"]);
+    // Otra disciplina cambia la que hay: cada una cuenta con lo demás puesto.
+    expect(dice(opciones({ puntaje: 6, disciplina: "musica" }, "disciplina")).slice(0, 3)).toEqual(["Música 2", "Teatro 0", "Danza 1"]);
+    expect(cuantosPasan(LISTA, f({ disciplina: "musica" }), HOY, "ORQUESTA")).toBe(1);
+  });
+
+  it("un toque pone y un toque quita (OL-550), y lo demás de la vista se queda", () => {
+    const vista = { ...f({ puntaje: 6, disciplina: "danza" }), orden: "nombre", tabla: true };
+    const [tres, , , seis] = opcionesDeBloque(vista, "puntaje", contar);
+    expect([tres.puesta, tres.alTocar]).toEqual([false, { ...vista, puntaje: 3 }]);
+    expect([seis.puesta, seis.alTocar]).toEqual([true, { ...vista, puntaje: 0 }]);
+    expect(puestosDeShowcase(vista, []).map((p) => [p.etiqueta, p.sin])).toEqual([
+      ["6 puntos o más", { ...vista, puntaje: 0 }],
+      ["Danza", { ...vista, disciplina: "todas" }],
     ]);
-    // Danza no tiene a nadie con 4 foros: el chip se esconde; «Cualquiera» siempre se ve.
-    const circ = opcionesConCuenta(LISTA, f({ disciplina: "danza" }), "circ", HOY);
-    expect(circ.map((o) => o.valor)).toEqual(["", "eventos", "foros2"]);
-    // El que está puesto se ve aunque dé 0 (si no, no se podría cambiar).
-    const conCero = opcionesConCuenta(LISTA, f({ disciplina: "danza", circ: "foros4" }), "circ", HOY);
-    expect(conCero.find((o) => o.valor === "foros4")).toMatchObject({ n: 0, activo: true });
-    // La disciplina cuenta con lo demás puesto.
-    expect(opcionesConCuenta(LISTA, f({ puntaje: 6 }), "disciplina", HOY).map((o) => [o.valor, o.n])).toEqual([
-      ["todas", 3],
-      ["musica", 2],
-      ["danza", 1],
-    ]);
+  });
+
+  it("un grupo pone sus filtros en lugar de los que había; puesto, es un solo chip que los quita todos", () => {
+    const grupos = [{ id: "g1", nombre: "Música con cuenta, 4+", filtros: f({ disciplina: "musica", cuenta: "con", puntaje: 4 }) }];
+    const vista = { ...f({ tipo: "solista" }), orden: "nombre" };
+    const [suelto] = opcionesDeGrupos(grupos, vista, contar);
+    expect(suelto).toEqual({ clave: "g1", etiqueta: "Música con cuenta, 4+", puesta: false, alTocar: { ...grupos[0].filtros, orden: "nombre" }, n: 3 });
+    const [puesto] = opcionesDeGrupos(grupos, suelto.alTocar, contar);
+    expect([puesto.puesta, puesto.alTocar]).toEqual([true, { ...SIN_FILTROS, orden: "nombre" }]);
+    expect(puestosDeShowcase(suelto.alTocar, grupos)).toEqual([{ clave: "g1", etiqueta: "Música con cuenta, 4+", sin: { ...SIN_FILTROS, orden: "nombre" } }]);
   });
 
   it("lo puesto en palabras, con su ✕, y el resumen del grupo", () => {

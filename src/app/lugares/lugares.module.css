@@ -100,15 +100,15 @@
 .avisoMapaBajo {
   top: calc(var(--espacio-3) + 2 * var(--boton-icono) + 2 * var(--espacio-2));
 }
-/* Lo que dice la hoja cuando la búsqueda o los filtros no dejan ver ningún lugar. */
-.nada {
-  padding: var(--espacio-2) var(--gutter) var(--espacio-4);
-  color: var(--texto-suave);
-}
 
-/* 3. El orden de la lista (OL-400): el desplegable «Cercanos primero ⌄» a la derecha de «N lugares», en la misma celda de la franja de la
-   hoja (va después del asa y la tapa solo donde está), y la línea que dice por qué no hay cercanos, bajo la franja. */
+/* 3. Los mandos de la franja de la hoja, junto a «N lugares»: «Quitar todo» y, a la derecha, el orden de la lista (OL-400: «Cercanos primero ⌄»); y la
+   línea que dice por qué no hay cercanos, bajo la franja. */
+.quitarTodo {
+  grid-area: 1 / 2;
+  align-self: end;
+}
 .orden {
+  grid-area: 1 / 3;
   align-self: end;
   justify-self: end;
   margin-right: calc(var(--gutter) - var(--espacio-1));

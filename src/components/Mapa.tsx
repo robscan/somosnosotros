@@ -335,6 +335,10 @@ export default function Mapa({ lugares = [], onPin, elegido = null, ubicacion = 
     let mapa: MapaGL | undefined;
     // Con qué se quita al desmontar (`seguirMapa`: sin el error de la telemetría de Mapbox).
     let quitar: (() => void) | undefined;
+    // Mapbox solo mira el tamaño de la ventana, y la caja cambia sin ella: la cabecera de Lugares gana o pierde la fila de lo puesto (OL-550). Se
+    // ajusta pasado el cuadro: ajustarlo borra el lienzo, y a mitad de un cuadro este saldría vacío.
+    const caja = new ResizeObserver(() => window.setTimeout(() => mapaRef.current?.resize()));
+    caja.observe(nodo);
 
     import("mapbox-gl").then(({ default: mapboxgl }) => {
       if (cancelado) return;
@@ -390,6 +394,7 @@ export default function Mapa({ lugares = [], onPin, elegido = null, ubicacion = 
 
     return () => {
       cancelado = true;
+      caja.disconnect();
       quitar?.();
       mapaRef.current = null;
     };
@@ -427,6 +432,7 @@ export default function Mapa({ lugares = [], onPin, elegido = null, ubicacion = 
   useEffect(() => {
     const mapa = mapaRef.current;
     if (estado !== "listo" || !mapa || !encuadre || encuadre.puntos.length === 0) return;
+    mapa.resize(); // con el tamaño de ahora: lo que pide el encuadre (un filtro) pudo cambiar también la caja
     const duration = sinMovimiento() ? 0 : 600;
     if (encuadre.aLaVista && encuadre.puntos.length === 1) {
       // Lo justo para que se vea (OL-350): si ya cae en lo que dejan libres los bordes y la tarjeta, nada; si no, se centra ahí, sin acercarse.

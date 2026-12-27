@@ -207,7 +207,7 @@ test("con el teclado abierto (app de la tienda), la lista se recorre hasta el ú
   assert.ok(fondo <= 844 - TECLADO, `el último resultado termina en ${fondo}, sobre el teclado (${844 - TECLADO})`);
   // Control: sin el aire del teclado en la plantilla (como antes de OL-421), el último quedaría bajo el teclado.
   await p.addStyleTag({ content: "main { padding-bottom: 24px !important }" });
-  // La transición de 0,01 ms de `globals.css` (movimiento reducido) deja el relleno de antes durante un cuadro.
+  // Unos cuadros para que el relleno recién puesto cuente.
   await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(ok)))));
   const sinAire = await ultimoAlFondo(p);
   assert.ok(sinAire > 844 - TECLADO, `sin el aire, el último termina en ${sinAire}: bajo el teclado`);

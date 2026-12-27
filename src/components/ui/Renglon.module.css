@@ -86,6 +86,21 @@
 .lista:has(> .frente + * + *) > .frente {
   margin-right: var(--espacio-3);
 }
+/* En un teléfono angosto van una sobre otra (OL-548, captura 14 del prototipo firmado): lado a lado, al texto le quedaban 112px de 320. */
+@media (max-width: 360px) {
+  .lista:has(> .frente + * + *) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .lista:has(> .frente + * + *) > .frente {
+    grid-row: span 2;
+  }
+  .lista:has(> .frente + * + *) > .frente + * {
+    align-self: end;
+  }
+  .lista:has(> .frente + * + *) > .frente + * + * {
+    align-self: start;
+  }
+}
 /* El sitio del botón mientras llega (`accionEnEspera`): del ancho del botón (ui/BotonRenglon, un control), sin alto ni nada que ver. */
 .accionEnEspera {
   width: var(--control);
@@ -167,6 +182,17 @@
 }
 .frente > small > .corrido > svg {
   vertical-align: middle;
+}
+/* Con sangría (OL-548, junto a `corrido`: el cuándo y el precio de «Tu fin de semana»): lo que no cabe baja alineado con el texto, no bajo el icono, y
+   lo que va tras el cuándo es una pieza: baja entera, sin partirse ni llevarse el «pm». El icono mide lo que la letra (`1em`). */
+.frente > small > .sangrado {
+  padding-left: calc(1em + var(--espacio-1));
+  text-indent: calc(-1em - var(--espacio-1));
+}
+.frente > small > .sangrado > span {
+  display: inline-block;
+  text-indent: 0;
+  overflow: visible; /* con `hidden` se apoyaría en su borde de abajo y no en la línea de la letra */
 }
 /* El cuándo entero junto a un botón que le quita sitio (OL-543: el «···» de una exposición en Inicio). La línea sigue siendo una, como la firmada
    (`inicio-respuesta.html`): lo último cede con «…». Pero el cuándo nunca se recorta: si él solo no cabe («Últimos días · hasta el sáb 10 de

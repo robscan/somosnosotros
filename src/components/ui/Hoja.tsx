@@ -14,7 +14,7 @@ type Props = {
   titulo?: string;
   /** El cuerpo no se desplaza: quien lo llena reparte el alto y desplaza solo lo suyo (OL-137: el mapa nunca se mueve). */
   plano?: boolean;
-  /** Lo que queda siempre a la vista bajo el cuerpo, con su raya arriba (los botones de una hoja de filtros: Limpiar y Ver N). Solo con `titulo`. */
+  /** Lo que queda siempre a la vista bajo el cuerpo, con su raya arriba (sus botones: Cancelar y Guardar). Solo con `titulo`. */
   pie?: ReactNode;
   onCerrar: () => void;
   children: ReactNode;

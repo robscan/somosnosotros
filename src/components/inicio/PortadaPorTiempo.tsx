@@ -1,6 +1,6 @@
 "use client";
 
-import { use, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { listarAgenda, SIN_FILTROS, type EventoAgenda } from "@/lib/agenda";
 import { marcosDe, type PiezaDelDia } from "@/lib/agendaPorClase";
 import { enlaceAltaEvento } from "@/lib/armazon";
@@ -37,9 +37,8 @@ import CargarMas from "../ui/CargarMas";
 import Grupo from "../ui/Grupo";
 import { IconoMas } from "../ui/Iconos";
 import Plegado from "../ui/Plegado";
-import { useAsistenciaEnLista } from "../useAsistenciaEnLista";
-import { useCanalDePantalla } from "../useCanalDeListas";
-import { useRespuestasEvento } from "../useRespuestasEvento";
+import type { useAsistenciaEnLista } from "../useAsistenciaEnLista";
+import type { useRespuestasEvento } from "../useRespuestasEvento";
 import type { AvisosLista } from "../useSeguirEnLista";
 import comun from "../Lista.module.css";
 import BannerCompartir from "./BannerCompartir";
@@ -60,7 +59,20 @@ export function portadaRecordada(r: Partial<EstadoPortada>): EstadoPortada {
 }
 const con = (lista: string[], clave: string, si: boolean) => (si ? [...new Set([...lista, clave])] : lista.filter((x) => x !== clave));
 
-type Props = { agenda: Promise<Agenda>; ciudad: Ciudad; hoy: string; zona: string; avisos: AvisosLista | null; estado: EstadoPortada; onEstado: (estado: EstadoPortada) => void };
+type Props = {
+  datos: Agenda;
+  /** Lo que ya enseña encima «Tu fin de semana» (`clavesDelBloque`, OL-548): aquí no se repite. */
+  arriba: ReadonlySet<string>;
+  ciudad: Ciudad;
+  hoy: string;
+  zona: string;
+  avisos: AvisosLista | null;
+  /** «Voy» y lo contestado, los de toda la pantalla: el bloque de arriba usa los mismos. */
+  asistencia: ReturnType<typeof useAsistenciaEnLista>;
+  contestado: ReturnType<typeof useRespuestasEvento>;
+  estado: EstadoPortada;
+  onEstado: (estado: EstadoPortada) => void;
+};
 
 /**
  * La portada de Inicio por tiempo (OL-521; prototipo firmado «Inicio que responde», persona «1 · Primera visita» sin la misión de arriba), en este
@@ -80,23 +92,22 @@ type Props = { agenda: Promise<Agenda>; ciudad: Ciudad; hoy: string; zona: strin
  * 6. Al final, bajo «Ver más días», el banner para compartir la app (OL-542; founder, 2026-12-22: «Hay que bajar ese banner hasta abajo, se ve como
  *    spam»). Iba tras Hoy (OL-387): en un día sin eventos era lo primero de la pantalla, antes de cualquier cosa útil.
  * Lo destacado vigente va primero dentro de su día (`destacadosVigentes`: elegido hace 7 días o menos).
+ *
+ * De jueves a domingo va debajo de «Tu fin de semana» (`TuFinDeSemana`) y no repite lo que ese bloque ya enseña (`arriba`).
  */
-export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, estado, onEstado }: Props) {
-  const datos = use(agenda);
+export default function PortadaPorTiempo({ datos, arriba, ciudad, hoy, zona, avisos, asistencia, contestado, estado, onEstado }: Props) {
   const ahora = new Date();
-  const canal = useCanalDePantalla();
-  const asistencia = useAsistenciaEnLista(datos.asistencias, avisos, canal);
   const marcos = marcosDe(datos.eventos);
   const destacados = destacadosVigentes(datos.destacados, ahora);
   const festival = nombreDeFestival(datos.eventos);
-  // Lo que la persona contestó (OL-543): con cuenta, lo de la base; sin ella, lo del teléfono. Sale de «Exposiciones», de «Recién anunciado» y,
-  // un taller, de «Hoy» y de los días con todas las sesiones que le faltan.
-  const contestado = useRespuestasEvento(datos.respuestas, avisos?.cuenta ?? null, canal);
-  const sinContestar = diasSinLoContestado(listarAgenda(datos, SIN_FILTROS, undefined, ahora), contestado.respuestas);
+  // Lo que la persona contestó (OL-543) sale de «Exposiciones», de «Recién anunciado» y, un taller, de «Hoy» y de los días con todas las sesiones que
+  // le faltan.
+  const sinContestar = diasSinLoContestado(listarAgenda(datos, SIN_FILTROS, undefined, ahora).filter((e) => !arriba.has(claveDe(e))), contestado.respuestas);
   const dias = diasDeLaPortada(sinContestar.lista, hoy, ahora);
   const ventana = ventanaDeDias(dias.siguientes.map((g) => g.clave), hoy, estado.semanas);
-  const expos = exposicionesDeLaPortada(datos.eventos, ahora, (id) => asistencia.estado(id) !== null, destacados, MINIMO_EXPOSICIONES_A_LA_VISTA, contestado.respuestas);
-  const recien = tarjetasRecien(recienAnunciado(datos.eventos, ventana.primerBloque, ahora).filter((e) => !contestado.respuestas[e.id]), datos.eventos, ahora);
+  const abajo = datos.eventos.filter((e) => !arriba.has(e.id));
+  const expos = exposicionesDeLaPortada(abajo, ahora, (id) => asistencia.estado(id) !== null, destacados, MINIMO_EXPOSICIONES_A_LA_VISTA, contestado.respuestas);
+  const recien = tarjetasRecien(recienAnunciado(abajo, ventana.primerBloque, ahora).filter((e) => !contestado.respuestas[e.id]), datos.eventos, ahora);
   /**
    * El «···» de una exposición o de un taller: al contestar, si le interesaba, deja de estar entre lo pendiente (y «Deshacer» se lo repone).
    * `yaFui`: si «Ya fui» tiene sentido (`puedeDecirYaFui`: una exposición que ya abrió, un taller que ya empezó); si no, la hoja ofrece solo «No me
@@ -126,7 +137,7 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
     if (piezas.length < MINIMO_HOY_CARRIL) {
       const n = dias.hoy.eventos.length;
       return (
-        <Grupo titulo="Hoy" cuenta={n} detalle={n === 1 ? "1" : undefined}>
+        <Grupo titulo="Hoy" aparte={arriba.size > 0} cuenta={n} detalle={n === 1 ? "1" : undefined}>
           {piezas.map((p) => pieza(p, hoy))}
         </Grupo>
       );
@@ -198,7 +209,6 @@ export default function PortadaPorTiempo({ agenda, ciudad, hoy, zona, avisos, es
       {bloqueDias()}
       <CargarMas hayMas={ventana.hayMas} esqueleto={false} texto="Ver más días" onVerMas={() => onEstado({ ...estado, semanas: estado.semanas + 1 })} />
       {!sinEventos && <BannerCompartir zona={zona} />}
-      {asistencia.extras}
     </>
   );
 }
