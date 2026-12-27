@@ -45,21 +45,17 @@
   flex: 0 1 auto;
   min-width: 0;
 }
-/* En un teléfono angosto van sin su icono y con menos aire (10px): así «San Luis Potosí» se lee entero. */
+/* En un teléfono angosto sus chips (los que abren una hoja) van sin icono y con menos aire (10px): así «San Luis Potosí» se lee entero. */
 @media (max-width: 360px) {
-  .contexto:not(:has(> [aria-pressed])) > button {
+  .contexto:not(:has(> [aria-pressed])) > [aria-haspopup] {
     padding-inline: calc(var(--espacio-5) / 2);
   }
-  .contexto:not(:has(> [aria-pressed])) > button > svg:first-child {
+  .contexto:not(:has(> [aria-pressed])) > [aria-haspopup] > svg:first-child {
     display: none;
   }
 }
 /* Entre lo puesto y lo que va encima quedan 12px, contando los 4 que esa fila trae arriba: la primera cede parte de su aire de abajo, y las pestañas, que
-   no traen, se separan (con margen: al bajar, la fila queda igual en todas, `--fila-recogida`). Sin transición: con «reducir movimiento» todo lo que
-   cambia tarda un instante (`transition-duration: 0.01ms`, globals.css), y la hoja de Lugares, que mide la cabecera en ese momento, quedaba 4px corrida. */
-.contexto {
-  transition: none;
-}
+   no traen, se separan (con margen: al bajar, la fila queda igual en todas, `--fila-recogida`). */
 .contexto:has(+ .puestos) {
   padding-bottom: var(--espacio-2);
 }

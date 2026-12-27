@@ -145,7 +145,7 @@ test("el botón Seguir lleva el glifo de lo que se sigue: la campana con «+» e
   assert.ok((await trazos("?que=artista")).includes("M19 7.5v6M16 10.5h6"), "un artista lleva la persona con «+»");
 });
 
-/** El color llega en el cuadro siguiente (con «reducir movimiento» las transiciones duran 0,01 ms, pero no cero): se espera a que llegue. */
+/** El color puede llegar en el cuadro siguiente: se espera a que llegue. */
 async function colorLlega(p, loc, propiedad, esperado, mensaje) {
   let visto;
   for (let i = 0; i < 100; i++) {

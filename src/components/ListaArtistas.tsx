@@ -146,7 +146,8 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
         </>
       }
       filtros={filtros}
-      opciones={conChips ? porElegirArtistas(opciones, elegido, total) : undefined}
+      // Las blancas son las que acortan la lista que se ve: mientras llega otra, todavía no se sabe cuáles.
+      opciones={conChips && !filtros.cambiando ? porElegirArtistas(opciones, elegido, total) : undefined}
     />
   );
   const hoja = filtrando && (

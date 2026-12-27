@@ -158,6 +158,10 @@ test('OL-550: con «Solo lo que sigo» en la dirección, hasta saber qué sigue 
   await resolver(page);
   await page.getByRole('heading',{name:'1 lugar',exact:true}).waitFor();
   assert.equal(await lista(page).locator('a[href^="/lugares/"]').count(),1);assert.equal(await page.locator('[data-hoja] li[aria-hidden="true"]').count(),0);
+  // Con tan poca lista la caja de la hoja no cambia de tamaño, y aun así toma la altura de lo que llegó: dos renglones y medio, con el título del grupo.
+  await page.waitForTimeout(200);
+  const [asoma,pide]=await page.evaluate(()=>{const h=document.querySelector('[data-hoja]'),li=h.querySelector('li').getBoundingClientRect();return [h.scrollTop,li.top-h.querySelector('h2').parentElement.getBoundingClientRect().bottom+2.5*li.height].map(Math.round)});
+  assert.ok(Math.abs(asoma-pide)<=1,`asoma ${asoma} y su lista pide ${pide}`);
   assert.deepEqual(await page.evaluate(()=>window.qa.errores),[]);assert.deepEqual(errores,[]);await ctx.close();
 });
 
@@ -167,6 +171,8 @@ test('OL-550: si nada coincide, la hoja dice qué filtro quitar y cuántos apare
   const hoja=page.locator('[data-hoja]');
   assert.deepEqual(await hoja.getByRole('button').filter({hasText:/^Quitar/}).allInnerTexts(),['Quitar Solo lo que sigo · 12 lugares','Quitar Galería · 1 lugar'],'lo que más da, primero');
   assert.equal(await page.locator('button[aria-haspopup="menu"]').count(),0,'sin lista no hay orden que elegir');
+  await page.waitForTimeout(200);
+  assert.equal(await hoja.evaluate(h=>Math.round(innerHeight-h.querySelector('h2').parentElement.nextElementSibling.getBoundingClientRect().bottom)),0,'la hoja asoma lo justo, sin hueco debajo');
   await hoja.getByRole('button',{name:'Quitar Galería · 1 lugar'}).click();
   await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length===1);
   assert.equal(new URL(page.url()).search,'?filtro=siguiendo');

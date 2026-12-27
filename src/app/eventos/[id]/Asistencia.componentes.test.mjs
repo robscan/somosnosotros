@@ -108,7 +108,7 @@ async function pagina(t, consulta = "", ancho = 390) {
 }
 const VERDE = "rgb(31, 111, 67)";
 const VIOLETA = "rgb(109, 52, 200)";
-/** El color llega en el cuadro siguiente (con «reducir movimiento» las transiciones duran 0,01 ms, pero no cero): se espera a que llegue. */
+/** El color puede llegar en el cuadro siguiente: se espera a que llegue. */
 async function colorLlega(p, loc, propiedad, esperado, mensaje) {
   let visto;
   for (let i = 0; i < 100; i++) {

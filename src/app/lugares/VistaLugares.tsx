@@ -402,6 +402,7 @@ function CuerpoLugares({ extra, lugares, visibles, ciudad, filtros, hoy, punto, 
         desde={restaurar}
         alAsentar={alAsentar}
         alLejos={alLejos}
+        porLlegar={porLlegar}
       >
         {sinCercanos && visibles.length > 0 && <p className={styles.sinCercanos}>{SIN_CERCANOS}</p>}
         {porLlegar ? (

@@ -364,13 +364,17 @@ test("OL-550 · «Quitar todo» va del alto de los chips de su fila, que no crec
   assert.equal(await alto(p), conUno);
   const boton = p.getByRole("button", { name: "Quitar todo" });
   assert.equal((await boton.boundingBox()).height, 36);
-  const [texto, columna] = await boton.evaluate((b) => {
-    const r = document.createRange();
-    r.selectNodeContents(b);
-    const f = b.parentElement;
-    return [r.getBoundingClientRect().right, f.getBoundingClientRect().right - parseFloat(getComputedStyle(f).paddingRight)].map(Math.round);
-  });
-  assert.equal(texto, columna);
+  for (const width of [320, 390]) {
+    await p.setViewportSize({ width, height: 844 });
+    await p.waitForTimeout(100); // el ancho nuevo cuenta en el cuadro siguiente
+    const [texto, columna] = await boton.evaluate((b) => {
+      const r = document.createRange();
+      r.selectNodeContents(b);
+      const f = b.parentElement;
+      return [r.getBoundingClientRect().right, f.getBoundingClientRect().right - parseFloat(getComputedStyle(f).paddingRight)].map(Math.round);
+    });
+    assert.equal(texto, columna, `a ${width}`);
+  }
   const toque = await boton.evaluate((b) => {
     const { left, width, top, bottom } = b.getBoundingClientRect();
     const suyo = (y) => b.contains(document.elementFromPoint(left + width / 2, y));
@@ -387,6 +391,13 @@ test("OL-550 · sin nadie, la lista dice qué filtro quitar y cuántos aparecen;
   await tocar(p, salidas.nth(1));
   await llega(p, "?disciplina=teatro");
   assert.deepEqual(await nombres(p), ["IYARI, teatro de la vida"]);
+  // Con un nombre largo en un teléfono angosto, el botón sigue en otro renglón: ni se corta ni ensancha la página.
+  const largo = await abrir(t, "?inv=viejo&disciplina=musica", "muchos");
+  await largo.setViewportSize({ width: 320, height: 568 });
+  const salida = largo.getByRole("button", { name: "Quitar Investigado hace más de 30 días · 69 artistas" });
+  const [izquierda, derecha] = await salida.evaluate((e) => [e.getBoundingClientRect().left, innerWidth - e.getBoundingClientRect().right]);
+  assert.ok(derecha >= izquierda, `queda a ${derecha} px del borde, y empieza a ${izquierda}`);
+  assert.equal(await largo.evaluate(() => document.documentElement.scrollWidth), 320);
   const nadie = await abrir(t, "?q=zzz&puntaje=6");
   await nadie.getByText("Nadie con «zzz» aquí.").waitFor();
   assert.equal(await nadie.getByRole("button", { name: /^Quitar .* · / }).count(), 0, "quitar el filtro no lo arregla");

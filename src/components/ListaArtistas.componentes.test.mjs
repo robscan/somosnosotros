@@ -178,6 +178,18 @@ test("los detalles de la disciplina: blancos en la fila y en la hoja; el ✕ del
   assert.deepEqual((await p.evaluate(() => window.qa.reemplazos)).map(([url]) => url), ["/artistas?hace=musica&que=rock", "/artistas?hace=musica&que=jazz", "/artistas?hace=musica", "/artistas?hace=musica&que=jazz", "/artistas"]);
 });
 
+test("al quitar un detalle, los demás se ofrecen cuando llega su lista: antes se compararían con la que se va", async (t) => {
+  const p = await abrir(t, "?hace=musica&que=rock");
+  await p.evaluate(() => (window.qa.lento = true));
+  const quitar = p.getByRole("button", { name: "Quitar Rock" });
+  await toca(p, quitar);
+  await quitar.waitFor({ state: "detached" });
+  assert.deepEqual(await dicen(fila(p, 1)), ["Música"]);
+  await p.evaluate(() => window.qa.llega());
+  await llega(p, "Música · 6");
+  assert.deepEqual(await dicen(fila(p, 1)), ["Música", "Rock 3", "Jazz 2"]);
+});
+
 test("sin nadie: qué quitar y cuántos aparecen; al tocarlo, hasta que llega la lista, no dice que tampoco haya nadie sin ese filtro", async (t) => {
   const p = await abrir(t, "?hace=musica&que=bolero");
   await p.getByRole("heading", { name: "Nada con todo esto a la vez" }).waitFor();

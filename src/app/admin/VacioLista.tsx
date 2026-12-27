@@ -6,7 +6,7 @@ import { hrefLista, NOMBRES_LISTA, puestosDeLista, vacioDe, type Lista, type Sec
 /** Una lista de Administración sin nada: por qué y, con un filtro puesto, el botón que lo quita con cuánto aparece (OL-550; en el front, `Resultados`). */
 export default function VacioLista({ seccion, lista, conteos }: { seccion: SeccionPanel; lista: Lista; conteos: Record<string, number> | null }) {
   const [puesto] = puestosDeLista(seccion, lista.filtro);
-  const n = conteos && puesto ? conteos[puesto.sin] : null;
+  const n = (puesto && conteos?.[puesto.sin]) ?? null;
   return (
     <div className={comun.vacio}>
       <p>{vacioDe(seccion, lista.filtro, lista.q)}</p>

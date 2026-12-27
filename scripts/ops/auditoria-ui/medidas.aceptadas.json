@@ -150,6 +150,22 @@
       "anchos": [320],
       "letra": 2,
       "porque": "Permanente (OL-373): el asa mide lo ancho de la cabecera de la ficha (224 px a 320); con la letra al doble la pastilla «Seguir» cubre su centro, que es donde mide la prueba, pero la hoja se sigue arrastrando y el asa se toca a su izquierda."
+    },
+    {
+      "regla": "tapado",
+      "elemento": "Renglon/frente",
+      "pantalla": "s55",
+      "anchos": [320],
+      "letra": 2,
+      "porque": "Permanente (OL-550): con la letra al doble, en un teléfono de 568 de alto y con la barra a la vista, la cabecera con filtros puestos y el día llegan a 291 px y tapan el centro de la pantalla, que es donde mide la prueba; al bajar la lista quedan en 127 y al moverla se toca."
+    },
+    {
+      "regla": "tapado",
+      "elemento": "BotonIcono/control",
+      "pantalla": "s55",
+      "anchos": [320],
+      "letra": 2,
+      "porque": "Permanente (OL-550): con la letra al doble, en un teléfono de 568 de alto y con la barra a la vista, la cabecera con filtros puestos y el día llegan a 291 px y tapan el centro de la pantalla, que es donde mide la prueba; al bajar la lista quedan en 127 y al moverla se toca."
     }
   ],
   "presupuestos": {

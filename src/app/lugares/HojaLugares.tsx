@@ -78,6 +78,8 @@ type Props = {
   alLejos?: (lejos: boolean) => void;
   /** Lo que se le puede pedir a la hoja desde fuera (`mostrarLista`, al filtrar). */
   ref?: Ref<Manejo>;
+  /** La lista todavía no llega y en su sitio hay renglones grises: al llegar, la hoja se vuelve a medir. */
+  porLlegar?: boolean;
   /** La lista de lugares. */
   children: ReactNode;
 };
@@ -108,7 +110,7 @@ type Props = {
  * estado de React: cambian con cada cuadro del desplazamiento y no deben volver a pintar la lista. Quien la usa solo se entera
  * cuando la hoja se asienta y cuando la lista pasa de una pantalla desplazada (`alLejos`, el botón de volver arriba).
  */
-export default function HojaLugares({ resumen, mandos, ficha, entrada, desde, alAsentar, alLejos, ref, children }: Props) {
+export default function HojaLugares({ resumen, mandos, ficha, entrada, desde, alAsentar, alLejos, ref, porLlegar, children }: Props) {
   const hoja = useRef<HTMLDivElement>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
   const franja = useRef<HTMLDivElement>(null);
@@ -384,7 +386,8 @@ export default function HojaLugares({ resumen, mandos, ficha, entrada, desde, al
   }, [desde, remedir, ponerEn, pintar, avisar]);
 
   // Si cambia el tamaño de la ventana, de lo que hay dentro (la ficha llega, se cargan más renglones) o del mapa (la cabecera gana o pierde su fila de
-  // lo puesto), cada altura se vuelve a medir y la hoja se queda en la suya; una hoja llena que se está desplazando no se toca.
+  // lo puesto), cada altura se vuelve a medir y la hoja se queda en la suya; una hoja llena que se está desplazando no se toca. También cuando llega la
+  // lista que se esperaba (`porLlegar`): si es corta, la caja no cambia de tamaño y nadie avisa; empezar a observar otra vez avisa siempre.
   useEffect(() => {
     const d = hoja.current!;
     const c = cuerpo.current!;
@@ -406,7 +409,7 @@ export default function HojaLugares({ resumen, mandos, ficha, entrada, desde, al
     observador.observe(c);
     observador.observe(d.parentElement!.querySelector(":scope > [data-techo-hoja]")!);
     return () => observador.disconnect();
-  }, [remedir, ponerEn, pintar, irA, esperarReposo]);
+  }, [remedir, ponerEn, pintar, irA, esperarReposo, porLlegar]);
 
   useEffect(
     () => () => {

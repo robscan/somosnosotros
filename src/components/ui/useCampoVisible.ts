@@ -291,8 +291,7 @@ export default function useCampoVisible() {
         campo = null;
         publicar();
       }, ESPERA_SOLTAR_MS);
-    // El aire de abajo recién publicado tarda en contar en la maquetación: con «reducir movimiento», la transición de 0,01 ms de `globals.css`
-    // lo deja en su valor de antes durante el cuadro siguiente. Se asegura dos cuadros después, y una sola vez para varios cambios seguidos.
+    // Se asegura dos cuadros después, con el aire de abajo recién publicado ya en la maquetación, y una sola vez para varios cambios seguidos.
     let pendiente = false;
     const alCambiarElArea = () => {
       cuadrosAtascada = 0;
