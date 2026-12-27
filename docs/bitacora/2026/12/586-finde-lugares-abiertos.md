@@ -1,8 +1,9 @@
 # 586 · OL-552 · «Tu fin de semana» no recomienda un lugar que cierra sábado y domingo
 
 **Fecha:** 2026-12-27. **Rama:** `finde-expo-abierta` (desde `origin/main` `c5d98117`). **Quién:** el chat que hace de gestor estos días, sin agentes.
-**Sin migración.** **Producción:** solo se leyó la agenda pública. **Estado:** construido y comprobado en esta Mac; sin publicar: espera el «publica»
-del founder, antes del jueves 31 a las 7 pm, porque el aviso usa la misma regla.
+**Sin migración.** **Producción:** solo se leyó la agenda pública. **Estado:** construido y comprobado en esta Mac; el founder dio el «si» para
+publicarlo el mismo 27 de diciembre, en cuanto pasaran las comprobaciones de su PR. Tenía que salir antes del jueves 31 a las 7 pm, porque el aviso usa
+la misma regla.
 
 ## El pedido (founder, 27 de diciembre de 2026, textual)
 
