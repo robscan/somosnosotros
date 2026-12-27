@@ -20,16 +20,17 @@ const ZONA = "America/Mexico_City";
 const [JUE, VIE, SAB, DOM, LUN] = ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"];
 const hora = (dia, h) => new Date(`${dia}T${h}:00-06:00`).toISOString();
 const evento = (id, titulo, inicio, cambios = {}) => ({ id, slug: id, titulo, inicio, fin: null, imagen: null, precio: null, lugar_id: null, sitio_texto: "Foro", sitio_reservado: false, zona: ZONA, lugar: null, creado_en: "2026-11-01T10:00:00Z", van: 0, ...cambios });
-const expo = (id, titulo, desde, hasta) => evento(id, titulo, hora(desde, "00:00"), { clase: "exposicion", fin: hora(hasta, "23:59") });
+const expo = (id, titulo, desde, hasta, cambios = {}) => evento(id, titulo, hora(desde, "00:00"), { clase: "exposicion", fin: hora(hasta, "23:59"), ...cambios });
+const ENTRE_SEMANA = [{ dias: [1, 2, 3, 4, 5], abre: "09:00", cierra: "18:00" }];
 const EVENTOS = [
   evento("hoy", "Concierto de hoy", hora(JUE, "21:00")),
   // Los tres: una película el viernes, una obra con dos funciones (el sábado es la del plan) y una exposición nueva.
   evento("peli", "Cine en el jardín", hora(VIE, "20:00"), { precio: "$60", disciplina: "cine", sitio_texto: "Cineteca" }),
   evento("obra", "Fábula para niños", hora(SAB, "12:00"), { fin: hora(DOM, "14:00"), sesiones: [SAB, DOM].map((d) => ({ inicio: hora(d, "12:00"), fin: hora(d, "14:00") })), precio: "$150", sitio_texto: "Teatro" }),
   expo("barro", "Barro negro", "2026-12-04", "2027-01-20"),
-  // Los que esperan: otro del sábado, otra exposición y uno del domingo.
+  // Los que esperan: otro del sábado, otra exposición (se sabe que no tiene horario) y uno del domingo.
   evento("jazz", "Noche de jazz", hora(SAB, "20:00"), { sitio_texto: "Café" }),
-  expo("tinta", "Tinta y sal", "2026-09-01", "2027-02-20"),
+  expo("tinta", "Tinta y sal", "2026-09-01", "2027-02-20", { horario: [] }),
   evento("coro", "Coro del domingo", hora(DOM, "18:00")),
   // Y lo demás del fin de semana y de después.
   evento("feria", "Feria del libro", hora(VIE, "18:00")),
@@ -81,7 +82,9 @@ before(async () => {
       const q = new URLSearchParams(location.search);
       const cuenta = q.has('cuenta');
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 4, zona: '${ZONA}' };
-      const agenda = Promise.resolve({ eventos: ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: cuenta ? { barro: 'me_interesa' } : null, respuestas: cuenta ? {} : null, destacados: [] });
+      // \`?cerrada\`: el lugar de «Barro negro» abre de lunes a viernes.
+      const eventos = ${JSON.stringify(EVENTOS)}.map((e) => (q.has('cerrada') && e.id === 'barro' ? { ...e, horario: ${JSON.stringify(ENTRE_SEMANA)} } : e));
+      const agenda = Promise.resolve({ eventos, seguidos: null, eventosSeguidos: [], artistasSeguidos: null, asistencias: cuenta ? { barro: 'me_interesa' } : null, respuestas: cuenta ? {} : null, destacados: [] });
       // \`?pregunta=\`: 'recibe', ya tiene un teléfono dado de alta; 'alta', no tiene. Sin ella, ya eligió o no tiene cuenta.
       const pregunta = q.has('pregunta') ? { yaRecibe: q.get('pregunta') === 'recibe' } : null;
       const finde = q.has('sin-planes') ? Promise.resolve(null) : Promise.resolve({ semana: q.get('semana') ?? '${VIE}', tres: ${JSON.stringify(TRES)}, suplentes: ${JSON.stringify(SUPLENTES)}, pregunta });
@@ -224,6 +227,19 @@ test("el sábado: lo que ya terminó se fue y no trae a otro; lo de hoy va por s
   assert.deepEqual(await planes(p), ["Fábula para niños", "Barro negro"]);
   assert.match(await bloque(p).getByRole("heading").innerText(), /·\s*2$/);
   assert.match(await filas(p).first().innerText(), /Hoy · 12:00–2:00 pm/);
+});
+
+test("una exposición que cierra sábado y domingo no se recomienda aunque su plan se guardara; de la que no se sabe el horario, se dice (OL-552)", async (t) => {
+  for (const dia of ["", "&dia=sab"]) {
+    const cerrada = await abrir(t, `?cerrada=1${dia}`);
+    assert.deepEqual(await planes(cerrada), dia ? ["Fábula para niños"] : ["Cine en el jardín", "Fábula para niños"]);
+    assert.equal(await cerrada.getByRole("link", { name: /Barro negro/ }).count(), 1, "sigue en Exposiciones");
+  }
+  const p = await abrir(t);
+  await planes(p);
+  await noMeInteresa(p, "Barro negro");
+  await bloque(p).getByText("Tinta y sal", { exact: true }).waitFor();
+  assert.match(await filas(p).nth(2).innerText(), /Hasta el sáb 20 de feb[\s\S]*Horario por confirmar[\s\S]*Foro/);
 });
 
 test("sin tres planes esa semana, Inicio es el de siempre", async (t) => {

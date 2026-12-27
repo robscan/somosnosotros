@@ -1,5 +1,5 @@
 import type { EventoAgenda } from "./agenda";
-import { esExposicion, esMarcoConPrograma, paraVisitarEseDia } from "./agendaPorClase";
+import { esExposicion, esMarcoConPrograma, paraVisitarEseDia, quedaPorVisitar, sinHorario } from "./agendaPorClase";
 import { sumarDiasIso } from "./calendario";
 import { visitaDeEvento } from "./claseEvento";
 import { finDeSemanaDe, type Cuando } from "./cuando";
@@ -39,7 +39,7 @@ export type PlanDeAviso = {
   titulo: string;
   /** El inicio del evento tal como está guardado (no el de esa sesión): con el título, dice si el plan sigue siendo el mismo al mandarlo. */
   inicio: string;
-  /** El día del plan, YYYY-MM-DD: el de esa función o sesión o, en una exposición, el primero del fin de semana en que abre. */
+  /** El día del plan, YYYY-MM-DD: el de esa función o sesión o, en una exposición, el primero de `diasDeVisita` en que abre. */
   dia: string;
   prefijo: string;
   /** Por qué le toca a esta persona, como lo da la base: `artista:<nombre>`, `lugar`, o null si no sigue nada de este plan. */
@@ -80,22 +80,34 @@ export const razonDe = (c: Candidato): Razon | null => RAZONES.find((r) => r.val
 
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const PREFIJO_EXPO = { nueva: "Expo nueva", ultimos: "Últimos días", abierta: "Expo" } as const;
-/** Entre exposiciones de la misma razón: la que está en sus últimos días, la nueva, la abierta; a igualdad, la que cierra antes. */
+/**
+ * Entre exposiciones de la misma razón: primero las que se sabe que abren (como en «Para visitar hoy», OL-381); luego la que está en sus últimos días, la
+ * nueva, la abierta; a igualdad, la que cierra antes.
+ */
 const TURNO_EXPO = { ultimos: 0, nueva: 1, abierta: 2 } as const;
 const cierra = ({ evento: e }: Candidato) => visitaDeEvento(e.inicio, e.fin, e.zona).hasta;
 const antes = (a: Candidato, b: Candidato): number => (a.expo && b.expo
-  ? TURNO_EXPO[a.expo] - TURNO_EXPO[b.expo] || cierra(a).localeCompare(cierra(b))
+  ? Number(sinHorario(a.evento)) - Number(sinHorario(b.evento)) || TURNO_EXPO[a.expo] - TURNO_EXPO[b.expo] || cierra(a).localeCompare(cierra(b))
   : Number(!!a.expo) - Number(!!b.expo) || Date.parse(a.inicio) - Date.parse(b.inicio));
 const prefijoDe = (c: Candidato): string => (c.expo ? PREFIJO_EXPO[c.expo] : DIAS[new Date(`${c.dia}T12:00:00Z`).getUTCDay()]);
+
+/**
+ * Los días en que una exposición es plan de fin de semana: el sábado y el domingo del que toca `dia`. El viernes es noche de salir, no día de visita: la
+ * que solo abre entre semana no se recomienda aunque el viernes abra (founder, 2026-12-27, OL-552: «recomienda ir a una Expo en un lugar que cierra
+ * sábado y domingo»).
+ */
+function diasDeVisita(dia: string): [sabado: string, domingo: string] {
+  const { hasta } = finDeSemanaDe(dia);
+  return [sumarDiasIso(hasta, -1), hasta];
+}
 
 /** Lo que se puede hacer ese fin de semana, cada evento una vez (en su primera función o sesión). */
 function candidatos({ eventos, semana, destacados, motivos, fuera, ahora }: EleccionFinde): Candidato[] {
   const vistos = new Map<string, Candidato>();
   const libres = eventos.filter((e) => !fuera.has(e.id));
   const de = (e: EventoAgenda) => ({ motivo: motivos[e.id] ?? null, destacado: destacados.has(e.id) });
-  const dias = Array.from({ length: 3 }, (_, i) => sumarDiasIso(semana.desde, i));
   for (const e of libres.filter(esExposicion)) {
-    const dia = dias.find((d) => paraVisitarEseDia([e], d).length > 0);
+    const dia = diasDeVisita(semana.desde).find((d) => paraVisitarEseDia([e], d).length > 0);
     if (dia) vistos.set(e.id, { evento: e, dia, inicio: `${dia}T00:00`, expo: momentoDeExposicion(e, ahora) ?? "abierta", ...de(e) });
   }
   // El marco de un festival con programa no es un plan: lo son sus actos.
@@ -180,13 +192,13 @@ function diaDelPlan(dia: string, ahora: Date, zona: string): string {
 /**
  * El renglón de un plan con lo que el evento dice hoy: en su función de ese día, «Hoy · 8:00 pm», «sáb 10 · 10:00 am–12:00 pm»; una exposición, su nota
  * de Inicio («Nueva · hasta el dom 15 de nov»). Si cambió de fecha y ese día ya no tiene función, el evento entero y `cuando` null: quien lo pinta dice
- * su fecha de hoy, nunca la hora vieja. `paso`: esa función, o la exposición, ya terminó.
+ * su fecha de hoy, nunca la hora vieja. `paso`: esa función ya terminó o, en una exposición, ese fin de semana ya no queda rato para ir.
  */
 export function renglonDelPlan({ dia }: Pick<PlanDeAviso, "dia">, evento: EventoAgenda, ahora: Date): { evento: EventoAgenda | ConOcurrencia<EventoAgenda>; cuando: string | null; paso: boolean } {
   const entero = { evento, paso: eventoPaso(evento.inicio, evento.fin, ahora, evento.zona) };
   if (esExposicion(evento)) {
     const momento = momentoDeExposicion(evento, ahora);
-    return { ...entero, cuando: momento && cuandoDeExposicion(evento, momento, ahora) };
+    return { ...entero, paso: entero.paso || !quedaPorVisitar(evento, ...diasDeVisita(dia), ahora), cuando: momento && cuandoDeExposicion(evento, momento, ahora) };
   }
   const o = ocurrenciasDe(evento).find((x) => x.ocurrencia?.dia === dia);
   if (!o) return { ...entero, cuando: null };
@@ -199,9 +211,9 @@ export type PlanDelBloque = Pick<PlanDeAviso, "evento_id" | "dia" | "motivo">;
 export type PlanVivo = { plan: PlanDelBloque; evento: EventoAgenda };
 
 /**
- * Los planes que enseña el bloque ahora mismo. Los tres no se vuelven a elegir: lo que ya terminó se va y no trae a nadie; lo que la persona contesta («No
- * me interesa», «Ya fui») deja su sitio a otro del mismo día o, si era una exposición, a otra exposición, y si no hay, al mejor de los que quedan. Al
- * deshacer vuelve el suyo. En el orden en que se leen: por hora y, al final, las exposiciones.
+ * Los planes que enseña el bloque ahora mismo. Los tres no se vuelven a elegir: lo que ya terminó, o la exposición a la que ya no se llega ese fin de
+ * semana, se va y no trae a nadie; lo que la persona contesta («No me interesa», «Ya fui») deja su sitio a otro del mismo día o, si era una exposición, a
+ * otra exposición, y si no hay, al mejor de los que quedan. Al deshacer vuelve el suyo. En el orden en que se leen: por hora y, al final, las exposiciones.
  */
 export function vigentes(tres: readonly PlanVivo[], suplentes: readonly PlanVivo[], respuestas: Respuestas, ahora: Date): PlanVivo[] {
   const porVenir = (p: PlanVivo) => !renglonDelPlan(p.plan, p.evento, ahora).paso;
