@@ -94,6 +94,12 @@ const fotoDelFinde = unstable_cache(
   { revalidate: 4 * 24 * 3600 },
 );
 
+/** Sin la foto, quien recibió el aviso sigue viendo sus tres; los demás, el Inicio de siempre. */
+function sinFoto(): null {
+  console.warn("[finde] foto no disponible");
+  return null;
+}
+
 /** ¿Tiene un teléfono o un navegador que hoy reciba avisos? (`muerta_en`: su proveedor ya lo dio por perdido). */
 async function tieneDondeRecibir(supabase: SupabaseClient, usuarioId: string): Promise<boolean> {
   const vivos = (tabla: "dispositivos_apns" | "suscripciones_push") => supabase.from(tabla).select("usuario_id", { count: "exact", head: true }).eq("usuario_id", usuarioId).is("muerta_en", null);
@@ -157,7 +163,7 @@ export async function cargarFindeDeInicio({ supabase, persona, ciudad, agenda, s
   try {
     const momento = semana ? momentoDeEleccion(semana, ciudad.zona) : ahora;
     const [foto, suyo, { eventos: visibles }] = await Promise.all([
-      semana ? fotoDelFinde(ciudad.nombre, ciudad.zona, semana).catch(() => null) : null,
+      semana ? fotoDelFinde(ciudad.nombre, ciudad.zona, semana).catch(sinFoto) : null,
       supabase && persona ? leerLoSuyo(supabase, persona, momento) : null,
       agenda,
     ]);

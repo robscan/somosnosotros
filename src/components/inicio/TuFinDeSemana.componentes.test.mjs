@@ -25,7 +25,7 @@ const EVENTOS = [
   evento("hoy", "Concierto de hoy", hora(JUE, "21:00")),
   // Los tres: una película el viernes, una obra con dos funciones (el sábado es la del plan) y una exposición nueva.
   evento("peli", "Cine en el jardín", hora(VIE, "20:00"), { precio: "$60", disciplina: "cine", sitio_texto: "Cineteca" }),
-  evento("obra", "Fábula para niños", hora(SAB, "12:00"), { fin: hora(DOM, "14:00"), sesiones: [SAB, DOM].map((d) => ({ inicio: hora(d, "12:00"), fin: hora(d, "14:00") })), sitio_texto: "Teatro" }),
+  evento("obra", "Fábula para niños", hora(SAB, "12:00"), { fin: hora(DOM, "14:00"), sesiones: [SAB, DOM].map((d) => ({ inicio: hora(d, "12:00"), fin: hora(d, "14:00") })), precio: "$150", sitio_texto: "Teatro" }),
   expo("barro", "Barro negro", "2026-12-04", "2027-01-20"),
   // Los que esperan: otro del sábado, otra exposición y uno del domingo.
   evento("jazz", "Noche de jazz", hora(SAB, "20:00"), { sitio_texto: "Café" }),
@@ -299,6 +299,13 @@ test("la dirección manda: al volver a Inicio sin filtros (la pestaña, el logot
 test("a 320 los dos botones van uno sobre otro, el título gana el ancho de uno y nada se sale de lado", async (t) => {
   const p = await abrir(t, "", 320);
   await planes(p);
+  // Lo que no cabe en la línea de la hora baja alineado con ella, no bajo el icono: el precio entero y sin llevarse el «pm» (la película), o el resto de la
+  // hora (la obra).
+  const lineas = (i) => filas(p).nth(i).evaluate((l) => [l.querySelector("small b"), l.querySelector("small b + span")].map((x) => [...x.getClientRects()].map((r) => [Math.round(r.left), Math.round(r.top)])));
+  const [peli, precio] = await lineas(0);
+  assert.ok(peli.length === 1 && precio.length === 1 && precio[0][0] === peli[0][0] && precio[0][1] > peli[0][1], JSON.stringify({ peli, precio }));
+  const [obra] = await lineas(1);
+  assert.ok(obra.length === 2 && obra[0][0] === obra[1][0], JSON.stringify({ obra }));
   const [ancho, cajas] = await filas(p).first().evaluate((l) => [document.documentElement.scrollWidth, [l.querySelector("a b"), ...l.querySelectorAll("button")].map((x) => x.getBoundingClientRect())].map((x) => JSON.parse(JSON.stringify(x))));
   assert.equal(ancho, 320);
   const [titulo, mas, voy] = cajas;

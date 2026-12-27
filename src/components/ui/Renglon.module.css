@@ -183,6 +183,17 @@
 .frente > small > .corrido > svg {
   vertical-align: middle;
 }
+/* Con sangría (OL-548, junto a `corrido`: el cuándo y el precio de «Tu fin de semana»): lo que no cabe baja alineado con el texto, no bajo el icono, y
+   lo que va tras el cuándo es una pieza: baja entera, sin partirse ni llevarse el «pm». El icono mide lo que la letra (`1em`). */
+.frente > small > .sangrado {
+  padding-left: calc(1em + var(--espacio-1));
+  text-indent: calc(-1em - var(--espacio-1));
+}
+.frente > small > .sangrado > span {
+  display: inline-block;
+  text-indent: 0;
+  overflow: visible; /* con `hidden` se apoyaría en su borde de abajo y no en la línea de la letra */
+}
 /* El cuándo entero junto a un botón que le quita sitio (OL-543: el «···» de una exposición en Inicio). La línea sigue siendo una, como la firmada
    (`inicio-respuesta.html`): lo último cede con «…». Pero el cuándo nunca se recorta: si él solo no cabe («Últimos días · hasta el sáb 10 de
    oct» en un iPhone, con su letra un 6 % más grande), parte renglón dentro de su sitio, que es la línea menos su icono y su aire (el icono mide

@@ -72,7 +72,7 @@ export default function TuFinDeSemana({ planes, ahora, asistencia, contestado, o
                   <Chip variante="estado">{recortar(porque, 26)}</Chip>
                 </span>
               )}
-              <span className={lineas.corrido}>
+              <span className={`${lineas.corrido} ${lineas.sangrado}`}>
                 {e.clase === "exposicion" ? <IconoCalendario width={15} height={15} /> : <IconoReloj width={15} height={15} />}
                 <b>{cuando ?? cuandoDeTarjeta(evento, ahora)}</b>
                 {costo && <span>· {costo}</span>}

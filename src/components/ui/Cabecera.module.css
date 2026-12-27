@@ -44,18 +44,18 @@
   flex: 0 1 auto;
   min-width: 0;
 }
-/* En un teléfono angosto los tres van sin su icono y con menos aire: así «San Luis Potosí» se lee entero. */
+/* En un teléfono angosto los tres van sin su icono y con menos aire (10px): así «San Luis Potosí» se lee entero. */
 @media (max-width: 360px) {
   .puertas > button {
-    padding-inline: 10px;
+    padding-inline: calc(var(--espacio-5) / 2);
   }
   .puertas > button > svg:first-child {
     display: none;
   }
 }
-/* La de lo puesto sube sobre el aire de abajo de la primera lo que mide su propio aire: entre los chips de las dos quedan 12px. */
-.puestos {
-  margin-top: calc(-1 * var(--espacio-1));
+/* Con la de lo puesto debajo, la primera cede el aire que esa ya trae arriba: entre los chips de las dos quedan 12px. */
+.contexto:has(+ .puestos) {
+  padding-bottom: var(--espacio-2);
 }
 /* Al bajar, la primera se va con la barra de la app (`--fila-recogida`, Armazon.module.css) y queda la de lo puesto. Como la barra, deja de verse al
    terminar de subir, para que no se pueda tocar ni leer bajo la franja de la hora. */

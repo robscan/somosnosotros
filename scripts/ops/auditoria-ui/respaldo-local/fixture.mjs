@@ -1011,6 +1011,8 @@ export const rpcs = {
     for (const a of t.artistas.filter(a => a.visible)) grupos.set(a.ciudad, (grupos.get(a.ciudad) ?? 0) + 1);
     return [...grupos].map(([ciudad, artistas]) => ({ ciudad, artistas }));
   },
+  // OL-548: dar de alta el teléfono deja la cuenta con los avisos encendidos y contestados, en memoria (la de verdad, en PostgreSQL).
+  activar_mis_avisos_push: (_args, t, { sub } = {}) => !!Object.assign(t.perfiles.find((p) => p.id === (sub ?? ANA)), { avisos_push: true, avisos_preguntado: true }),
   // Respaldo sintético de la cuenta autenticada (la del token: Ana o, con su cookie, Marcos). Los permisos reales se prueban en PostgreSQL.
   mi_perfil: (_args, t, { sub } = {}) => (sub === ADMIN ? perfilAdmin : sub === ADMIN_SIN ? { ...perfilAdmin, id: ADMIN_SIN, nombre: "Admin sin asistencias" } : t.perfiles.find(p => p.id === (sub ?? ANA)) ?? null),
 

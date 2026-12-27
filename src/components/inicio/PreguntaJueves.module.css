@@ -1,9 +1,12 @@
-/* La pregunta al pie de «Tu fin de semana»: el texto, que parte renglón si no cabe, «Sí» y la ✕, en una línea y sin caja. */
+/* La pregunta al pie de «Tu fin de semana»: el texto, que parte renglón si no cabe, «Sí» y la ✕, en una línea y sin caja. El hueco entre los tres es el
+   relleno de «Sí»: así se toca de 45 y no de 29. */
 .pregunta {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--espacio-2);
   padding: var(--espacio-2) var(--gutter) 0;
   font-size: var(--letra-sm);
+}
+.pregunta > button:first-of-type {
+  padding-inline: var(--espacio-4);
 }
