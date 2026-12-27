@@ -2,8 +2,8 @@
 
 **Fecha:** 2026-12-26. **Rama:** `finde-en-inicio` (desde `origin/main` `d19d0a31`; lleva dentro el prototipo firmado, bitácora
 [583](583-prototipo-inicio-filtros.md)). **Quién:** el chat que hace de gestor estos días, sin agentes. **Sin migración.** **Producción:** solo se leyó
-la agenda pública y se comprobó que existen las columnas y los permisos que usa lo nuevo. **Estado:** construido y comprobado en esta Mac; sin subir,
-espera al founder.
+la agenda pública y se comprobó que existen las columnas y los permisos que usa lo nuevo. **Estado:** construido y comprobado en esta Mac; en su PR,
+sin unir: espera la prueba del founder en su iPhone y su «publica».
 
 Es la primera de las dos piezas del prototipo firmado. La segunda, los filtros en todas las secciones (OL-550), va después porque toca los mismos
 archivos.
