@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-12-26. **Rama:** `filtros-un-toque`, encima de `finde-en-inicio` (OL-548, bitácora [584](584-finde-en-inicio.md)): se une después de
 ella. **Quién:** el chat que hace de gestor estos días, sin agentes. **Sin migración.** **Producción:** no se tocó. **Estado:** construido y comprobado
-en esta Mac, sin subir: falta que el founder lo pruebe en su iPhone y diga «publica».
+en esta Mac; en su PR, sin unir: falta que el founder lo pruebe en su iPhone y diga «publica».
 
 Es la segunda de las dos piezas del prototipo firmado (bitácora [583](583-prototipo-inicio-filtros.md)). Ahí solo existía Inicio; aquí la misma regla va
 también en Agenda, Lugares, Artistas, las listas de Administración y el Showcase.
@@ -13,6 +13,7 @@ también en Agenda, Lugares, Artistas, las listas de Administración y el Showca
   ahorrar taps.»
 - «Firmo», al prototipo «Tu fin de semana y los filtros».
 - «Si», a empezar los filtros mientras prueba «Tu fin de semana».
+- «Si», a subir la rama y abrir su PR, sin unirlo.
 
 ## Qué cambia
 
