@@ -6,12 +6,13 @@ import Buscador from "@/components/ui/Buscador";
 import plantilla from "@/components/ui/Plantilla.module.css";
 import lista from "@/components/Lista.module.css";
 import { tituloDePagina } from "@/lib/marca";
-import { contar, GALLETA_CIUDAD, hrefLista, leerLista, PAGINA_PANEL, vacioDe } from "@/lib/panel";
+import { contar, GALLETA_CIUDAD, hrefLista, leerLista, PAGINA_PANEL } from "@/lib/panel";
 import { conteosSinArtista, filtrarSinArtista } from "@/lib/sinArtista";
 import { usuarioActual } from "@/lib/supabase/servidor";
 import CabeceraLista from "../CabeceraLista";
 import { cargarCiudades, conLaElegida } from "../consultas";
 import Reintentar from "../Reintentar";
+import VacioLista from "../VacioLista";
 import { cargarSinArtista } from "./consultas";
 import ListaSinArtista from "./ListaSinArtista";
 import styles from "../admin.module.css";
@@ -33,16 +34,17 @@ export default async function EventosSinArtista({ searchParams }: { searchParams
   const [todos, ciudades] = await Promise.all([cargarSinArtista(l.ciudad), cargarCiudades("eventos").then((c) => conLaElegida(c, l.ciudad))]);
   const vistos = todos ? filtrarSinArtista(todos, l.filtro, l.q) : [];
   const pagina = vistos.slice(0, l.n);
+  const conteos = todos && conteosSinArtista(filtrarSinArtista(todos, "todos", l.q));
 
   return (
     <main className={`${plantilla.paginaContenido} ${styles.listado}`}>
       <Barra volver={{ href: "/admin", texto: "Administración" }} titulo="Eventos sin artista" />
-      <CabeceraLista seccion={SECCION} lista={l} conteos={todos ? conteosSinArtista(filtrarSinArtista(todos, "todos", l.q)) : null} ciudades={ciudades} />
+      <CabeceraLista seccion={SECCION} lista={l} conteos={conteos} ciudades={ciudades} />
       <Buscador valor={l.q ?? ""} placeholder="Buscar evento o artista" ariaLabel="Buscar evento o artista" />
       {!todos ? (
         <Reintentar texto="No pudimos leer los eventos." />
       ) : pagina.length === 0 ? (
-        <p className={lista.vacio}>{vacioDe(SECCION, l.filtro, l.q)}</p>
+        <VacioLista seccion={SECCION} lista={l} conteos={conteos} />
       ) : (
         <>
           <p className={lista.conteo}>{contar(vistos.length, "evento sin artista", "eventos sin artista")}</p>

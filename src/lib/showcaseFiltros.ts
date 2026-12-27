@@ -1,10 +1,12 @@
 import { DISCIPLINAS, etiquetaDisciplina } from "./artistas";
+import type { Opcion as OpcionDeFiltro, Puesto } from "./filtros";
 import { normalizarNombre } from "./lugares";
 
 /**
  * Los filtros de la lista del Showcase (OL-446; lo firmado en OL-443, bitácora 475, con las respuestas del gestor). Lógica pura: los bloques de la
  * hoja Filtros con sus opciones, si un artista pasa, cuántos quedarían con cada chip, lo que dice cada filtro puesto con su ✕ y el nombre que el
- * sistema propone para un grupo. Cada bloque elige uno y los bloques se combinan con «y». Todo vive en la URL (filtrar no apila historial).
+ * sistema propone para un grupo. Cada bloque elige uno y los bloques se combinan con «y». Todo vive en la URL (filtrar no apila historial). Se ponen
+ * y se quitan como en toda la app (OL-550, `lib/filtros`).
  *
  * Bloques: a la vista Puntaje, Actividad en redes, Cuenta en la app, Circulación este año y Disciplina; en «Más filtros», Estado, Investigación y
  * Solista o grupo. «Origen» (CAPO / no CAPO) se quitó por decisión del founder del 22 de octubre: «Solo quita CAPO, ya no es nuestra referencia.
@@ -59,7 +61,7 @@ const ESTADOS_FILTRO = [
   { valor: "descartado", etiqueta: "Descartado" },
 ] as const;
 
-/** Los bloques de la hoja, en su orden. La primera opción de cada uno es «sin filtro». */
+/** Los bloques de la hoja, en su orden. La primera opción de cada uno es «sin filtro»: se lee de la URL, pero no se ofrece. */
 export const BLOQUES: readonly Bloque[] = [
   {
     clave: "puntaje",
@@ -160,8 +162,6 @@ export function leerFiltros(p: Partial<Record<ClaveFiltro, unknown>> | null | un
 export function filtrosPuestos(f: Filtros): Partial<Filtros> {
   return Object.fromEntries(puestos(f).map((b) => [b.clave, f[b.clave]])) as Partial<Filtros>;
 }
-/** Los filtros de una vista (sin la búsqueda, el orden, la tabla ni la página). */
-export const filtrosDe = (v: Filtros): Filtros => ({ puntaje: v.puntaje, actividad: v.actividad, cuenta: v.cuenta, circ: v.circ, disciplina: v.disciplina, estado: v.estado, inv: v.inv, tipo: v.tipo });
 /** Si dos filtros son el mismo (para saber si un grupo está puesto). */
 export const mismosFiltros = (a: Filtros, b: Filtros) => BLOQUES.every((x) => a[x.clave] === b[x.clave]);
 
@@ -199,22 +199,32 @@ export function pasa(h: Hechos, f: Filtros, hoy: string, q: string | null = null
   if (q && !normalizarNombre(h.nombre).includes(normalizarNombre(q))) return false;
   return BLOQUES.every((b) => !puesto(f, b.clave) || cumple(h, b.clave, f[b.clave], hoy));
 }
-/** Cuántos quedarían con ese chip puesto y lo demás igual (la cuenta de cada chip de la hoja). */
-export function cuantosCon(lista: readonly Hechos[], f: Filtros, clave: ClaveFiltro, valor: string | number, hoy: string, q: string | null = null): number {
-  const con = { ...f, [clave]: valor } as Filtros;
-  let n = 0;
-  for (const h of lista) if (pasa(h, con, hoy, q)) n++;
-  return n;
+/** Cuántos pasan. */
+export const cuantosPasan = (lista: readonly Hechos[], f: Filtros, hoy: string, q: string | null = null): number => lista.filter((h) => pasa(h, f, hoy, q)).length;
+
+// ---------- lo que se pone y se quita (`lib/filtros`; `F`, los filtros con lo demás de la vista: el orden, la tabla) ----------
+/** Las opciones de un bloque, con cuántos quedarían con cada una y lo demás igual; tocar la puesta la quita. */
+export function opcionesDeBloque<F extends Filtros>(f: F, clave: ClaveFiltro, contar: (f: F) => number): OpcionDeFiltro<F>[] {
+  return bloqueDe(clave)
+    .opciones.slice(1)
+    .map(({ valor, etiqueta }) => {
+      const puesta = f[clave] === valor;
+      const con = { ...f, [clave]: valor };
+      return { clave: `${clave}-${valor}`, etiqueta, puesta, alTocar: puesta ? { ...f, [clave]: baseDe(clave) } : con, n: contar(con) };
+    });
 }
-/**
- * Las opciones de un bloque con su cuenta. Los chips que dejarían la lista en 0 se esconden (respuesta 7 del gestor), salvo «sin filtro» y el que
- * está puesto (si no, no se podría ver ni cambiar).
- */
-export function opcionesConCuenta(lista: readonly Hechos[], f: Filtros, clave: ClaveFiltro, hoy: string, q: string | null = null): { valor: string | number; etiqueta: string; n: number; activo: boolean }[] {
-  const b = bloqueDe(clave);
-  return b.opciones
-    .map((o) => ({ valor: o.valor, etiqueta: o.etiqueta, n: cuantosCon(lista, f, clave, o.valor, hoy, q), activo: f[clave] === o.valor }))
-    .filter((o, i) => i === 0 || o.activo || o.n > 0);
+/** Los grupos guardados: poner uno cambia lo que haya por sus filtros. */
+export const opcionesDeGrupos = <F extends Filtros>(grupos: readonly Grupo[], f: F, contar: (f: F) => number): OpcionDeFiltro<F>[] =>
+  grupos.map(({ id, nombre, filtros }) => {
+    const puesta = mismosFiltros(filtros, f);
+    const con = { ...f, ...filtros };
+    return { clave: id, etiqueta: nombre, puesta, alTocar: puesta ? { ...f, ...SIN_FILTROS } : con, n: contar(con) };
+  });
+/** Lo puesto; con un grupo puesto, él solo, que los quita todos. */
+export function puestosDeShowcase<F extends Filtros>(f: F, grupos: readonly Grupo[]): Puesto<F>[] {
+  const grupo = grupoPuesto(grupos, f);
+  if (grupo) return [{ clave: grupo.id, etiqueta: grupo.nombre, sin: { ...f, ...SIN_FILTROS } }];
+  return puestos(f).map(({ clave }) => ({ clave, etiqueta: textoPuesto(f, clave), sin: { ...f, [clave]: baseDe(clave) } }));
 }
 
 // ---------- lo puesto, en palabras ----------

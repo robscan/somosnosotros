@@ -1,8 +1,9 @@
 /** Prueba de componente de la agenda por clase (OL-322; doc 55 §3, prototipo caso 7): `AgendaInicio` real, con su `Cabecera`, sus hojas y sus estilos,
  *  con una exposición abierta hoy (horario del lugar), otra sin horario, un festival con tres actos y un taller de tres sesiones. Cubre: el festival
  *  es un bloque con sus actos del día y el marco no cuenta; el taller dice «Sesión n de N»; «Para visitar hoy» va tras el día de hoy, sin «Voy» y sin
- *  «00:00», con la que abre y después la sin horario («Horario por confirmar», OL-381); la hoja Filtros con «Qué» (una sola elección, el botón dice lo que se verá, el chip para quitarlo y sin apilar historial); Cuándo sin
- *  punto por la exposición ni por el marco y con «y N para visitar»; y a 320 nada se sale.
+ *  «00:00», con la que abre y después la sin horario («Horario por confirmar», OL-381); la hoja Filtros con «Qué» (una sola elección, cada opción dice
+ *  cuántos resultados da, el chip para quitarla y sin apilar historial; OL-550); Cuándo sin punto por la exposición ni por el marco y contándola entre los
+ *  resultados del día; con filtros, primero lo que tiene día y al final tres exposiciones con «Ver más»; y a 320 nada se sale.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
 import { after, before, test } from "node:test";
@@ -35,6 +36,7 @@ const EVENTOS = [
   evento("taller", "Taller de grabado", SESIONES[0].inicio, { clase: "taller", fin: SESIONES[2].fin, sesiones: SESIONES, precio: "$300" }),
   evento("concierto", "Concierto de hoy", a("2026-10-07", "20:00")),
 ];
+const MAS_EXPOS = ["Barro", "Tinta", "Luz"].map((titulo, i) => evento(`mas${i}`, titulo, a("2026-10-01", "00:00"), { clase: "exposicion", fin: a(`2026-11-1${i}`, "23:59"), horario: [] }));
 let browser, server, dir, origin;
 
 const mocks = {
@@ -64,9 +66,9 @@ before(async () => {
       import React from 'react';import {createRoot} from 'react-dom/client';
       import AgendaInicio from './src/components/AgendaInicio';import './src/app/globals.css';
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 8, zona: '${ZONA}' };
-      const agenda = Promise.resolve({ eventos: ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], asistencias: null, destacados: [] });
-      const que = new URLSearchParams(location.search).get('que');
-      createRoot(document.getElementById('root')).render(<AgendaInicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-10-07" zona={ciudad.zona} conSesion={false} filtrosIniciales={{ cuando: null, cuanto: [], siguiendo: false, ...(que ? { que } : {}) }} />);
+      const eventos = new URLSearchParams(location.search).has('expos') ? ${JSON.stringify([...EVENTOS, ...MAS_EXPOS])} : ${JSON.stringify(EVENTOS)};
+      const agenda = Promise.resolve({ eventos, seguidos: null, eventosSeguidos: [], asistencias: null, destacados: [] });
+      createRoot(document.getElementById('root')).render(<AgendaInicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-10-07" zona={ciudad.zona} conSesion={false} />);
     `,
     },
     plugins: [
@@ -114,12 +116,12 @@ async function abrir({ ancho = 390, ruta = "/agenda" } = {}) {
 const titulos = (page) => page.locator("#root h2").allTextContents().then((t) => t.map((x) => x.replace(/\s+/g, " ")));
 const grupo = (page, titulo) => page.locator("section", { has: page.locator("h2", { hasText: titulo }) });
 const hoja = (page, nombre) => page.getByRole("dialog", { name: nombre });
-const aplicar = (page, nombre) => hoja(page, nombre).getByRole("button", { name: /^(Ver|Sin) / });
+const dicen = async (zona) => (await zona.getByRole("button").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
 const dia = (page, fecha) => page.locator(`[data-fecha="${fecha}"]`);
 
 test("el festival es un bloque con sus actos del día, el taller dice «Sesión n de N» y «Para visitar hoy» va tras hoy", async () => {
   const { context, page, errores } = await abrir();
-  assert.deepEqual(await titulos(page), ["Hoy", "Exposiciones para visitar hoy· 2", "Mañana", "vie 9 de oct", "sáb 10 de oct· 3", "lun 12 de oct"]);
+  assert.deepEqual(await titulos(page), ["Hoy· 1", "Exposiciones para visitar hoy· 2", "Mañana· 1", "vie 9 de oct· 1", "sáb 10 de oct· 3", "lun 12 de oct· 1"]);
   // El bloque: cabecera con su programa (el marco no cuenta en el «· 3» del día) y los dos actos de ese día, cada uno a su ficha con su «Voy».
   const sabado = grupo(page, "sáb 10 de oct");
   const bloque = sabado.locator("li", { has: page.locator("a[href='/eventos/cine']") });
@@ -138,51 +140,79 @@ test("el festival es un bloque con sus actos del día, el taller dice «Sesión 
   await context.close();
 });
 
-test("Filtros: «Qué» elige una sola cosa, el botón dice lo que se verá y aplicarlo no apila historial", async () => {
+test("Filtros: «Qué» elige una sola cosa, cada opción dice cuántos resultados da y aplicarla no apila historial", async () => {
   const { context, page } = await abrir();
   const largo = await page.evaluate(() => history.length);
-  await page.getByRole("button", { name: "Filtros" }).click();
-  const filtros = hoja(page, "Filtros");
-  const que = filtros.getByRole("group", { name: "Qué" }).or(filtros.locator("[aria-label='Qué']"));
-  assert.deepEqual(await que.getByRole("button").allTextContents(), ["Todo", "Eventos", "Exposiciones", "Talleres", "Festivales"]);
-  assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 7 eventos y 2 exposiciones");
-  await que.getByRole("button", { name: "Talleres" }).click();
-  assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 3 eventos");
-  await que.getByRole("button", { name: "Festivales" }).click();
-  assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 3 eventos");
-  await que.getByRole("button", { name: "Exposiciones" }).click();
-  assert.equal(await que.locator("[aria-pressed='true']").count(), 1, "una sola elección");
-  assert.equal(await aplicar(page, "Filtros").innerText(), "Ver 2 exposiciones");
-  await aplicar(page, "Filtros").click();
+  const que = async () => {
+    await page.getByRole("button", { name: "Filtros", exact: true }).click();
+    return hoja(page, "Filtros").getByRole("group", { name: "Qué" });
+  };
+  const primera = await que();
+  assert.deepEqual(await dicen(primera), ["Eventos 1", "Exposiciones 2", "Talleres 3", "Festivales 3"], "el taller, en sus tres sesiones; del festival, sus actos: el marco no cuenta");
+  await primera.getByRole("button", { name: /^Talleres/ }).click();
+  assert.deepEqual(await titulos(page), ["Mañana· 1", "sáb 10 de oct· 1", "lun 12 de oct· 1"]);
+  // Elegir otra la cambia: no se suman.
+  const abierta = await que();
+  assert.equal(await abierta.getByRole("button", { name: "Quitar Talleres" }).count(), 1);
+  await abierta.getByRole("button", { name: /^Exposiciones/ }).click();
+  assert.deepEqual(await page.getByRole("button", { name: /^Quitar / }).evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label"))), ["Quitar Exposiciones"]);
+  assert.equal(await page.getByRole("status").innerText(), "2 resultados");
   assert.deepEqual(await titulos(page), ["Exposiciones· 2"]);
-  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+Hasta el sáb 31 de oct\s+· Abre hoy 10:00 am–6:00 pm[\s\S]*Fotovisión\s+Hasta el dom 20 de dic\s+· Horario por confirmar\s+Foro/);
+  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+Nueva · hasta el sáb 31 de oct\s+MUNI[\s\S]*Fotovisión\s+Nueva · hasta el dom 20 de dic\s+· Horario por confirmar\s+Foro/, "sin fecha elegida, hasta cuándo está, como en Inicio");
   assert.equal(await page.evaluate(() => history.length), largo, "filtrar no es navegar");
   // El chip para quitarlo y, con él, la agenda de siempre.
-  await page.getByRole("button", { name: "Exposiciones" }).click();
-  assert.equal((await titulos(page))[0], "Hoy");
+  await page.getByRole("button", { name: "Quitar Exposiciones" }).click();
+  await page.waitForFunction(() => location.search === "");
+  assert.equal((await titulos(page))[0], "Hoy· 1");
+  await context.close();
+});
+
+test("con filtros, primero lo que tiene día y al final tres exposiciones; «Ver más» abre las otras, y eligiendo Exposiciones salen todas", async () => {
+  const { context, page } = await abrir({ ruta: "/agenda?expos=1&desde=2026-10-07&hasta=2026-10-10" });
+  assert.deepEqual(await titulos(page), ["Hoy· 1", "Mañana· 1", "vie 9 de oct· 1", "sáb 10 de oct· 3", "Exposiciones· 5"]);
+  assert.equal(await page.getByRole("status").innerText(), "11 resultados", "las cinco cuentan, aunque se vean tres");
+  const expos = grupo(page, "Exposiciones");
+  assert.equal(await expos.locator("li").count(), 3);
+  await page.getByRole("button", { name: "Ver 2 más" }).click();
+  assert.equal(await expos.locator("li").count(), 5);
+  assert.equal(await page.getByRole("button", { name: /^Ver \d+ más/ }).count(), 0);
+  await context.close();
+
+  const solas = await abrir({ ruta: "/agenda?expos=1&que=exposiciones" });
+  assert.equal(await grupo(solas.page, "Exposiciones").locator("li").count(), 5);
+  await solas.context.close();
+});
+
+test("sin ninguno, la agenda dice qué filtro quitar y cuánto aparece; quitarlo ahí mismo basta", async () => {
+  const { context, page } = await abrir();
+  await page.evaluate(() => history.replaceState(null, "", "/agenda?que=festivales&cuanto=costo"));
+  await page.getByRole("heading", { name: "Nada con todo esto a la vez" }).waitFor();
+  assert.deepEqual(await page.getByRole("button", { name: /^Quitar .* · / }).allInnerTexts(), ["Quitar Festivales · 3 resultados", "Quitar Con costo · 3 resultados"]);
+  await page.getByRole("button", { name: "Quitar Con costo · 3 resultados" }).click();
+  await page.waitForFunction(() => location.search === "?que=festivales");
+  assert.deepEqual(await titulos(page), ["vie 9 de oct· 1", "sáb 10 de oct· 2"]);
   await context.close();
 });
 
 test("un enlace con ?que=festivales abre solo los bloques", async () => {
   const { context, page } = await abrir({ ruta: "/agenda?que=festivales" });
-  assert.deepEqual(await titulos(page), ["vie 9 de oct", "sáb 10 de oct· 2"]);
+  assert.deepEqual(await titulos(page), ["vie 9 de oct· 1", "sáb 10 de oct· 2"]);
   assert.equal(await page.locator("a[href='/eventos/taller']").count(), 0);
   await context.close();
 });
 
-test("Cuándo: sin punto por la exposición ni por el marco; un día cuenta sus renglones y lo que hay para visitar", async () => {
+test("Cuándo: sin punto por la exposición ni por el marco; un día cuenta sus renglones y las exposiciones de ese día", async () => {
   const { context, page } = await abrir();
-  await page.getByRole("button", { name: "Cuándo" }).click();
-  await hoja(page, "Cuándo").getByRole("button", { name: "Elegir fecha…" }).click();
+  await page.getByRole("button", { name: "Cuándo", exact: true }).click();
   const punto = (fecha) => dia(page, fecha).evaluate((e) => getComputedStyle(e, "::after").content !== "none");
   assert.ok(await punto("2026-10-09"), "la inauguración del festival");
   assert.ok(await punto("2026-10-10"));
   assert.ok(!(await punto("2026-10-11")), "el marco dura hasta el 11 pero ese día no tiene actos");
   assert.ok(!(await punto("2026-10-14")), "la exposición no pone punto");
   await dia(page, "2026-10-10").click();
-  assert.equal(await aplicar(page, "Cuándo").innerText(), "Ver 3 eventos y 2 exposiciones");
-  await aplicar(page, "Cuándo").click();
-  assert.deepEqual(await titulos(page), ["sáb 10 de oct· 3", "Exposiciones para visitar el sáb 10 de oct· 2"]);
+  await hoja(page, "Cuándo").getByRole("button", { name: "Ver 5 resultados" }).click();
+  assert.deepEqual(await titulos(page), ["sáb 10 de oct· 3", "Exposiciones· 2"]);
+  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+10:00 am–6:00 pm\s+· hasta el sáb 31 de oct/, "con un solo día, primero a qué horas abre");
   await context.close();
 });
 

@@ -7,11 +7,13 @@ import Grupo from "@/components/ui/Grupo";
 import plantilla from "@/components/ui/Plantilla.module.css";
 import Renglon from "@/components/ui/Renglon";
 import lista from "@/components/Lista.module.css";
-import { contar, detallePersona, enDosLineas, GALLETA_CIUDAD, hrefLista, leerLista, PAGINA_PANEL, unir, vacioDe } from "@/lib/panel";
+import { contarCon } from "@/lib/filtros";
+import { detallePersona, enDosLineas, GALLETA_CIUDAD, hrefLista, leerLista, NOMBRES_LISTA, PAGINA_PANEL, unir } from "@/lib/panel";
 import { usuarioActual } from "@/lib/supabase/servidor";
 import CabeceraLista from "../CabeceraLista";
 import { cargarCiudades, cargarPersonas, conLaElegida } from "../consultas";
 import Reintentar from "../Reintentar";
+import VacioLista from "../VacioLista";
 import styles from "../admin.module.css";
 import { tituloDePagina } from "@/lib/marca";
 
@@ -37,10 +39,10 @@ export default async function Personas({ searchParams }: { searchParams: Promise
       {error ? (
         <Reintentar texto="No pudimos leer las personas." />
       ) : filas.length === 0 ? (
-        <p className={lista.vacio}>{vacioDe("personas", l.filtro, l.q)}</p>
+        <VacioLista seccion="personas" lista={l} conteos={conteos} />
       ) : (
         <>
-          <p className={lista.conteo}>{contar(total, "persona", "personas")}</p>
+          <p className={lista.conteo}>{contarCon(total, NOMBRES_LISTA.personas)}</p>
           <Grupo>
             {filas.map((p) => {
               const tu = p.id === actual.perfil.id;

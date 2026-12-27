@@ -53,7 +53,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 
 type FilaFecha = { artista_id: string; evento: Evento | Evento[] | null };
 type Evento = { id: string; titulo: string; inicio: string; fin: string | null; clase: Clase | null; zona: string; sitio_texto: string | null; sitio_direccion: string | null; sitio_reservado: boolean; lugar: { nombre: string } | { nombre: string }[] | null };
-type Opcion = { valor: string; etiqueta: string };
+type Opcion = { valor: string; etiqueta: string; n: number };
 export type Cargado = {
   artistas: ArtistaLista[];
   /** Cuántos cumplen el filtro (disciplina o detalle), se vean o no (la página trae `n`). */

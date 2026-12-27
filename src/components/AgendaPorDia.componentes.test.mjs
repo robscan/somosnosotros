@@ -2,7 +2,7 @@
  *  sábados (cada uno con su hora), un festival de tres días con el mismo horario y eventos de un solo día. Cubre: cada evento sale en cada día en que
  *  pasa algo, con la hora de ese día y «Día 2 de 3» (y no «Del 19 al 3 de oct»); los días de en medio sin sesión no tienen nada; el día que ya pasó no sale;
  *  el título de cada día cuenta sus renglones; el mismo evento tres veces no repite llaves (React no se queja); y en Cuándo los puntos del calendario caen
- *  en los días con sesión y el botón «Ver N eventos» cuenta lo que se verá.
+ *  en los días con sesión, y los números —el de cada atajo y el del pie— cuentan lo que se verá (OL-550).
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
 import { after, before, test } from "node:test";
@@ -61,7 +61,7 @@ before(async () => {
       import AgendaInicio from './src/components/AgendaInicio';import './src/app/globals.css';
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 4, zona: '${ZONA}' };
       const agenda = Promise.resolve({ eventos: ${JSON.stringify(EVENTOS)}, seguidos: null, eventosSeguidos: [], asistencias: null, destacados: [] });
-      createRoot(document.getElementById('root')).render(<AgendaInicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-09-17" zona={ciudad.zona} conSesion={false} filtrosIniciales={{ cuando: null, cuanto: [], siguiendo: false }} />);
+      createRoot(document.getElementById('root')).render(<AgendaInicio agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-09-17" zona={ciudad.zona} conSesion={false} />);
     `,
     },
     plugins: [
@@ -110,12 +110,12 @@ async function abrir({ ahora = AHORA, ancho = 390 } = {}) {
 const renglones = (page) => page.locator("a[href^='/eventos/']").evaluateAll((as) => as.map((a) => ({ id: a.getAttribute("href").split("/").pop(), texto: a.innerText.replace(/\s+/g, " ").trim() })));
 const titulos = (page) => page.locator("#root h2").allTextContents().then((t) => t.map((x) => x.replace(/\s+/g, " ")));
 const hoja = (page, nombre) => page.getByRole("dialog", { name: nombre });
-const aplicar = (page, nombre) => hoja(page, nombre).getByRole("button", { name: /^(Ver|Sin) / });
+const pie = (page) => hoja(page, "Cuándo").getByRole("button", { name: /^(Ver \d|Sin resultados)/ });
 const dia = (page, fecha) => page.locator(`[data-fecha="${fecha}"]`);
 
 test("cada evento sale en cada día en que pasa algo, con la hora de ese día y «Día n de N»", async () => {
   const { context, page, errores } = await abrir();
-  assert.deepEqual(await titulos(page), ["Hoy", "Mañana", "sáb 19 de sep· 2", "dom 20 de sep", "sáb 26 de sep· 2", "sáb 3 de oct"]);
+  assert.deepEqual(await titulos(page), ["Hoy· 1", "Mañana· 1", "sáb 19 de sep· 2", "dom 20 de sep· 1", "sáb 26 de sep· 2", "sáb 3 de oct· 1"]);
   const lista = await renglones(page);
   assert.deepEqual(lista.map((r) => r.id), ["hoy", "festival", "taller", "festival", "festival", "taller", "jazz", "taller"]);
   const taller = lista.filter((r) => r.id === "taller").map((r) => r.texto);
@@ -135,18 +135,18 @@ test("el día que ya pasó no sale: el segundo sábado, el primero y el festival
   // «hoy» es un evento de un solo día que la base ya habría quitado (`termina`): aquí solo se mira lo que se reparte en varios días.
   const { context, page } = await abrir({ ahora: hora("2026-09-26", "12:00") });
   const titulosDeDias = (await titulos(page)).filter((t) => !/jue 17/.test(t));
-  assert.deepEqual(titulosDeDias, ["Hoy· 2", "sáb 3 de oct"]);
+  assert.deepEqual(titulosDeDias, ["Hoy· 2", "sáb 3 de oct· 1"]);
   const lista = (await renglones(page)).filter((r) => r.id !== "hoy");
   assert.deepEqual(lista.map((r) => r.id), ["taller", "jazz", "taller"]);
   assert.deepEqual(lista.map((r) => r.texto.match(/Día \d de \d/)?.[0] ?? null), ["Día 2 de 3", null, "Día 3 de 3"]);
   await context.close();
 });
 
-test("Cuándo: los puntos del calendario caen en los días con sesión y el botón cuenta lo que se verá", async () => {
+test("Cuándo: los puntos del calendario caen en los días con sesión y los números cuentan los renglones que se verán", async () => {
   const { context, page } = await abrir();
-  await page.getByRole("button", { name: "Cuándo" }).click();
-  const dialogo = hoja(page, "Cuándo");
-  await dialogo.getByRole("button", { name: "Elegir fecha…" }).click();
+  await page.getByRole("button", { name: "Cuándo", exact: true }).click();
+  // El festival cuenta en cada uno de sus días y el taller en cada sesión: del viernes 18 al domingo 20 son cuatro renglones.
+  assert.deepEqual((await hoja(page, "Cuándo").getByRole("group", { name: "Cuándo" }).getByRole("button").allInnerTexts()).map((x) => x.replace(/\s+/g, " ")), ["Hoy 1", "Mañana 1", "Fin de semana 4", "Esta semana 5"]);
   const punto = (fecha) => dia(page, fecha).evaluate((e) => getComputedStyle(e, "::after").content !== "none");
   assert.ok(await punto("2026-09-19"), "el primer sábado");
   assert.ok(await punto("2026-09-26"), "el segundo");
@@ -154,16 +154,17 @@ test("Cuándo: los puntos del calendario caen en los días con sesión y el bot�
   assert.ok(!(await punto("2026-09-25")));
   // Un día con dos cosas cuenta dos; uno de en medio, ninguna.
   await dia(page, "2026-09-26").click();
-  assert.equal(await aplicar(page, "Cuándo").innerText(), "Ver 2 eventos");
+  assert.equal(await pie(page).innerText(), "Ver 2 resultados");
   await dia(page, "2026-09-26").click();
   await dia(page, "2026-09-23").click();
-  assert.equal(await aplicar(page, "Cuándo").innerText(), "Sin eventos");
+  assert.equal(await pie(page).innerText(), "Sin resultados");
   // Un rango cuenta los renglones que se verán: del 19 al 20 son el taller y el festival del 19, y el festival del 20.
   await dia(page, "2026-09-23").click();
   await dia(page, "2026-09-19").click();
   await dia(page, "2026-09-20").click();
-  assert.equal(await aplicar(page, "Cuándo").innerText(), "Ver 3 eventos");
-  await aplicar(page, "Cuándo").click();
+  assert.equal(await pie(page).innerText(), "Ver 3 resultados");
+  await pie(page).click();
   assert.deepEqual((await renglones(page)).map((r) => r.id), ["taller", "festival", "festival"]);
+  assert.equal(await page.getByRole("status").innerText(), "3 resultados");
   await context.close();
 });

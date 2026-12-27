@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agruparLugares, calleCorta, estaEnCurso, ordenEfectivo, ORDENES_LUGARES, SIN_CERCANOS, textoProximo, etiquetaTipo, TIPOS, primerosDeGrupos, conProximo, diasConEvento, eleccionesPuestas, filtrarPorEleccion, hrefLugar, lugaresAEncuadrar, puntoDeCercania, lugaresConEventoEn, lugaresEncuadreInicial, normalizarNombre, ordenarLugares, partesDeDireccion, SIN_ELECCION, tiposPresentes, validarLugar } from "./lugares";
+import { CIUDAD_INICIAL } from "./ciudad";
+import { agruparLugares, calleCorta, estaEnCurso, ordenEfectivo, ORDENES_LUGARES, SIN_CERCANOS, textoProximo, etiquetaTipo, TIPOS, primerosDeGrupos, conProximo, diasConEvento, eleccionDeUrl, hrefLugares, opcionesDeLugares, porElegirLugares, puestosDeLugares, filtrarPorEleccion, hrefLugar, lugaresAEncuadrar, puntoDeCercania, lugaresConEventoEn, lugaresEncuadreInicial, normalizarNombre, ordenarLugares, partesDeDireccion, SIN_ELECCION, tiposPresentes, validarLugar, type EleccionLugares } from "./lugares";
 
 describe("normalizarNombre", () => {
   it("quita acentos, mayúsculas y signos", () => {
@@ -474,7 +475,6 @@ describe("diasConEvento y los filtros de Lugares (docs/rediseno/45, OL-174; docs
   const ids = (r: { id: string }[]) => r.map((l) => l.id);
   it("sin nada puesto salen todos", () => {
     expect(filtrarPorEleccion(conDias, SIN_ELECCION, null, hoy)).toEqual(conDias);
-    expect(eleccionesPuestas(SIN_ELECCION)).toBe(0);
   });
   it("con eventos hoy: solo los que tienen evento hoy", () => {
     expect(ids(filtrarPorEleccion(conDias, { ...SIN_ELECCION, conEventos: "hoy" }, null, hoy))).toEqual(["a", "b"]);
@@ -494,9 +494,42 @@ describe("diasConEvento y los filtros de Lugares (docs/rediseno/45, OL-174; docs
     expect(ids(filtrarPorEleccion(conDias, { ...SIN_ELECCION, soloSigo: true }, null, hoy))).toEqual([]);
     expect(ids(filtrarPorEleccion(conDias, { tipo: "foro", conEventos: null, soloSigo: true }, ["b", "c"], hoy))).toEqual(["c"]);
   });
-  it("cuenta lo que hay puesto", () => {
-    expect(eleccionesPuestas({ tipo: "foro", conEventos: "hoy", soloSigo: true })).toBe(3);
-    expect(eleccionesPuestas({ tipo: null, conEventos: "semana", soloSigo: false })).toBe(1);
+
+  // Un toque pone y un toque quita (OL-550).
+  const TODO = { tipo: "foro", conEventos: "hoy", soloSigo: true } as const;
+  const leer = (consulta: string) => eleccionDeUrl(new URLSearchParams(consulta));
+  const dice = (l: { etiqueta: string; n: number | null }[]) => l.map((o) => `${o.etiqueta} ${o.n}`);
+  it("lo elegido va y vuelve entero por la dirección; la ciudad inicial no se escribe y lo que no se reconoce no cuenta", () => {
+    expect(hrefLugares(CIUDAD_INICIAL)).toBe("/lugares");
+    expect(hrefLugares({ slug: "queretaro" }, TODO)).toBe("/lugares?ciudad=queretaro&tipo=foro&eventos=hoy&filtro=siguiendo");
+    expect(leer("ciudad=queretaro&tipo=foro&eventos=hoy&filtro=siguiendo")).toEqual(TODO);
+    expect(leer("tipo=castillo&eventos=ayer&filtro=todos")).toEqual(SIN_ELECCION);
+  });
+  it("lo puesto: un chip por cosa, y quitar uno deja lo demás", () => {
+    expect(puestosDeLugares(SIN_ELECCION)).toEqual([]);
+    expect(puestosDeLugares(TODO).map((p) => [p.etiqueta, p.sin])).toEqual([
+      ["Foro", { ...TODO, tipo: null }],
+      ["Con eventos hoy", { ...TODO, conEventos: null }],
+      ["Solo lo que sigo", { ...TODO, soloSigo: false }],
+    ]);
+  });
+  it("cada opción dice cuántos lugares da con lo demás puesto; tocar la puesta la quita y otra del mismo bloque la cambia", () => {
+    const o = opcionesDeLugares(conDias, { ...SIN_ELECCION, tipo: "foro" }, ["b", "c"], hoy, true);
+    expect([o.tipo, o.eventos, o.siguiendo].map(dice)).toEqual([["Museo 2", "Foro 2"], ["Esta semana 1", "Hoy 1"], ["Solo lo que sigo 1"]]);
+    expect(o.tipo.map((x) => [x.puesta, x.alTocar.tipo])).toEqual([[false, "museo"], [true, null]]);
+    for (const x of [...o.tipo, ...o.eventos, ...o.siguiendo].filter((x) => !x.puesta)) expect(filtrarPorEleccion(conDias, x.alTocar, ["b", "c"], hoy)).toHaveLength(x.n!);
+  });
+  it("sin sesión no se ofrece «Solo lo que sigo», y con un solo tipo de lugar no se ofrece el tipo", () => {
+    const porLlegar = opcionesDeLugares(conDias, { ...SIN_ELECCION, soloSigo: true }, null, hoy, true);
+    expect([...porLlegar.tipo, ...porLlegar.eventos].map((x) => x.n), "con «Solo lo que sigo» y los seguidos por llegar, cuántos da no se sabe: no es cero").toEqual([null, null, null, null]);
+    const o = opcionesDeLugares(conDias.filter((l) => l.tipo === "foro"), SIN_ELECCION, null, hoy, false);
+    expect([o.tipo, o.siguiendo]).toEqual([[], []]);
+  });
+  it("las opciones blancas junto a lo puesto: solo las que acortan la lista, y «Hoy» dice de qué", () => {
+    const blancas = (e: EleccionLugares) => dice(porElegirLugares(opcionesDeLugares(conDias, e, ["b", "c"], hoy, true), e, filtrarPorEleccion(conDias, e, ["b", "c"], hoy).length));
+    expect(blancas({ ...SIN_ELECCION, tipo: "foro" })).toEqual(["Con eventos esta semana 1", "Con eventos hoy 1", "Solo lo que sigo 1"]);
+    expect(blancas({ ...SIN_ELECCION, conEventos: "hoy" })).toEqual(["Museo 1", "Foro 1", "Solo lo que sigo 1"]);
+    expect(blancas({ ...SIN_ELECCION, tipo: "foro", conEventos: "hoy" })).toEqual([]);
   });
 });
 

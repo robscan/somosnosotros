@@ -206,13 +206,15 @@ export function HojaLote({
       onHecho?.();
     });
   }
-  /** La salida cuando la opción trae más de la cuenta: cerrar y dejar a la vista, con el foco, los chips de disciplina. */
+  /** La salida cuando la opción trae más de la cuenta: cerrar y dejar a la vista, con el foco, los chips de disciplina (o Filtros, si ya no queda
+   *  otra disciplina que elegir). */
   function filtrar() {
     onCerrar();
     setTimeout(() => {
-      const chips = document.querySelector<HTMLElement>(
-        "[aria-label='Filtrar por disciplina']",
-      );
+      const chips =
+        document.querySelector<HTMLElement>(
+          "[aria-label='Filtrar por disciplina']",
+        ) ?? document.querySelector<HTMLElement>("main > header + header");
       chips?.scrollIntoView({ block: "center" });
       chips
         ?.querySelector<HTMLElement>("a, button")

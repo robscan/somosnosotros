@@ -3,30 +3,26 @@ import {
   agruparPorDia,
   agruparPorPublicacion,
   buscarEventos,
-  conFiltros,
-  contarAgenda,
   corteNuevos,
   DIAS_NUEVOS,
   eventosNuevos,
+  exposicionesEnAgenda,
   filtrarAgenda,
   filtrosDeUrl,
-  filtrosPuestos,
   hrefAgenda,
   hrefInicio,
   LIMITE_NUEVOS,
   listarAgenda,
-  paraVisitarEnAgenda,
   SIN_FILTROS,
   sinSeguirSinSesion,
   textoDistancia,
-  textoVer,
   tituloPublicacion,
   type Cuanto,
   type EventoAgenda,
   type EventoBuscable,
   compararEventos,
 } from "./agenda";
-import { cuandoParaVisitar, textoHastaEl } from "./agendaPorClase";
+import { textoHastaEl } from "./agendaPorClase";
 import { distanciaKm } from "./geo";
 import { diasActivosCalendario } from "./calendario";
 import { claveDe, textoParte } from "./ocurrencias";
@@ -164,7 +160,7 @@ describe("Cuándo y Cuánto en la agenda (docs/rediseno/50, P5)", () => {
     const grupos = agruparPorDia([expo, sab], AHORA, "2026-09-19");
     expect(grupos.map((g) => [g.clave, g.titulo, g.eventos.map((e) => e.id)])).toEqual([["2026-09-19", "sáb 19 de sep", ["expo", "sab"]]]);
   });
-  it("listarAgenda: lo que dice cada botón «Ver N eventos» es lo que la lista trae con esos filtros", () => {
+  it("listarAgenda: cada filtro, solo o junto a otro", () => {
     // A las 19:00 y 20:00 del sábado 19 y a las 19:00 del domingo 20 (la ciudad va seis horas detrás de UTC).
     const jazz = evento({ id: "jazz", titulo: "Noche de jazz", inicio: "2026-09-20T01:00:00Z", lugar_id: "L1" });
     const cine = evento({ id: "cine", titulo: "Cine de barrio", inicio: "2026-09-20T02:00:00Z", precio: "$50" });
@@ -191,13 +187,11 @@ describe("Cuándo y Cuánto en la agenda (docs/rediseno/50, P5)", () => {
     expect(hrefAgenda({ ...SIN_FILTROS, cuando: { desde: "2026-10-03", hasta: "2026-10-03" } })).toBe("/agenda?desde=2026-10-03");
     expect(filtrosDeUrl({ desde: "2026-10-03", hasta: "2026-10-04", cuanto: "gratis,otro", filtro: "siguiendo" })).toEqual({ cuando: filtros.cuando, cuanto: ["gratis"], siguiendo: true });
     expect(filtrosDeUrl({ filtro: "cercanos", desde: "mañana" })).toEqual(SIN_FILTROS);
-    expect(filtrosPuestos(filtros)).toBe(2);
   });
-  it("«Solo lo que sigo» solo cuenta con sesión: sin ella, lo que llegue en la URL o en la memoria se ignora y lo demás se queda", () => {
+  it("«Solo lo que sigo» solo cuenta con sesión: sin ella, lo que llegue en la URL se ignora y lo demás se queda", () => {
     const puestos = { cuando: { desde: "2026-10-03", hasta: "2026-10-04" }, cuanto: ["gratis" as const], siguiendo: true };
     expect(sinSeguirSinSesion(puestos, true)).toBe(puestos);
     expect(sinSeguirSinSesion(puestos, false)).toEqual({ ...puestos, siguiendo: false });
-    expect(filtrosPuestos(sinSeguirSinSesion(puestos, false))).toBe(1);
     const sinSeguir = { ...puestos, siguiendo: false };
     expect(sinSeguirSinSesion(sinSeguir, false)).toBe(sinSeguir);
     expect(sinSeguirSinSesion(SIN_FILTROS, false)).toBe(SIN_FILTROS);
@@ -302,15 +296,14 @@ describe("Nuevos: lo publicado desde la última visita (docs/rediseno/23)", () =
       expect(listarAgenda(lista, { ...SIN_FILTROS, cuanto: ["gratis"] }, tope)).toHaveLength(LIMITE_NUEVOS);
       expect(listarAgenda(lista, SIN_FILTROS)).toHaveLength(25);
     });
-    it("una pieza por serie (OL-385): el tope y el número del botón cuentan piezas; 25 funciones de lo mismo son un renglón", () => {
+    it("una pieza por serie (OL-385): el tope cuenta piezas; 25 funciones de lo mismo son un renglón", () => {
       const funciones = Array.from({ length: 25 }, (_, i) => evento({ id: `f${i}`, titulo: "Las cosas extraordinarias", lugar_id: "teatro", inicio: new Date(Date.parse("2026-09-19T01:00:00Z") + i * 86400000).toISOString(), creado_en: new Date(HOY.getTime() - (i + 1) * 3600000).toISOString() }));
       const lista = { eventos: [...funciones, evento({ id: "suelto", inicio: "2026-09-20T01:00:00Z", creado_en: HOY.toISOString() })], seguidos: null, eventosSeguidos: [] };
       expect(listarAgenda(lista, SIN_FILTROS, tope).map((e) => e.id)).toEqual(["suelto", "f0"]);
-      expect(contarAgenda(lista, SIN_FILTROS, "2026-09-17", tope).renglones).toBe(2);
       // En Todos cada función es su renglón: ahí cada una es un día.
       expect(listarAgenda(lista, SIN_FILTROS)).toHaveLength(26);
     });
-    it("con un día elegido, la pestaña trae solo lo nuevo de ese día: lo que dice el botón «Ver N eventos»", () => {
+    it("con un día elegido, la pestaña trae solo lo nuevo de ese día", () => {
       expect(de({}, new Date("2026-09-17T00:00:00Z").getTime())).toEqual(["suyo", "hoy-pronto"]);
       expect(de({ cuando: { desde: "2026-10-08", hasta: "2026-10-08" } }, new Date("2026-09-17T00:00:00Z").getTime())).toEqual(["suyo"]);
       expect(de({ cuando: { desde: "2026-09-20", hasta: "2026-09-20" } }, new Date("2026-09-17T00:00:00Z").getTime())).toEqual([]);
@@ -321,12 +314,6 @@ describe("Nuevos: lo publicado desde la última visita (docs/rediseno/23)", () =
     expect(hrefAgenda(SIN_FILTROS, null, true)).toBe("/agenda?ver=nuevos");
     expect(hrefAgenda(SIN_FILTROS, "queretaro", true)).toBe("/agenda?ciudad=queretaro&ver=nuevos");
     expect(hrefAgenda({ ...SIN_FILTROS, cuanto: ["gratis"] }, "queretaro")).toBe("/agenda?ciudad=queretaro&cuanto=gratis");
-  });
-  it("hay filtros si hay Cuándo o algo en Filtros", () => {
-    expect(conFiltros(SIN_FILTROS)).toBe(false);
-    expect(conFiltros({ ...SIN_FILTROS, cuando: { desde: "2026-09-19", hasta: "2026-09-19" } })).toBe(true);
-    expect(conFiltros({ ...SIN_FILTROS, cuanto: ["gratis"] })).toBe(true);
-    expect(conFiltros({ ...SIN_FILTROS, siguiendo: true })).toBe(true);
   });
 });
 
@@ -381,7 +368,7 @@ describe("la agenda por día: cada día en que pasa algo (OL-320)", () => {
     expect(lista({ cuando: dia("2026-09-23") })).toEqual([]);
     expect(lista({ cuando: { desde: "2026-09-20", hasta: "2026-09-25" } }).map(claveDe)).toEqual(["festival:2026-09-20"]);
   });
-  it("«Ver N eventos» cuenta los renglones de la lista: lo que dice el botón es lo que se ve", () => {
+  it("se cuentan los renglones de la lista: cada sesión, la suya", () => {
     const f = { cuando: { desde: "2026-09-19", hasta: "2026-09-26" } };
     expect(lista(f)).toHaveLength(5);
     expect(lista({ ...f, cuanto: ["costo"] }).map((e) => e.id)).toEqual(["taller", "taller"]);
@@ -408,12 +395,11 @@ describe("la agenda por día: cada día en que pasa algo (OL-320)", () => {
   });
 });
 
-describe("«Para visitar» un día: también las exposiciones sin horario (OL-381)", () => {
+describe("las exposiciones de unos días: también las que no tienen horario (OL-381)", () => {
   // Las pruebas del founder (2026-10-12): con Cuándo en «Mañana», «Para visitar mañana» enseñaba 1 de 17 vigentes, porque solo DESIERTO (en
   // Aether, de lunes a viernes de 9:00 a 18:00) tiene horario. Datos con la forma de producción: cada exposición de su primer día a las 00:00 al
   // último a las 23:59 de la ciudad, y el horario ya resuelto (el suyo o el de su lugar; `[]` si ninguno).
-  const hoy = "2026-10-12"; // lunes
-  const ahora = new Date("2026-10-12T18:00:00Z");
+  const ahora = new Date("2026-10-12T18:00:00Z"); // lunes
   const manana = { ...SIN_FILTROS, cuando: dia("2026-10-13") }; // martes
   const expo = (id: string, titulo: string, inicio: string, fin: string, horario: { dias: number[]; abre: string; cierra: string }[]) =>
     evento({ id, titulo, inicio, fin, clase: "exposicion", horario: horario as EventoAgenda["horario"] });
@@ -424,21 +410,17 @@ describe("«Para visitar» un día: también las exposiciones sin horario (OL-38
   const datos = { eventos: [unaVezMas, sabatina, breve, desierto], seguidos: null, eventosSeguidos: [] };
   const ids = (l: { id: string }[] | undefined) => l?.map((e) => e.id);
 
-  it("mañana: primero la que abre con sus horas; luego las sin horario, la que cierra antes primero; la que se sabe cerrada, no", () => {
-    const visitar = paraVisitarEnAgenda(datos, manana, hoy);
-    expect(visitar?.dia).toBe("2026-10-13");
-    expect(ids(visitar?.exposiciones)).toEqual(["desierto", "breve", "una-vez-mas"]);
-    expect(visitar?.exposiciones.map((e) => cuandoParaVisitar(e, "2026-10-13"))).toEqual(["9:00 am–6:00 pm", "Horario por confirmar", "Horario por confirmar"]);
+  it("mañana: primero la que abre según su horario y luego las sin horario, la que cierra antes primero; la que se sabe cerrada, no", () => {
+    expect(ids(exposicionesEnAgenda(datos, manana))).toEqual(["desierto", "breve", "una-vez-mas"]);
     expect(textoHastaEl(unaVezMas, ahora)).toBe("hasta el sáb 14 de nov");
   });
   it("el sábado DESIERTO cierra (tiene horario) y Sabatina abre; las sin horario siguen", () => {
-    expect(ids(paraVisitarEnAgenda(datos, { ...SIN_FILTROS, cuando: dia("2026-10-17") }, hoy)?.exposiciones)).toEqual(["sabatina", "breve", "una-vez-mas"]);
+    expect(ids(exposicionesEnAgenda(datos, { ...SIN_FILTROS, cuando: dia("2026-10-17") }))).toEqual(["sabatina", "breve", "una-vez-mas"]);
   });
-  it("el «Ver N» de las hojas cuenta lo mismo que se enseña", () => {
-    for (const filtros of [SIN_FILTROS, manana, { ...SIN_FILTROS, cuando: dia("2026-10-17") }, { ...SIN_FILTROS, cuando: dia("2026-10-25") }]) {
-      const cuenta = contarAgenda(datos, filtros, hoy, undefined, ahora);
-      expect(cuenta.visitar).toBe(paraVisitarEnAgenda(datos, filtros, hoy)?.exposiciones.length);
-    }
-    expect(textoVer(contarAgenda(datos, manana, hoy, undefined, ahora))).toBe("Ver 3 exposiciones");
+  it("con varios días basta uno en que abra, y van por su cierre; si cierra todos, no sale", () => {
+    const entre = (desde: string, hasta: string) => ids(exposicionesEnAgenda(datos, { ...SIN_FILTROS, cuando: { desde, hasta } }));
+    expect(entre("2026-10-16", "2026-10-18")).toEqual(["breve", "una-vez-mas", "desierto", "sabatina"]); // el viernes abre una y el sábado la otra
+    expect(entre("2026-10-18", "2026-10-18")).toEqual(["breve", "una-vez-mas"]); // el domingo cierran las dos
+    expect(entre("2026-11-15", "2026-11-22")).toEqual(["sabatina"]); // DESIERTO ya cerró: su último día fue el 15, domingo
   });
 });

@@ -6,29 +6,32 @@ import ListaLugares from "@/components/ListaLugares";
 import { useMemoriaPantalla } from "@/components/MemoriaPantalla";
 import { useUbicacionFresca } from "@/components/useUbicacionFresca";
 import Mapa from "@/components/Mapa";
+import { SinResultados, useQuitarTodo } from "@/components/Resultados";
 import PantallaConAviso from "@/components/useCanalDeListas";
 import { useResuelta } from "@/components/useResuelta";
 import type { AvisosLista } from "@/components/useSeguirEnLista";
 import Aviso from "@/components/ui/Aviso";
 import Boton from "@/components/ui/Boton";
 import BotonIcono from "@/components/ui/BotonIcono";
-import Cabecera from "@/components/ui/Cabecera";
-import { EsqueletoCaja } from "@/components/ui/Esqueleto";
+import { EsqueletoCaja, EsqueletoLinea, EsqueletoRenglones } from "@/components/ui/Esqueleto";
 import { IconoEncuadrar, IconoUbicacion } from "@/components/ui/Iconos";
 import MenuOpciones from "@/components/ui/MenuOpciones";
 import comun from "@/components/Lista.module.css";
+import esqueleto from "@/components/ListaEsqueleto.module.css";
 import { enlaceDeAlta } from "@/lib/armazon";
-import { CIUDAD_INICIAL, type Ciudad, type CiudadConDatos } from "@/lib/ciudad";
+import type { Ciudad, CiudadConDatos } from "@/lib/ciudad";
 import type { Destacado } from "@/lib/destacados";
-import { agruparLugares, eleccionesPuestas, etiquetaTipo, filtrarPorEleccion, lugaresAEncuadrar, lugaresEncuadreInicial, ORDENES_LUGARES, ordenarLugares, ordenEfectivo, puntoDeCercania, SIN_CERCANOS, TIPOS, type ConEventos, type EleccionLugares, type LugarLista, type OrdenLugares } from "@/lib/lugares";
+import { contarCon, type Filtros, type Nombres } from "@/lib/filtros";
+import { agruparLugares, eleccionDeUrl, filtrarPorEleccion, hrefLugares, lugaresAEncuadrar, lugaresEncuadreInicial, ORDENES_LUGARES, ordenarLugares, ordenEfectivo, puestosDeLugares, puntoDeCercania, SIN_CERCANOS, SIN_ELECCION, type EleccionLugares, type LugarLista, type OrdenLugares } from "@/lib/lugares";
 import { avisoDeUbicacion, leerUbicacionCercana, permisoConcedido, type EstadoGeo } from "@/lib/ubicacion";
+import CabeceraLugares from "./CabeceraLugares";
 import FichaHoja, { type PiezasFicha } from "./FichaHoja";
-import FilaLugares from "./FilaLugares";
 import HojaLugares, { type DondeEstaba, type EstadoHoja, type Manejo } from "./HojaLugares";
 import styles from "./lugares.module.css";
 
 /** A dónde lleva «Registrar un lugar» cuando la ciudad no tiene ninguno. */
 const ALTA_DE_LUGAR = enlaceDeAlta("lugar", null).href;
+const LUGARES: Nombres = ["lugar", "lugares"];
 
 type Punto = { lat: number; lng: number };
 type Encuadre = { puntos: Punto[]; vez: number };
@@ -68,26 +71,11 @@ type Props = {
   abrirFicha: (idOSlug: string) => Promise<PiezasFicha | null>;
 };
 
-/** Lo que Lugares recuerda de la pantalla al salir de ella (a una ficha, a otra pestaña) y repone al volver; `orden`, el que se eligió en el
- *  desplegable (null: ninguno, el de la ubicación). */
-type Memoria = { conEventos: ConEventos | null; soloSigo: boolean; orden?: OrdenLugares | null; hoja: DondeEstaba & { ficha: string | null } };
+/** Lo que Lugares recuerda de la pantalla al salir de ella (a una ficha, a otra pestaña) y repone al volver (los filtros los trae la dirección);
+ *  `orden`, el que se eligió en el desplegable (null: ninguno, el de la ubicación). */
+type Memoria = { orden?: OrdenLugares | null; hoja: DondeEstaba & { ficha: string | null } };
 
 const esOrden = (v: unknown): v is OrdenLugares => ORDENES_LUGARES.some((o) => o.clave === v);
-
-/** El tipo que trae la URL (`?tipo=`): solo vale si existe. */
-function tipoDeLaUrl(params: { get(nombre: string): string | null }): string | null {
-  const tipo = params.get("tipo");
-  return tipo && TIPOS.some((t) => t.valor === tipo) ? tipo : null;
-}
-
-/** La dirección de Lugares con lo que vive en la URL: la ciudad (si no es la inicial) y el tipo. */
-function hrefLugares(ciudad: Ciudad, tipo: string | null): string {
-  const consulta = new URLSearchParams();
-  if (ciudad.slug !== CIUDAD_INICIAL.slug) consulta.set("ciudad", ciudad.slug);
-  if (tipo) consulta.set("tipo", tipo);
-  const texto = consulta.toString();
-  return texto ? `/lugares?${texto}` : "/lugares";
-}
 
 /** Los cinco lugares más cercanos a un punto (y el punto): lo que encuadra el botón de ubicación. */
 function encuadreCercanosDe(lugares: LugarLista[], p: Punto): Punto[] {
@@ -96,25 +84,14 @@ function encuadreCercanosDe(lugares: LugarLista[], p: Punto): Punto[] {
 
 /**
  * Lugares: el mapa a toda la altura que deja la fila de contexto y, sobre él, la hoja con la lista de lugares y, al tocar un pin
- * o un renglón, la ficha del lugar dentro de la hoja (docs/rediseno/50, P5b; decisiones 31 a 36 y 58 del founder). La fila lleva la
+ * o un renglón, la ficha del lugar dentro de la hoja (docs/rediseno/50, P5b; decisiones 31 a 36 y 58 del founder). La cabecera lleva la
  * ciudad y Filtros (tipo, con eventos y, con sesión, lo que sigo); buscar es la lupa de la barra de la app (`app/buscar`), que desde aquí vuelve
- * con la ficha de un lugar ya abierta (`fichaInicial`). «Mi ubicación» pide la ubicación al tocarla, no la guarda: centra en el punto azul y ordena la lista por cercanía. Al elegir
- * algo en Filtros, quitar un chip o cambiar de ciudad, la hoja responde: recogida sube a asoma (asoma o llena se quedan), la cantidad dice lo que quedó y
- * el mapa encuadra los lugares que quedan, sin moverse si no cambió nada (docs/rediseno/50, decisión del founder del 2026-09-30). Decisiones
- * en docs/rediseno/06-lugares-flujo-y-estados.md y docs/rediseno/prototipos/restructura-ui.html.
+ * con la ficha de un lugar ya abierta (`fichaInicial`). «Mi ubicación» pide la ubicación al tocarla, no la guarda: centra en el punto azul y ordena la lista por cercanía. Al poner
+ * o quitar un filtro o cambiar de ciudad, la hoja responde: recogida sube a asoma (asoma o llena se quedan), la lista empieza desde arriba, la cantidad
+ * dice lo que quedó y el mapa encuadra los lugares que quedan, sin moverse si no cambió nada (docs/rediseno/50, decisión del founder del 2026-09-30).
+ * Decisiones en docs/rediseno/06-lugares-flujo-y-estados.md y docs/rediseno/prototipos/restructura-ui.html.
  */
 export default function VistaLugares({ lugares, ciudad, ciudades, extras, fichaInicial, hoy, abrirFicha }: Props) {
-  // El tipo se elige aquí, sin pedirle nada al servidor (la lista de la ciudad ya está en el teléfono): la lista y el mapa cambian al
-  // instante y la URL lo refleja para poder compartirlo. Si la URL trae otro por su cuenta (otra ciudad, Atrás), el tipo la sigue.
-  const tipoDeUrl = tipoDeLaUrl(useSearchParams());
-  const [tipo, setTipo] = useState(tipoDeUrl);
-  const [tipoVisto, setTipoVisto] = useState(tipoDeUrl);
-  if (tipoDeUrl !== tipoVisto) {
-    setTipoVisto(tipoDeUrl);
-    setTipo(tipoDeUrl);
-  }
-  const [conEventos, setConEventos] = useState<ConEventos | null>(null);
-  const [soloSigo, setSoloSigo] = useState(false);
   const [puntoPedido, setPunto] = useState<Punto | null>(null);
   // Con el permiso ya concedido (o tras el primer toque en «Mi ubicación») el orden y el punto azul siguen a la ubicación al día, que se relee sola
   // al abrir y al volver; sin permiso ni toque, nada. No mueve la cámara ni toca el historial: solo reordena la lista.
@@ -156,10 +133,16 @@ export default function VistaLugares({ lugares, ciudad, ciudades, extras, fichaI
   // mapa y la hoja se vayan y vuelvan.
   const extra = useResuelta(extras);
   const seguidos = extra?.seguidos ?? null;
-  // «Solo lo que sigo» existe solo con sesión, que se sabe cuando llega lo diferido: sin ella, un valor de la memoria de pantalla no cuenta.
-  // Mientras llega se deja como esté, para que el chip de quien sí tiene sesión no aparezca tarde.
+  // Lo elegido se lee de la dirección en cada cambio (OL-550), sin pedirle nada al servidor: la lista de la ciudad ya está en el teléfono.
+  // «Solo lo que sigo» existe solo con sesión, que se sabe cuando llega lo diferido: sin ella, el de un enlace no cuenta. Mientras llega se deja como
+  // esté, para que el chip de quien sí tiene sesión no aparezca tarde.
+  const params = useSearchParams();
   const conSesion = extra?.conSesion;
-  const eleccion = useMemo<EleccionLugares>(() => ({ tipo, conEventos, soloSigo: soloSigo && conSesion !== false }), [tipo, conEventos, soloSigo, conSesion]);
+  const eleccion = useMemo<EleccionLugares>(() => {
+    const e = eleccionDeUrl(params);
+    return conSesion === false ? { ...e, soloSigo: false } : e;
+  }, [params, conSesion]);
+  const filtros: Filtros<EleccionLugares> = { valor: eleccion, vacio: SIN_ELECCION, puestos: puestosDeLugares(eleccion), onCambiar: (e) => window.history.replaceState(null, "", hrefLugares(ciudad, e)) };
   // Lo que dejan pasar los filtros: lo que enseñan el mapa y la lista.
   const visibles = useMemo(() => filtrarPorEleccion(lugares, eleccion, seguidos, hoy), [lugares, eleccion, seguidos, hoy]);
   const abierta = ficha && lugares.some((l) => l.id === ficha.lugar.id) ? ficha : null;
@@ -209,18 +192,6 @@ export default function VistaLugares({ lugares, ciudad, ciudades, extras, fichaI
     if (abierta) return; // con la ficha a la vista la lista no se ve y la cámara es de la ficha
     porEncuadrar.current = puntos; // la cámara va en cuanto la hoja avise cuánto tapa: ya subió a asoma si estaba recogida
     hojaRef.current?.mostrarLista();
-  }
-  /** Lo que se elige en Filtros: todo se queda en el teléfono; el tipo, además, en la URL (se comparte y sobrevive al volver atrás). */
-  function cambiar(nueva: EleccionLugares) {
-    setConEventos(nueva.conEventos);
-    setSoloSigo(nueva.soloSigo);
-    if (nueva.tipo !== tipo) {
-      setTipo(nueva.tipo);
-      window.history.replaceState(null, "", hrefLugares(ciudad, nueva.tipo));
-    }
-    const quedan = filtrarPorEleccion(lugares, nueva, seguidos, hoy);
-    // Con lo mismo a la vista, la cámara se queda donde está.
-    mostrarResultado(quedan.length === visibles.length && quedan.every((l, i) => l.id === visibles[i].id) ? null : quedan);
   }
   function pedirUbicacion() {
     setGeo("pidiendo");
@@ -272,10 +243,8 @@ export default function VistaLugares({ lugares, ciudad, ciudades, extras, fichaI
       .finally(() => setPidiendoCercanos(false));
   }
 
-  // Al volver de una ficha o de otra pestaña: los filtros, la ficha abierta y la hoja donde estaba (altura y desplazamiento).
-  useMemoriaPantalla<Memoria>("lugares", { conEventos, soloSigo, orden: ordenElegido, hoja: { ficha: abierta?.lugar.slug || abierta?.lugar.id || null, detente: hoja.detente, y: hoja.y } }, (r) => {
-    setConEventos(r.conEventos === "hoy" || r.conEventos === "semana" ? r.conEventos : null);
-    setSoloSigo(!!r.soloSigo);
+  // Al volver de una ficha o de otra pestaña: el orden, la ficha abierta y la hoja donde estaba (altura y desplazamiento).
+  useMemoriaPantalla<Memoria>("lugares", { orden: ordenElegido, hoja: { ficha: abierta?.lugar.slug || abierta?.lugar.id || null, detente: hoja.detente, y: hoja.y } }, (r) => {
     setOrdenElegido(esOrden(r.orden) ? r.orden : null);
     if (!r.hoja) return;
     setRestaurar({ detente: r.hoja.detente, y: r.hoja.y });
@@ -283,12 +252,17 @@ export default function VistaLugares({ lugares, ciudad, ciudades, extras, fichaI
     if (lugar) abrir(lugar, false);
   });
 
-  // Al cambiar de ciudad la pantalla sigue montada (la URL trae otros lugares): la hoja y el mapa responden como ante un filtro.
-  const ciudadVista = useRef(ciudad.slug);
-  useEffect(() => {
-    if (ciudadVista.current === ciudad.slug) return;
-    ciudadVista.current = ciudad.slug;
-    mostrarResultado(visibles);
+  // La hoja y el mapa responden a lo que cambió en la dirección —un filtro u otra ciudad—, venga de un toque, de la pestaña, de un enlace o de Atrás:
+  // por eso se mira aquí y no al tocar. Con lo mismo a la vista, la cámara se queda donde está. Va antes de pintar: con la lista bajada, un cuadro con la
+  // cabecera ya más alta y la hoja aún sin volver arriba se contaba como seguir bajando, y la barra se escondía sobre una lista que empieza.
+  const direccion = hrefLugares(ciudad, eleccion);
+  const vista = useRef({ direccion, visibles });
+  useLayoutEffect(() => {
+    const antes = vista.current;
+    vista.current = { direccion, visibles };
+    if (antes.direccion === direccion) return;
+    const lasMismas = visibles.length === antes.visibles.length && visibles.every((l, i) => l.id === antes.visibles[i].id);
+    mostrarResultado(lasMismas ? null : visibles);
   });
 
   // Buscar, desde Lugares, llega con `?lugar=`: se piden las piezas de la ficha que ya está abierta y la URL suelta el parámetro (que no se
@@ -296,7 +270,7 @@ export default function VistaLugares({ lugares, ciudad, ciudades, extras, fichaI
   useEffect(() => {
     if (!inicial) return;
     pedirPiezas(inicial, null);
-    window.history.replaceState(null, "", hrefLugares(ciudad, tipo));
+    window.history.replaceState(null, "", direccion);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al montar
   }, []);
 
@@ -305,17 +279,15 @@ export default function VistaLugares({ lugares, ciudad, ciudades, extras, fichaI
   return (
     <PantallaConAviso>
       <main className={styles.lugares}>
-        <Cabecera
-          contexto={<FilaLugares ciudad={ciudad} ciudades={ciudades} hrefDeCiudad={(c) => hrefLugares(c, null)} lugares={lugares} hoy={hoy} seguidos={seguidos} conSesion={!!conSesion} valor={eleccion} onCambiar={cambiar} />}
-          volverArriba={{ lejos, volver: () => hojaRef.current?.irA("llena") }}
-        />
+        <CabeceraLugares ciudad={ciudad} ciudades={ciudades} lugares={lugares} total={visibles.length} hoy={hoy} seguidos={seguidos} conSesion={!!conSesion} filtros={filtros} volverArriba={{ lejos, volver: () => hojaRef.current?.irA("llena") }} />
         {/* La lista pública sale desde el servidor; solo el mapa y las acciones esperan la consulta diferida (OL-279). */}
         <CuerpoLugares
           extra={extra}
           lugares={lugares}
           visibles={visibles}
           ciudad={ciudad}
-          eleccion={eleccion}
+          filtros={filtros}
+          hoy={hoy}
           punto={punto}
           orden={orden}
           onOrden={elegirOrden}
@@ -343,20 +315,13 @@ export default function VistaLugares({ lugares, ciudad, ciudades, extras, fichaI
   );
 }
 
-/** Por qué no hay ningún lugar que ver, cuando la ciudad sí tiene (los filtros no dejan pasar ninguno). */
-function porQueNoHay({ tipo, conEventos, soloSigo }: EleccionLugares): string {
-  if (conEventos) return `Ningún lugar tiene eventos ${conEventos === "hoy" ? "hoy" : "esta semana"}.`;
-  if (soloSigo) return "Todavía no sigues ningún lugar.";
-  if (tipo) return `Todavía no hay lugares de tipo ${etiquetaTipo(tipo).toLowerCase()}.`;
-  return "Ningún lugar coincide con lo que elegiste.";
-}
-
 type PropsCuerpo = {
   extra: ExtrasLugares | null;
   lugares: LugarLista[];
   visibles: LugarLista[];
   ciudad: Ciudad;
-  eleccion: EleccionLugares;
+  filtros: Filtros<EleccionLugares>;
+  hoy: string;
   punto: Punto | null;
   /** Cómo va la lista (OL-400) y el desplegable que lo cambia. */
   orden: OrdenLugares;
@@ -391,14 +356,17 @@ type PropsCuerpo = {
  * filtros, la ubicación pedida, la ficha abierta) llega como prop desde el componente de arriba, que es el dueño
  * de ese estado.
  */
-function CuerpoLugares({ extra, lugares, visibles, ciudad, eleccion, punto, orden, onOrden, pidiendoCercanos, sinCercanos, vez, encuadre, tapaAbajo, notaGeo, geoPidiendo, onCerrarGeo, onUbicacion, onEncuadrar, ficha, entrada, onAbrir, onCerrarFicha, restaurar, alAsentar, alLejos, hojaRef }: PropsCuerpo) {
+function CuerpoLugares({ extra, lugares, visibles, ciudad, filtros, hoy, punto, orden, onOrden, pidiendoCercanos, sinCercanos, vez, encuadre, tapaAbajo, notaGeo, geoPidiendo, onCerrarGeo, onUbicacion, onEncuadrar, ficha, entrada, onAbrir, onCerrarFicha, restaurar, alAsentar, alLejos, hojaRef }: PropsCuerpo) {
   const { grupos, km } = useMemo(() => agruparLugares(visibles, punto, orden), [visibles, punto, orden]);
   const enTira = useMemo(() => extra?.destacados.map((d) => d.id) ?? [], [extra?.destacados]);
-  const cantidad = visibles.length === 1 ? "1 lugar" : `${visibles.length} lugares`;
+  // Con «Solo lo que sigo», cuáles quedan se sabe cuando llega lo diferido: mientras, la hoja lo espera en gris y no dice que no hay ninguno.
+  const porLlegar = filtros.valor.soloSigo && !extra;
   // «Encuadrar los lugares» sale cuando ninguno de los lugares (con una ficha abierta, el suyo) queda en lo que se ve del mapa, y los trae de vuelta.
   const [fuera, setFuera] = useState(false);
   const conEncuadrar = fuera && (ficha !== null || visibles.length > 0);
-  const encuadrarLosLugares = () => onEncuadrar(lugaresAEncuadrar({ ficha: ficha?.lugar ?? null, hayFiltros: eleccionesPuestas(eleccion) > 0, visibles, destacados: enTira, centro: ciudad.centro }));
+  const quitarTodo = useQuitarTodo(filtros);
+  const conQuitarTodo = filtros.puestos.length > 1;
+  const encuadrarLosLugares = () => onEncuadrar(lugaresAEncuadrar({ ficha: ficha?.lugar ?? null, hayFiltros: filtros.puestos.length > 0, visibles, destacados: enTira, centro: ciudad.centro }));
 
   return (
     <>
@@ -416,8 +384,19 @@ function CuerpoLugares({ extra, lugares, visibles, ciudad, eleccion, punto, orde
       </div>
       <HojaLugares
         ref={hojaRef}
-        resumen={visibles.length === 0 ? "Ningún lugar" : cantidad}
-        orden={visibles.length > 0 && <MenuOpciones className={styles.orden} etiqueta="Orden de la lista" opciones={ORDENES_LUGARES} valor={orden} onElegir={onOrden} ocupado={pidiendoCercanos} />}
+        resumen={porLlegar ? <EsqueletoLinea muestra="25 lugares" /> : visibles.length === 0 ? "Ningún lugar" : contarCon(visibles.length, LUGARES)}
+        mandos={
+          visibles.length > 0 && (
+            <>
+              {conQuitarTodo && (
+                <Boton variante="texto" ancho="contenido" className={styles.quitarTodo} onClick={quitarTodo}>
+                  Quitar todo
+                </Boton>
+              )}
+              <MenuOpciones className={styles.orden} etiqueta="Orden de la lista" opciones={ORDENES_LUGARES} corto={conQuitarTodo} valor={orden} onElegir={onOrden} ocupado={pidiendoCercanos} />
+            </>
+          )
+        }
         ficha={ficha && <FichaHoja key={ficha.lugar.id} lugar={ficha.lugar} piezas={ficha.piezas} onCerrar={onCerrarFicha} />}
         entrada={entrada}
         desde={restaurar}
@@ -425,7 +404,11 @@ function CuerpoLugares({ extra, lugares, visibles, ciudad, eleccion, punto, orde
         alLejos={alLejos}
       >
         {sinCercanos && visibles.length > 0 && <p className={styles.sinCercanos}>{SIN_CERCANOS}</p>}
-        {grupos.length > 0 ? (
+        {porLlegar ? (
+          <div className={esqueleto.lista}>
+            <EsqueletoRenglones cantidad={6} />
+          </div>
+        ) : grupos.length > 0 ? (
           <ListaLugares grupos={grupos} km={km} seguidos={extra?.seguidos ?? null} avisos={extra?.avisos ?? null} accionesPendientes={!extra} alAbrir={extra ? onAbrir : undefined} />
         ) : lugares.length === 0 ? (
           <section className={comun.vacio}>
@@ -438,7 +421,13 @@ function CuerpoLugares({ extra, lugares, visibles, ciudad, eleccion, punto, orde
             )}
           </section>
         ) : (
-          <p className={styles.nada}>{porQueNoHay(eleccion)}</p>
+          <SinResultados
+            sinTitulo
+            filtros={filtros}
+            contar={(e) => filtrarPorEleccion(lugares, e, extra?.seguidos ?? null, hoy).length}
+            nombres={LUGARES}
+            nota={filtros.valor.soloSigo && extra && !extra.seguidos?.length ? "Todavía no sigues ningún lugar." : null}
+          />
         )}
       </HojaLugares>
     </>

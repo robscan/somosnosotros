@@ -2,7 +2,8 @@
  *  front, en Chrome real a 390×844 y con toques reales (clics de ratón por coordenadas). El chip de la ciudad abre la hoja de ciudades con «Todas
  *  las ciudades» arriba, cada ciudad con su cuenta y ✓ en la elegida y, en Personas, «Sin ciudad» al final; elegir reemplaza la entrada (filtrar
  *  no es navegar), guarda la ciudad en la galleta de sesión y vuelve a la primera página; «Todas» la borra. Con más de 8 ciudades, el campo con su
- *  ✕. Filtros abre `ui/HojaFiltros` con cada filtro y su cuenta; el botón dice cuántos da y solo él aplica; el filtro puesto sale con su ✕.
+ *  ✕. Filtros abre `ui/HojaFiltros` con cada filtro y cuántos da (el de 0, apagado); un toque lo aplica y cierra, y el puesto va en su propia fila con
+ *  su ✕ (OL-550). Y la lista vacía (`VacioLista`): por qué no hay nada y el botón que quita el filtro, con cuánto aparece.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
 import { after, before, test } from "node:test";
@@ -41,14 +42,15 @@ before(async () => {
       loader: "tsx",
       contents: `
       import React from 'react';import {createRoot} from 'react-dom/client';
-      import CabeceraLista from './src/app/admin/CabeceraLista';import './src/app/globals.css';
+      import CabeceraLista from './src/app/admin/CabeceraLista';import VacioLista from './src/app/admin/VacioLista';import './src/app/globals.css';
       const p = new URLSearchParams(location.search);
       window.qa = { push: [], replace: [] };
       const seccion = p.get('seccion') ?? 'lugares';
       const lista = { q: p.get('q'), filtro: p.get('filtro') ?? (seccion === 'personas' ? 'todas' : 'todos'), n: 60, ciudad: p.get('ciudad') };
-      const conteos = seccion === 'personas' ? { todas: 182, nuevas: 11, sin_entrar: 52, administracion: 2 } : { todos: 38, destacados: 1, ocultos: 0, sin_fecha: 9, sin_foto: 3, catalogo: 0 };
+      const conteos = p.has('sinCuentas') ? null : seccion === 'personas' ? { todas: 182, nuevas: 11, sin_entrar: 52, administracion: 2 } : { todos: 38, destacados: 1, ocultos: 0, sin_fecha: 9, sin_foto: 3, catalogo: 0 };
       const ciudades = seccion === 'personas' ? ${JSON.stringify(PERSONAS)} : p.has('muchas') ? ${JSON.stringify(MUCHAS)} : ${JSON.stringify(CIUDADES)};
       createRoot(document.getElementById('root')).render(<CabeceraLista seccion={seccion} lista={lista} conteos={conteos} ciudades={ciudades} />);
+      if (p.has('vacia')) createRoot(document.getElementById('vacia')).render(<VacioLista seccion={seccion} lista={lista} conteos={conteos} />);
     `,
     },
     plugins: [{
@@ -60,7 +62,7 @@ before(async () => {
     }],
   });
   const assets = new Map([
-    ["/", ["text/html", '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><style>:root{--fuente-bricolage:Arial}</style><div id="root"></div><script src="/app.js"></script>']],
+    ["/", ["text/html", '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><style>:root{--fuente-bricolage:Arial}</style><div id="root"></div><main id="vacia"></main><script src="/app.js"></script>']],
     ["/app.js", ["text/javascript", await readFile(join(dir, "app.js"))]],
     ["/app.css", ["text/css", await readFile(join(dir, "app.css"))]],
   ]);
@@ -152,30 +154,64 @@ test("Personas: «Sin ciudad» al final de la hoja", async () => {
   await context.close();
 });
 
-test("Filtros: cada filtro con su cuenta, el botón dice cuántos y solo él aplica; lo puesto sale con su ✕", async () => {
+const dicen = async (zona) => (await zona.getByRole("button").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+
+test("Filtros: cada uno dice cuántos da y el de 0 va apagado; un toque lo aplica y cierra, y cerrar sin tocar no cambia nada", async () => {
   const { context, page } = await abrir("?ciudad=ciudad-de-mexico");
+  assert.equal(await page.locator("header > div").count(), 1, "sin nada puesto, una sola fila");
   await toca(page, page.getByRole("button", { name: "Filtros" }));
   const hoja = page.getByRole("dialog", { name: "Filtros" });
-  assert.deepEqual(await hoja.getByRole("group", { name: "Mostrar" }).getByRole("button").allTextContents(), ["Todos38", "Destacados1", "Ocultos0", "Sin fecha próxima9", "Sin foto3", "Del catálogo0"]);
-  await toca(page, hoja.getByRole("button", { name: /^Sin foto/ }));
-  assert.equal(await hoja.getByRole("button", { name: "Ver 3 lugares" }).count(), 1);
-  await toca(page, hoja.getByRole("button", { name: /^Ocultos/ }));
-  assert.ok(await hoja.getByRole("button", { name: "Sin lugares" }).isDisabled(), "sin nada que ver, el botón se apaga y dice por qué");
+  const opciones = hoja.getByRole("group", { name: "Filtros" });
+  assert.deepEqual(await dicen(opciones), ["Destacados 1", "Ocultos 0", "Sin fecha próxima 9", "Sin foto 3", "Del catálogo 0"], "«Todos» no es una opción: es quitar la que haya");
+  assert.deepEqual(await opciones.locator("button:disabled").allInnerTexts().then((x) => x.map((y) => y.replace(/\s+/g, " "))), ["Ocultos 0", "Del catálogo 0"]);
   await page.keyboard.press("Escape");
-  assert.equal(await page.evaluate(() => window.qa.replace.length), 0, "cerrar no aplica nada");
+  await hoja.waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => window.qa.replace.length), 0);
   await toca(page, page.getByRole("button", { name: "Filtros" }));
   await toca(page, hoja.getByRole("button", { name: /^Sin fecha/ }));
-  await toca(page, hoja.getByRole("button", { name: "Ver 9 lugares" }));
+  await hoja.waitFor({ state: "detached" });
   assert.deepEqual(await ultimo(page), ["/admin/lugares?filtro=sin_fecha&ciudad=ciudad-de-mexico", { scroll: false }]);
   await context.close();
-  const otra = await abrir("?filtro=sin_foto");
-  const quitar = otra.page.getByRole("button", { name: "Quitar Sin foto" });
-  await quitar.waitFor();
-  // La fila se desliza de lado: el filtro puesto queda tras «Todas las ciudades» y Filtros; se desliza hasta él antes de tocarlo.
-  await quitar.scrollIntoViewIfNeeded();
-  await otra.page.waitForTimeout(300);
-  await toca(otra.page, quitar);
-  await otra.page.waitForFunction(() => window.qa.replace.length > 0);
-  assert.deepEqual(await ultimo(otra.page), ["/admin/lugares", { scroll: false }], "la ✕ quita el filtro");
-  await otra.context.close();
+});
+
+test("el filtro puesto va en su propia fila con su ✕; en la hoja, tocar el puesto lo quita y otro lo cambia", async () => {
+  const { context, page } = await abrir("?filtro=sin_foto");
+  const quitar = page.locator("header > div").nth(1).getByRole("button", { name: "Quitar Sin foto" });
+  await toca(page, quitar);
+  await page.waitForFunction(() => window.qa.replace.length === 1);
+  assert.deepEqual(await ultimo(page), ["/admin/lugares", { scroll: false }]);
+  await toca(page, page.getByRole("button", { name: "Filtros" }));
+  const hoja = page.getByRole("dialog", { name: "Filtros" });
+  await toca(page, hoja.getByRole("button", { name: /^Destacados/ }));
+  assert.deepEqual(await ultimo(page), ["/admin/lugares?filtro=destacados", { scroll: false }]);
+  await toca(page, page.getByRole("button", { name: "Filtros" }));
+  await toca(page, hoja.getByRole("button", { name: "Quitar Sin foto" }));
+  await hoja.waitFor({ state: "detached" });
+  assert.deepEqual(await ultimo(page), ["/admin/lugares", { scroll: false }]);
+  await context.close();
+});
+
+test("si no se sabe cuántos da cada uno (con una búsqueda), van sin número y ninguno se apaga", async () => {
+  const { context, page } = await abrir("?q=museo&sinCuentas");
+  await toca(page, page.getByRole("button", { name: "Filtros" }));
+  const hoja = page.getByRole("dialog", { name: "Filtros" });
+  assert.deepEqual(await dicen(hoja.getByRole("group", { name: "Filtros" })), ["Destacados", "Ocultos", "Sin fecha próxima", "Sin foto", "Del catálogo"]);
+  assert.equal(await hoja.locator("button:disabled").count(), 0);
+  await toca(page, hoja.getByRole("button", { name: "Ocultos" }));
+  assert.deepEqual(await ultimo(page), ["/admin/lugares?q=museo&filtro=ocultos", { scroll: false }], "conserva la búsqueda");
+  await context.close();
+});
+
+test("la lista vacía dice por qué y quita el filtro ahí mismo, con cuánto aparece", async () => {
+  const salida = async (consulta) => {
+    const { context, page } = await abrir(consulta);
+    const enlace = page.locator("#vacia a");
+    await page.locator("#vacia p").waitFor();
+    const dice = (await enlace.count()) ? [await enlace.innerText(), await enlace.getAttribute("href")] : null;
+    await context.close();
+    return dice;
+  };
+  assert.deepEqual(await salida("?vacia&filtro=ocultos&ciudad=oaxaca"), ["Quitar Ocultos · 38 lugares", "/admin/lugares?ciudad=oaxaca"]);
+  assert.deepEqual(await salida("?vacia&filtro=ocultos&q=museo&sinCuentas"), ["Quitar Ocultos", "/admin/lugares?q=museo"], "sin saber cuántos, sin número");
+  assert.equal(await salida("?vacia&q=museo"), null, "sin filtro no hay qué quitar");
 });

@@ -1,11 +1,12 @@
-import { entraEnQue, esExposicion, marcosDe, paraVisitarEseDia, porCierre, queDe, QUES, visitaEnRango, type Que } from "./agendaPorClase";
+import { abreEnRango, entraEnQue, esExposicion, marcosDe, paraVisitarEseDia, porCierre, queDe, QUES, type Que } from "./agendaPorClase";
 import { ocupaRango } from "./calendario";
 import type { Agenda } from "./cargarAgenda";
 import { cuandoDeUrl, etiquetaCuando, type Cuando } from "./cuando";
 import type { Clase, EventoResumen } from "./eventos";
 import type { Franja } from "./horarioLugar";
-import { claseDeCosto, nombreSitio, type ClaseDeCosto } from "./eventos";
+import { costoOpcional, costoSabido, nombreSitio, type ClaseDeCosto } from "./eventos";
 import { diaCorto, diaLocal, localAIso, ZONA_INICIAL } from "./fechas";
+import type { Puesto } from "./filtros";
 import { compararNombres, normalizarNombre } from "./lugares";
 import { ocurrenciasDeLista, type DatosOcurrencia } from "./ocurrencias";
 import { agruparSeries, cabezaDe, type Pieza } from "./series";
@@ -26,6 +27,8 @@ export type EventoAgenda = EventoResumen & {
   evento_padre_id?: string | null;
   /** Solo en una exposición: el acto puntual que la inaugura (OL-379). La fila «Ahora» busca su hora entre los eventos cargados. */
   inaugura_id?: string | null;
+  /** Es el acto que inaugura una exposición de la misma lista: su costo se puede dejar vacío, y entonces no se sabe (`costoOpcional`). */
+  inauguracion?: boolean;
   /** Solo en una exposición: el horario que vale (el suyo o, sin él, el de su lugar; `horarioEfectivo`). Vacío es «Horario por confirmar»; sin la
    *  propiedad, no se cargó y no se dice nada del horario. */
   horario?: Franja[];
@@ -172,14 +175,17 @@ export function textoDistancia(km: number): string {
   return `a ${km < 10 ? km.toFixed(1).replace(".0", "") : Math.round(km)} km`;
 }
 
-/** Cuánto cuesta (la hoja Filtros): las tres clases de `claseDeCosto`, que juntas cubren todos los eventos. */
+/** Cuánto cuesta (la hoja Filtros). Lo que nadie dijo cuánto cuesta no entra en ninguna (`costoSabido`): sale sin este filtro. */
 export type Cuanto = ClaseDeCosto;
 export const CUANTOS: { clave: Cuanto; etiqueta: string }[] = [
   { clave: "gratis", etiqueta: "Gratis" },
   { clave: "cooperacion", etiqueta: "Cooperación" },
   { clave: "costo", etiqueta: "Con costo" },
 ];
-const cuesta = (e: Pick<EventoAgenda, "precio">, cuanto: readonly Cuanto[] = []) => cuanto.length === 0 || cuanto.includes(claseDeCosto(e.precio));
+function cuesta(e: Pick<EventoAgenda, "precio" | "clase" | "evento_padre_id" | "inauguracion">, cuanto: readonly Cuanto[] = []): boolean {
+  const clase = costoSabido(e.precio, costoOpcional(e));
+  return cuanto.length === 0 || (clase !== null && cuanto.includes(clase));
+}
 
 /**
  * Lo que la persona puso en la fila de contexto de Agenda (y de Inicio): Cuándo, Cuánto, si solo lo que sigue y «Qué» (OL-322: eventos,
@@ -193,18 +199,12 @@ export const SIN_FILTROS: FiltrosAgenda = { cuando: null, cuanto: [], siguiendo:
 /** El «Qué» puesto, «todo» si no hay. */
 export const queDeFiltros = (f: Pick<FiltrosAgenda, "que">): Que => f.que ?? "todo";
 
-/** Cuántos filtros de la hoja Filtros hay puestos (Cuándo no cuenta: tiene su propio chip). */
-export const filtrosPuestos = (f: FiltrosAgenda) => f.cuanto.length + (f.siguiendo ? 1 : 0) + (queDeFiltros(f) === "todo" ? 0 : 1);
-
-/** ¿Hay algo puesto en la fila de contexto, Cuándo incluido? Decide qué vacío se enseña y si mirar Nuevos cuenta como haberlo visto todo. */
-export const conFiltros = (f: FiltrosAgenda) => !!f.cuando || filtrosPuestos(f) > 0;
-
-/** «Solo lo que sigo» existe solo con sesión: sin ella, un valor que llegue en la URL o en la memoria de pantalla no cuenta y la lista lo enseña todo. */
+/** «Solo lo que sigo» existe solo con sesión: sin ella, un valor que llegue en la URL no cuenta y la lista lo enseña todo. */
 export const sinSeguirSinSesion = (f: FiltrosAgenda, conSesion: boolean): FiltrosAgenda => (conSesion || !f.siguiendo ? f : { ...f, siguiendo: false });
 
 /**
- * A Agenda con esos filtros, y en su pestaña Nuevos si se pide (`?ver=nuevos`: sin el parámetro, Todos): la URL es su estado inicial
- * (después Agenda lleva los filtros en el teléfono, sin apilar historial; la pestaña sí se queda en la URL).
+ * A Agenda con esos filtros, y en su pestaña Nuevos si se pide (`?ver=nuevos`: sin el parámetro, Todos). Los filtros y la pestaña viven en la
+ * dirección, que se reemplaza sin apilar historial.
  */
 export function hrefAgenda(f: FiltrosAgenda, ciudad?: string | null, nuevos = false): string {
   const consulta = consultaDeFiltros(f, ciudad, nuevos);
@@ -234,12 +234,7 @@ function consultaDeFiltros(f: FiltrosAgenda, ciudad?: string | null, nuevos = fa
   return p.toString();
 }
 
-/** Los filtros que guardó la memoria de pantalla, sin fiarse de su forma: una versión anterior de la pantalla guardaba otra. */
-export function filtrosRecordados(f: Partial<FiltrosAgenda> | undefined): FiltrosAgenda {
-  return ponerQue({ cuando: cuandoDeUrl(f?.cuando?.desde, f?.cuando?.hasta), cuanto: CUANTOS.map((c) => c.clave).filter((c) => f?.cuanto?.includes(c)), siguiendo: f?.siguiendo === true }, f?.que);
-}
-
-/** Los filtros que llegan en la URL de Agenda; lo que no se reconoce (un enlace viejo, `?filtro=cercanos`) se ignora. */
+/** Los filtros que llegan en la URL de Inicio o de Agenda; lo que no se reconoce (un enlace viejo, `?filtro=cercanos`) se ignora. */
 export function filtrosDeUrl(p: { desde?: string; hasta?: string; cuanto?: string; filtro?: string; que?: string }): FiltrosAgenda {
   const cuantos = (p.cuanto ?? "").split(",");
   return ponerQue({ cuando: cuandoDeUrl(p.desde, p.hasta), cuanto: CUANTOS.map((c) => c.clave).filter((c) => cuantos.includes(c)), siguiendo: p.filtro === FILTROS_DE_URL[0] }, p.que);
@@ -252,11 +247,8 @@ export function ponerQue(f: FiltrosAgenda, que: unknown): FiltrosAgenda {
   return elegido === "todo" ? resto : { ...resto, que: elegido };
 }
 
-/** Algo puesto: qué dice su chip y cómo quedan los filtros al quitarlo. */
-export type FiltroPuesto = { clave: string; etiqueta: string; sin: FiltrosAgenda };
-
 /** Todo lo puesto, una cosa por chip y la fecha primero: lo que lleva su ✕ en la segunda fila de `ui/Cabecera` (OL-548). */
-export function puestosDe(f: FiltrosAgenda, hoy: string, zona: string): FiltroPuesto[] {
+export function puestosDe(f: FiltrosAgenda, hoy: string, zona: string): Puesto<FiltrosAgenda>[] {
   const que = QUES.find((q) => q.clave === queDeFiltros(f) && q.clave !== "todo");
   return [
     ...(f.cuando ? [{ clave: "cuando", etiqueta: etiquetaCuando(f.cuando, hoy, zona), sin: { ...f, cuando: null } }] : []),
@@ -337,18 +329,17 @@ export function buscarEventos<T extends Pick<EventoBuscable, "titulo" | "lugar" 
 
 /**
  * Lo que Agenda lista con esos filtros, en orden de agenda (o, en Nuevos, `nuevosDesde`, lo último publicado primero). La lista y el número de
- * cada botón «Ver N eventos» de las hojas de Cuándo y Filtros salen de aquí: lo que dice el botón es lo que se ve al tocarlo, en la pestaña
- * que se está viendo.
+ * cada opción de las hojas salen de aquí (`lib/filtrosAgenda`): lo que dice la opción es lo que se ve al tocarla, en la pestaña que se está viendo.
  *
  * Todos lista cada día en que pasa algo (OL-320, `lib/ocurrencias`): un evento con horario por día, o de varios días, sale en cada uno, con su
- * hora de ese día, y el que ya pasó no sale; el número de «Ver N eventos» cuenta esos renglones. Nuevos, en cambio, lista eventos (cada uno
+ * hora de ese día, y el que ya pasó no sale; el número cuenta esos renglones. Nuevos, en cambio, lista eventos (cada uno
  * una vez, por cuándo se publicó), aunque el filtro de Cuándo sí mira los días que ocupa cada uno.
  *
- * Por clase (OL-322): en Todos, una exposición no es un renglón (está en «Para visitar»: `paraVisitarEnAgenda` y `exposicionesEnAgenda`) y el
+ * Por clase (OL-322): en Todos, una exposición no es un renglón (va aparte: `exposicionesEnAgenda`) y el
  * marco de un festival tampoco (es la cabecera del bloque de sus actos, `componerDia`); las sesiones de un taller y los actos sí. En Nuevos, la
  * exposición y el marco son un evento más y los actos de un festival nuevo se pliegan en él. «Qué» elige la clase (`entraEnQue`).
  */
-export function listarAgenda(agenda: Pick<Agenda, "eventos" | "seguidos" | "eventosSeguidos">, filtros: FiltrosAgenda, nuevosDesde?: number, ahora: Date = new Date()): EventoAgenda[] {
+export function listarAgenda(agenda: DatosAgenda, filtros: FiltrosAgenda, nuevosDesde?: number, ahora: Date = new Date()): EventoAgenda[] {
   if (nuevosDesde !== undefined) return listarNuevos(agenda, filtros, nuevosDesde).map(cabezaDe);
   const que = queDeFiltros(filtros);
   return filtrarAgenda(ocurrenciasDeLista(agenda.eventos, ahora).filter((e) => entraEnQue(e, que)), { siguiendo: filtros.siguiendo, seguidos: agenda.seguidos, eventosSeguidos: agenda.eventosSeguidos, cuando: filtros.cuando, cuanto: filtros.cuanto });
@@ -358,73 +349,31 @@ export function listarAgenda(agenda: Pick<Agenda, "eventos" | "seguidos" | "even
  * La pestaña Nuevos por piezas (OL-385): lo que pinta (`AgendaNuevos`) y lo que cuenta su botón «Ver N» (`listarAgenda`, que da la cabeza de cada
  * una). Los mismos filtros de Todos; el festival de un acto nuevo se busca entre todo lo cargado, aunque no sea nuevo ni pase los filtros.
  */
-export function listarNuevos(agenda: Pick<Agenda, "eventos" | "seguidos" | "eventosSeguidos">, filtros: FiltrosAgenda, nuevosDesde: number): Pieza<EventoAgenda>[] {
+export function listarNuevos(agenda: DatosAgenda, filtros: FiltrosAgenda, nuevosDesde: number): Pieza<EventoAgenda>[] {
   const que = queDeFiltros(filtros);
   const lista = filtrarAgenda(agenda.eventos.filter((e) => entraEnQue(e, que)), { siguiendo: filtros.siguiendo, seguidos: agenda.seguidos, eventosSeguidos: agenda.eventosSeguidos, cuando: filtros.cuando, cuanto: filtros.cuanto });
   return piezasNuevas(lista, nuevosDesde, marcosDe(agenda.eventos));
 }
 
-type DatosAgenda = Pick<Agenda, "eventos" | "seguidos" | "eventosSeguidos">;
-
-/** Las exposiciones que dejan pasar Cuánto y «Solo lo que sigo» (Cuándo y el horario los mira quien llama). */
-function exposicionesFiltradas(agenda: DatosAgenda, filtros: FiltrosAgenda): EventoAgenda[] {
-  const sigue = loSigue(agenda);
-  return agenda.eventos.filter((e) => esExposicion(e) && cuesta(e, filtros.cuanto) && (!filtros.siguiendo || sigue(e)));
-}
+/** Lo que hace falta para filtrar la agenda y para contarla. */
+export type DatosAgenda = Pick<Agenda, "eventos" | "seguidos" | "eventosSeguidos">;
 
 /**
- * «Para visitar hoy» (OL-322; doc 55 §3): en Todos y con «Qué» en Todo, las exposiciones que se pueden visitar un día: las que abren según su
- * horario y, después, las que no tienen horario conocido, con «Horario por confirmar» (`paraVisitarEseDia`); la que se sabe cerrada ese día, no.
- * El día es el primero de lo que se ve: hoy, o el primero que se eligió con Cuándo. OL-381 (pruebas de usuario del founder, 2026-10-12): antes
- * las sin horario no entraban y «Para visitar mañana» enseñaba una de 17. Null en Nuevos o con otro «Qué»: ahí no hay sección.
- */
-export function paraVisitarEnAgenda(agenda: DatosAgenda, filtros: FiltrosAgenda, hoy: string, nuevosDesde?: number): { dia: string; exposiciones: EventoAgenda[] } | null {
-  if (nuevosDesde !== undefined || queDeFiltros(filtros) !== "todo") return null;
-  const dia = filtros.cuando && filtros.cuando.desde > hoy ? filtros.cuando.desde : hoy;
-  return { dia, exposiciones: paraVisitarEseDia(exposicionesFiltradas(agenda, filtros), dia) };
-}
-
-/**
- * Con «Qué» en Exposiciones, en Todos: «Para visitar», todas las que no han cerrado (con Cuándo, las que se pueden visitar algún día de esas
- * fechas), con horario o sin él, la que cierra antes primero. Las que ya cerraron las quita la base (`termina`).
+ * Las exposiciones que cumplen los filtros (con «Festivales», las que son parte de uno). Las de un solo día, como en «Exposiciones para visitar hoy»
+ * (`paraVisitarEseDia`, OL-381): primero las que abren según su horario y luego las que no lo tienen. Sin fecha, todas las que no han cerrado, y con
+ * varios días, las que abren alguno; la que cierra antes, primero. Las que ya cerraron las quita la base (`termina`).
  */
 export function exposicionesEnAgenda(agenda: DatosAgenda, filtros: FiltrosAgenda): EventoAgenda[] {
-  return exposicionesFiltradas(agenda, filtros)
-    .filter((e) => !filtros.cuando || visitaEnRango(e, filtros.cuando.desde, filtros.cuando.hasta))
-    .toSorted(porCierre);
+  const { cuando, cuanto, siguiendo } = filtros;
+  const sigue = loSigue(agenda);
+  const cumplen = agenda.eventos.filter((e) => esExposicion(e) && entraEnQue(e, queDeFiltros(filtros)) && cuesta(e, cuanto) && (!siguiendo || sigue(e)));
+  if (cuando?.desde && cuando.desde === cuando.hasta) return paraVisitarEseDia(cumplen, cuando.desde);
+  return cumplen.filter((e) => !cuando || abreEnRango(e, cuando.desde, cuando.hasta)).toSorted(porCierre);
 }
 
 /** ¿Cumple lo puesto este evento, en su función de ese día? Una exposición, si se puede visitar alguno de los días elegidos, aunque no abra el primero. */
 export function cumpleFiltros(agenda: DatosAgenda, evento: EventoAgenda, dia: string, filtros: FiltrosAgenda, ahora: Date = new Date()): boolean {
   const solo = { ...agenda, eventos: [evento] };
-  if (esExposicion(evento)) return ["todo", "exposiciones"].includes(queDeFiltros(filtros)) && exposicionesEnAgenda(solo, filtros).length > 0;
+  if (esExposicion(evento)) return exposicionesEnAgenda(solo, filtros).length > 0;
   return listarAgenda(solo, filtros, undefined, ahora).some((o) => o.ocurrencia?.dia === dia);
-}
-
-/**
- * Lo que Agenda enseña con esos filtros, contado (el botón «Ver N» de cada hoja): los renglones (las sesiones y los actos cuentan, el marco no) y,
- * aparte, las exposiciones para visitar (doc 55 §3: «y 4 para visitar»). Con «Qué» en Exposiciones, en Todos, todo son exposiciones.
- */
-export function contarAgenda(agenda: DatosAgenda, filtros: FiltrosAgenda, hoy: string, nuevosDesde?: number, ahora: Date = new Date()): { renglones: number; visitar: number } {
-  if (nuevosDesde === undefined && queDeFiltros(filtros) === "exposiciones") return { renglones: 0, visitar: exposicionesEnAgenda(agenda, filtros).length };
-  return { renglones: listarAgenda(agenda, filtros, nuevosDesde, ahora).length, visitar: paraVisitarEnAgenda(agenda, filtros, hoy, nuevosDesde)?.exposiciones.length ?? 0 };
-}
-
-const nEventos = (n: number) => `${n} ${n === 1 ? "evento" : "eventos"}`;
-/** «2 exposiciones» (OL-521: el grupo se nombra por lo que contiene; antes «2 para visitar»). */
-const textoExpos = (n: number) => `${n} ${n === 1 ? "exposición" : "exposiciones"}`;
-
-/**
- * Lo que dice el botón de una hoja: «Ver 14 eventos», «Ver 14 eventos y 3 para visitar», «Ver 3 para visitar», «Ver 2 exposiciones» o «Sin
- * eventos»; sin saber todavía cuántos, «Ver eventos». Las sesiones y los actos son eventos (doc 55 §3: «12 eventos esta semana»).
- */
-export function textoVer(cuenta: { renglones: number; visitar: number } | null, que: Que = "todo"): string {
-  if (!cuenta) return "Ver eventos";
-  const { renglones, visitar } = cuenta;
-  if (que === "exposiciones") {
-    const n = renglones + visitar;
-    return n === 0 ? "Sin exposiciones" : `Ver ${n} ${n === 1 ? "exposición" : "exposiciones"}`;
-  }
-  if (renglones === 0) return visitar === 0 ? "Sin eventos" : `Ver ${textoExpos(visitar)}`;
-  return visitar === 0 ? `Ver ${nEventos(renglones)}` : `Ver ${nEventos(renglones)} y ${textoExpos(visitar)}`;
 }

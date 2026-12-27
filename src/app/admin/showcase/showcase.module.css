@@ -429,6 +429,22 @@
 }
 
 /* ---------- 6. Showcase v2 (OL-446; lo firmado en OL-443, bitácora 475, sus clases `ps-…`) ---------- */
+/* «Quitar todo», al otro lado de Filtros (desde 792, donde la fila va centrada, a su lado): su toque de 44 no hace más alta la fila de chips. */
+.quitarTodo {
+  margin-block: calc((var(--alto-chip) - var(--toque-min)) / 2);
+}
+@media (max-width: 791px) {
+  .quitarTodo {
+    margin-left: auto;
+  }
+}
+.disciplinas {
+  margin-top: var(--espacio-4);
+}
+/* Sin nadie con esos filtros (`SinResultados`): trae su propio aire a los lados, el de la columna. */
+.aTodoLoAncho {
+  grid-column: 1 / -1;
+}
 /* La línea de cifras con «Seleccionar» a la derecha */
 .cifras {
   display: grid;

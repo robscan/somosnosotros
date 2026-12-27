@@ -1,5 +1,5 @@
-/* La cabecera única (ui/Cabecera): una rejilla plana de una columna. La fila de contexto, la de lo puesto si hay algo y, debajo, a todo lo ancho,
-   las pestañas y el segundo nivel. Blanca como la barra de la app y pegada justo bajo ella (`--barra-vista`, del armazón): cuando
+/* La cabecera única (ui/Cabecera): una rejilla plana de una columna. La fila de contexto, el segundo nivel si lo hay (las pestañas) y la fila de lo
+   puesto si hay algo. Blanca como la barra de la app y pegada justo bajo ella (`--barra-vista`, del armazón): cuando
    la barra se recoge, sube con ella. Con la barra es una sola región: entre las dos no hay raya, y la raya común va solo abajo;
    desde 792 la raya es la de la barra, que cruza la ventana sobre el carril, y la fila no lleva la suya. */
 .cabecera {
@@ -39,27 +39,31 @@
 :is(.contexto, .puestos)::-webkit-scrollbar {
   display: none;
 }
-/* Con la de lo puesto (OL-548) la primera son siempre los mismos tres y caben: cede el nombre de la ciudad, con puntos suspensivos. */
-.puertas > :first-child {
+/* La primera son siempre los mismos y caben: cede el primero, el botón de la ciudad, que corta su nombre con puntos suspensivos. */
+.contexto > button:first-child {
   flex: 0 1 auto;
   min-width: 0;
 }
-/* En un teléfono angosto los tres van sin su icono y con menos aire (10px): así «San Luis Potosí» se lee entero. */
+/* En un teléfono angosto van sin su icono y con menos aire (10px): así «San Luis Potosí» se lee entero. */
 @media (max-width: 360px) {
-  .puertas > button {
+  .contexto > button {
     padding-inline: calc(var(--espacio-5) / 2);
   }
-  .puertas > button > svg:first-child {
+  .contexto > button > svg:first-child {
     display: none;
   }
 }
-/* Con la de lo puesto debajo, la primera cede el aire que esa ya trae arriba: entre los chips de las dos quedan 12px. */
+/* Entre lo puesto y lo que va encima quedan 12px, contando los 4 que esa fila trae arriba: los chips de la primera ceden parte de su aire de abajo, y
+   las pestañas, que no traen, se separan. Es margen y no relleno para que al bajar la fila quede igual en todas (`--fila-recogida`). */
 .contexto:has(+ .puestos) {
   padding-bottom: var(--espacio-2);
 }
-/* Al bajar, la primera se va con la barra de la app (`--fila-recogida`, Armazon.module.css) y queda la de lo puesto. Como la barra, deja de verse al
+.cabecera > :not(.contexto) + .puestos {
+  margin-top: var(--espacio-2);
+}
+/* Al bajar, lo que va encima de lo puesto se va con la barra de la app (`--fila-recogida`, Armazon.module.css). Como la barra, deja de verse al
    terminar de subir, para que no se pueda tocar ni leer bajo la franja de la hora. */
-:global([data-recogida]) .contexto:has(+ .puestos) {
+:global([data-recogida]) .cabecera > :has(~ .puestos) {
   visibility: hidden;
   transition: visibility 0s var(--duracion-recogida, var(--duracion));
 }

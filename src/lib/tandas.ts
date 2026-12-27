@@ -28,10 +28,3 @@ export function siguienteTanda(total: number, mostrados: number, tamano: number 
   const nuevos = Math.min(Math.max(total, 0), base + Math.max(tamano, 1));
   return { mostrados: nuevos, hayMas: nuevos < total };
 }
-
-/** Al restaurar memoria de pantalla o al cambiar el total (nuevo filtro): nunca menos que la tanda inicial, nunca más que el total. */
-export function tandaAcotada(total: number, mostradosGuardados: number, tamano: number = TANDA_INICIAL): EstadoTandas {
-  const piso = Math.min(total, tamano);
-  const mostrados = Math.min(Math.max(mostradosGuardados, piso), total);
-  return { mostrados, hayMas: mostrados < total };
-}

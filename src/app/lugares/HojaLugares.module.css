@@ -87,8 +87,8 @@
   display: block;
 }
 
-/* 2. El cuerpo blanco, con las esquinas de arriba redondas (llena, cuadrado), y su franja: el asa y la cantidad, lo que queda a la
-   vista con la hoja recogida. El asa es un botón que cubre toda la franja (pasa de 44) y la cantidad va debajo de él. */
+/* 2. El cuerpo blanco, con las esquinas de arriba redondas (llena, cuadrado), y su franja, lo que queda a la vista con la hoja recogida: el asa,
+   la cantidad y los mandos de la lista. El asa es un botón que cubre toda la franja (pasa de 44): la cantidad va debajo de él y los mandos, encima. */
 .cuerpo {
   position: relative;
   display: grid;
@@ -116,12 +116,11 @@
 }
 .franja {
   display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
   height: var(--alto-franja);
 }
-.franja > * {
-  grid-area: 1 / 1;
-}
 .asa {
+  grid-area: 1 / 1 / 2 / -1;
   display: grid;
   align-content: start;
   width: 100%;
@@ -142,6 +141,7 @@
   background: var(--asa);
 }
 .resumen {
+  grid-area: 1 / 1;
   align-self: end;
   padding: 0 var(--gutter) var(--espacio-2);
   font-size: var(--letra-xl);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { contarAgenda, cumpleFiltros, exposicionesEnAgenda, filtrosDeUrl, filtrosPuestos, filtrosRecordados, hrefAgenda, listarAgenda, paraVisitarEnAgenda, puestosDe, SIN_FILTROS, textoVer, type EventoAgenda, type FiltrosAgenda } from "./agenda";
-import { componerDia, cuandoParaVisitar, entraEnQue, exposicionesVigentes, festivalesVigentes, marcosDe, notaDeVisita, paraVisitarEseDia, queDe, rangosDeVisita, sinHorario, sinPuntoEnCalendario, textoAbre, textoBloque, textoHastaEl, tituloParaVisitar } from "./agendaPorClase";
+import { cumpleFiltros, exposicionesEnAgenda, filtrosDeUrl, hrefAgenda, listarAgenda, puestosDe, SIN_FILTROS, type EventoAgenda, type FiltrosAgenda } from "./agenda";
+import { componerDia, cuandoParaVisitar, entraEnQue, exposicionesVigentes, festivalesVigentes, marcosDe, paraVisitarEseDia, queDe, rangosDeVisita, sinHorario, sinPuntoEnCalendario, textoBloque, textoHastaEl } from "./agendaPorClase";
 import { archivoIcs } from "./calendario";
 import type { Agenda } from "./cargarAgenda";
 import { cuandoDeTarjeta, notaDeClase, tarjetaConClase, tarjetaEvento } from "./destacados";
@@ -77,7 +77,6 @@ describe("«Para visitar»: vigencia, orden y horario", () => {
     expect(ids(paraVisitarEseDia(TODOS, "2026-10-12"))).toEqual(["futura", "grabado"]);
     // Fuera de su periodo no entra, con horario o sin él: Grabado cerró el 20 y la que no se pudo leer el 9.
     expect(ids(paraVisitarEseDia(TODOS, "2026-10-21"))).toEqual(["ecos", "futura"]);
-    expect(textoAbre(rangosDeVisita(ecos, HOY))).toBe("Abre 10:00 am–6:00 pm");
     expect(cuandoParaVisitar(ecos, HOY)).toBe("10:00 am–6:00 pm");
     expect(cuandoParaVisitar(grabado, HOY)).toBe("Horario por confirmar");
     expect(cuandoParaVisitar(sinLeer, HOY)).toBe("Horario por confirmar");
@@ -85,19 +84,8 @@ describe("«Para visitar»: vigencia, orden y horario", () => {
     expect(rangosDeVisita(grabado, HOY)).toEqual([]);
     expect(rangosDeVisita(ecos, "2026-11-01")).toEqual([]); // fuera de su periodo
   });
-  it("lo que dice de un día la lista de exposiciones", () => {
-    expect(notaDeVisita(ecos, HOY, HOY)).toBe("Abre hoy 10:00 am–6:00 pm");
-    expect(notaDeVisita(ecos, "2026-10-10", HOY)).toBe("Abre 10:00 am–6:00 pm");
-    expect(notaDeVisita(ecos, "2026-10-12", HOY)).toBe("Cierra ese día");
-    expect(notaDeVisita(grabado, HOY, HOY)).toBeNull(); // su cuándo ya dice «Horario por confirmar»
-    expect(notaDeVisita(sinLeer, HOY, HOY)).toBeNull();
-    expect(notaDeVisita(futura, HOY, HOY)).toBeNull();
-  });
-  it("textos: hasta cuándo y el título de la sección", () => {
+  it("texto: hasta cuándo", () => {
     expect(textoHastaEl(ecos, ahora)).toBe("hasta el sáb 31 de oct");
-    expect(tituloParaVisitar(HOY, HOY)).toBe("Exposiciones para visitar hoy");
-    expect(tituloParaVisitar("2026-10-08", HOY)).toBe("Exposiciones para visitar mañana");
-    expect(tituloParaVisitar("2026-10-10", HOY, ahora, ZONA)).toBe("Exposiciones para visitar el sáb 10 de oct");
   });
 });
 
@@ -137,17 +125,13 @@ describe("la agenda (Todos y Nuevos) por clase", () => {
     expect(ids(lista)).toEqual(["cine2"]);
     expect(componerDia(lista, marcosDe(TODOS))[0]).toMatchObject({ tipo: "festival", marco: { id: "cine" } });
   });
-  it("«Para visitar hoy»: hoy, o el primer día de Cuándo; con otro «Qué» o en Nuevos, no hay sección", () => {
-    expect(paraVisitarEnAgenda(agenda(), SIN_FILTROS, HOY)).toMatchObject({ dia: HOY, exposiciones: [{ id: "ecos" }, { id: "sin-leer" }, { id: "grabado" }] });
-    expect(paraVisitarEnAgenda(agenda(), con({ cuando: { desde: "2026-10-12", hasta: "2026-10-12" } }), HOY)).toMatchObject({ dia: "2026-10-12", exposiciones: [{ id: "futura" }, { id: "grabado" }] });
-    expect(paraVisitarEnAgenda(agenda(), con({ que: "talleres" }), HOY)).toBeNull();
-    expect(paraVisitarEnAgenda(agenda(), SIN_FILTROS, HOY, 0)).toBeNull();
-    // Cuánto también filtra lo que hay para visitar.
-    expect(paraVisitarEnAgenda(agenda(), con({ cuanto: ["costo"] }), HOY)?.exposiciones).toEqual([]);
-  });
-  it("«Qué» en Exposiciones: todas las que no han cerrado (con o sin horario), o las de esas fechas, la que cierra antes primero", () => {
-    expect(ids(exposicionesEnAgenda(agenda(), con({ que: "exposiciones" })))).toEqual(["sin-leer", "grabado", "ecos", "futura", "lejana"]);
+  it("las exposiciones: todas las que no han cerrado (con o sin horario), o las de esas fechas, la que cierra antes primero; un solo día, antes las que abren; con otro «Qué», ninguna", () => {
+    for (const f of [SIN_FILTROS, con({ que: "exposiciones" })]) expect(ids(exposicionesEnAgenda(agenda(), f))).toEqual(["sin-leer", "grabado", "ecos", "futura", "lejana"]);
     expect(ids(exposicionesEnAgenda(agenda(), con({ que: "exposiciones", cuando: { desde: "2026-10-21", hasta: "2026-10-25" } })))).toEqual(["ecos", "futura", "lejana"]);
+    // El lunes 12 el MUNI cierra (Ecos); con el martes también elegido, sale.
+    expect(ids(exposicionesEnAgenda(agenda(), con({ cuando: { desde: "2026-10-12", hasta: "2026-10-12" } })))).toEqual(["futura", "grabado"]);
+    expect(ids(exposicionesEnAgenda(agenda(), con({ cuando: { desde: "2026-10-12", hasta: "2026-10-13" } })))).toEqual(["grabado", "ecos", "futura"]);
+    expect(exposicionesEnAgenda(agenda(), con({ que: "talleres" }))).toEqual([]);
   });
   it("Nuevos: la exposición y el marco son un evento más; los actos de un festival nuevo se pliegan en él", () => {
     expect(ids(listarAgenda(agenda(), SIN_FILTROS, 0, ahora))).toEqual(["grabado", "sin-leer", "ecos", "concierto", "taller", "cine", "huerfano", "futura", "lejana"]);
@@ -155,38 +139,16 @@ describe("la agenda (Todos y Nuevos) por clase", () => {
   });
 });
 
-describe("los números de la agenda", () => {
-  it("cuentan renglones (sesiones y actos; el marco no) y aparte lo que hay para visitar", () => {
-    expect(contarAgenda(agenda(), SIN_FILTROS, HOY, undefined, ahora)).toEqual({ renglones: 9, visitar: 3 });
-    expect(contarAgenda(agenda(), con({ cuando: { desde: "2026-10-10", hasta: "2026-10-10" } }), HOY, undefined, ahora)).toEqual({ renglones: 4, visitar: 2 });
-    expect(contarAgenda(agenda(), con({ que: "exposiciones" }), HOY, undefined, ahora)).toEqual({ renglones: 0, visitar: 5 });
-  });
-  it("lo que dice el botón", () => {
-    expect(textoVer({ renglones: 9, visitar: 1 })).toBe("Ver 9 eventos y 1 exposición");
-    expect(textoVer({ renglones: 1, visitar: 0 })).toBe("Ver 1 evento");
-    expect(textoVer({ renglones: 0, visitar: 2 })).toBe("Ver 2 exposiciones");
-    expect(textoVer({ renglones: 0, visitar: 0 })).toBe("Sin eventos");
-    expect(textoVer({ renglones: 0, visitar: 5 }, "exposiciones")).toBe("Ver 5 exposiciones");
-    expect(textoVer({ renglones: 0, visitar: 0 }, "exposiciones")).toBe("Sin exposiciones");
-    expect(textoVer(null)).toBe("Ver eventos");
-  });
-  it("el calendario de Cuándo: sin punto por una exposición ni por el marco", () => {
-    expect([ecos, cine, cine1, taller].map(sinPuntoEnCalendario)).toEqual([true, true, false, false]);
-  });
+it("el calendario de Cuándo: sin punto por una exposición ni por el marco", () => {
+  expect([ecos, cine, cine1, taller].map(sinPuntoEnCalendario)).toEqual([true, true, false, false]);
 });
 
-describe("«Qué» en la URL y en la memoria de pantalla", () => {
+describe("«Qué» en la URL", () => {
   it("va y vuelve como los demás filtros; «todo» o lo que no se reconoce no se guarda", () => {
     expect(hrefAgenda(con({ que: "exposiciones" }))).toBe("/agenda?que=exposiciones");
     expect(filtrosDeUrl({ que: "talleres" })).toEqual(con({ que: "talleres" }));
     expect(filtrosDeUrl({ que: "cercanos" })).toEqual(SIN_FILTROS);
-    expect(filtrosRecordados({ ...SIN_FILTROS, que: "festivales" })).toEqual(con({ que: "festivales" }));
-    expect(filtrosRecordados({ ...SIN_FILTROS, que: "todo" })).toEqual(SIN_FILTROS);
     expect(queDe(undefined)).toBe("todo");
-  });
-  it("cuenta como un filtro puesto", () => {
-    expect(filtrosPuestos(con({ que: "talleres" }))).toBe(1);
-    expect(filtrosPuestos(con({ que: "todo" }))).toBe(0);
   });
 });
 
