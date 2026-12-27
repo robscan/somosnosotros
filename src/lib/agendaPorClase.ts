@@ -2,7 +2,7 @@ import { sumarDiasIso } from "./calendario";
 import { diaDeSemana, enVisita, festivalComoEvento, HORARIO_POR_CONFIRMAR, rangosDelDia, visitaDeEvento, type Visita } from "./claseEvento";
 import { DIAS_ESTA_SEMANA } from "./cuando";
 import type { Clase } from "./eventos";
-import { diaConMesDe, diaLocal, eventoPaso } from "./fechas";
+import { diaConMesDe, diaLocal, eventoPaso, reloj24 } from "./fechas";
 import { textoRangos, type Franja, type Rango } from "./horarioLugar";
 import { compararNombres } from "./lugares";
 
@@ -136,6 +136,20 @@ export function abreEnRango(e: Exposicion, desde: string, hasta: string): boolea
   // Un horario se repite cada semana: con siete días basta, empezando cuando ya se puede visitar.
   const primero = visitaDe(e).desde > desde ? visitaDe(e).desde : desde;
   return Array.from({ length: 7 }, (_, i) => sumarDiasIso(primero, i)).some((dia) => dia <= hasta && rangosDeVisita(e, dia).length > 0);
+}
+
+/**
+ * ¿Queda algún rato para visitarla de `desde` a `hasta` (YYYY-MM-DD, inclusivos)? Es `abreEnRango` mirando el reloj: lo que ya pasó no cuenta, y hoy solo
+ * vale si todavía no cierra. Sin horario conocido, sí mientras siga en su periodo.
+ */
+export function quedaPorVisitar(e: Exposicion, desde: string, hasta: string, ahora: Date): boolean {
+  const hoy = diaLocal(ahora, e.zona);
+  const primero = desde > hoy ? desde : hoy;
+  if (primero > hasta || !abreEnRango(e, primero, hasta)) return false;
+  if (primero > hoy || sinHorario(e)) return true;
+  // Un rango que cierra a la hora de abrir o antes cruza la medianoche: hoy ya no cierra.
+  const hora = reloj24(ahora.toISOString(), e.zona);
+  return rangosDeVisita(e, hoy).some((r) => r.cierra <= r.abre || r.cierra > hora) || (hoy < hasta && abreEnRango(e, sumarDiasIso(hoy, 1), hasta));
 }
 
 /**

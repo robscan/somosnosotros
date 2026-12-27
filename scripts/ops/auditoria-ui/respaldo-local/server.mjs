@@ -482,6 +482,15 @@ const servidor = http.createServer(async (req, res) => {
     tablas.instagram_fuera = tablas.instagram_fuera.filter((fila) => !propios.every((c) => cumple(fila, c)));
     return responder(res, antes === tablas.instagram_fuera.length ? 200 : 204, antes === tablas.instagram_fuera.length ? [] : undefined);
   }
+  // OL-552: cambiar o quitar el horario de un lugar, en memoria. La app no escribe esta tabla así: es para los recorridos, que ven una exposición en un
+  // lugar que cierra o sin horario.
+  if (tabla === "lugares_horarios" && (req.method === "PATCH" || req.method === "DELETE")) {
+    const { propios } = parseFiltros(url.searchParams);
+    const suyo = (fila) => propios.every((c) => cumple(fila, c));
+    if (req.method === "DELETE") tablas.lugares_horarios = tablas.lugares_horarios.filter((fila) => !suyo(fila));
+    else for (const fila of tablas.lugares_horarios.filter(suyo)) Object.assign(fila, cuerpo);
+    return responder(res, 200, []);
+  }
   // OL-488: «Subir yo» guarda la foto o la portada de una ficha (solo esas dos columnas): en memoria.
   if ((tabla === "artistas" || tabla === "lugares") && req.method === "PATCH" && cuerpo && Object.keys(cuerpo).length && Object.keys(cuerpo).every((k) => k === "foto" || k === "portada")) {
     const { propios } = parseFiltros(url.searchParams);

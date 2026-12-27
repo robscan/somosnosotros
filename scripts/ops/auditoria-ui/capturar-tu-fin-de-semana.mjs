@@ -2,7 +2,8 @@
 // respaldo local, con el Chrome de la Mac a 2× y el reloj fijo en el jueves 8 de octubre de 2026 a las 7:05 pm de la ciudad (y una segunda app en el
 // sábado 10 a la 1:00 pm). Recorre con toques reales (clic por coordenadas, nunca `element.click()`):
 //   - `inicio`: quien abre la app (con la pregunta del pie, y su «Sí»), quien toca el aviso, «Ver todo» y la ✕ de la fecha, bajar por la lista, «No me
-//     interesa», volver de una ficha, la pestaña Inicio, el sábado, sin cuenta, un iPhone sin instalar, un teléfono angosto y el escritorio.
+//     interesa», volver de una ficha, la pestaña Inicio, el sábado, sin cuenta, un iPhone sin instalar, un teléfono angosto, el escritorio y una exposición
+//     cuyo lugar cierra sábado y domingo o no tiene horario (OL-552).
 //   - `ajustes`: todo encendido, una palanca apagada, la hoja de ciudades y «En el teléfono» apagado.
 // El teléfono que recibe avisos es inventado (el navegador sin ventana no tiene servicio de avisos). Nunca toca producción ni un `.env`.
 //   node scripts/ops/auditoria-ui/capturar-tu-fin-de-semana.mjs <carpeta> [inicio|ajustes]     (SIN_COMPILAR=1 reutiliza la compilación anterior)
@@ -246,6 +247,25 @@ try {
     }
   }
 
+  /** La exposición del aviso, si su lugar abre solo entre semana y si no se sabe su horario (OL-552). Va al final: cambia ese horario en el respaldo. */
+  async function elLugarCierra() {
+    const horario = `http://127.0.0.1:${puertoRespaldo}/rest/v1/lugares_horarios?id=eq.aaaa0002-0000-4000-8000-000000000001`;
+    console.log("\nSu lugar abre de lunes a viernes");
+    await fetch(horario, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ dias: [1, 2, 3, 4, 5] }) });
+    let p = await abrir(DEL_AVISO);
+    const quedan = await decir(p);
+    comprobar(quedan.length === 2 && !quedan.some((x) => /Reflejo/.test(x.titulo)) && (await p.getByText(/^Reflejo atemporal/).count()) === 1, "no se recomienda aunque el aviso la traiga; sigue en «Exposiciones»");
+    await foto(p, "13-su-lugar-cierra");
+    await cerrar(p, "su lugar cierra");
+    console.log("\nNo se sabe su horario");
+    await fetch(horario, { method: "DELETE" });
+    p = await abrir(DEL_AVISO);
+    const reflejo = (await decir(p)).find((x) => /Reflejo/.test(x.titulo));
+    comprobar(/Horario por confirmar/.test(reflejo?.dice.join(" ") ?? "") && (await seVe(p, "Hoy")), "se recomienda y lo dice; «Hoy» se sigue viendo sin bajar");
+    await foto(p, "14-sin-horario");
+    await cerrar(p, "sin horario");
+  }
+
   async function inicio() {
     // Ana recibe el aviso: tiene encendida su palanca, y a ella no se le pregunta. Y alguien más va a lo del viernes y a lo del sábado: con lo que trae el
     // respaldo no hay tres cosas con un motivo para quien no recibió el aviso, y sin tres no hay bloque.
@@ -254,6 +274,7 @@ try {
     // A la vez, menos lo que cambia lo de la misma cuenta.
     await Promise.all([trasElAviso(), conLaPregunta(), sinCuenta()]);
     await Promise.all([elSabado(), otrosAnchos()]);
+    await elLugarCierra();
   }
 
   // ---------- Ajustes › Avisos ----------
