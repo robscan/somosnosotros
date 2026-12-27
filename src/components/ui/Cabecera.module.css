@@ -54,14 +54,17 @@
     display: none;
   }
 }
-/* Entre lo puesto y lo que va encima quedan 12px, contando los 4 que esa fila trae arriba: se separa de las pestañas, que no traen aire abajo, y se mete
-   un poco en el de la primera. Es margen y no relleno para que al bajar la fila quede igual en todas (`--fila-recogida`). Lo pone ella y no la primera
-   con `:has`: al quitar lo último puesto, Chrome seguía dando la medida de antes y la hoja de Lugares, llena, quedaba 4px corrida. */
-.puestos {
-  margin-top: var(--espacio-2);
+/* Entre lo puesto y lo que va encima quedan 12px, contando los 4 que esa fila trae arriba: la primera cede parte de su aire de abajo, y las pestañas, que
+   no traen, se separan (con margen: al bajar, la fila queda igual en todas, `--fila-recogida`). Sin transición: con «reducir movimiento» todo lo que
+   cambia tarda un instante (`transition-duration: 0.01ms`, globals.css), y la hoja de Lugares, que mide la cabecera en ese momento, quedaba 4px corrida. */
+.contexto {
+  transition: none;
 }
-.contexto + .puestos {
-  margin-top: calc(-1 * var(--espacio-1));
+.contexto:has(+ .puestos) {
+  padding-bottom: var(--espacio-2);
+}
+.cabecera > :not(.contexto) + .puestos {
+  margin-top: var(--espacio-2);
 }
 /* Al bajar, lo que va encima de lo puesto se va con la barra de la app (`--fila-recogida`, Armazon.module.css). Como la barra, deja de verse al
    terminar de subir, para que no se pueda tocar ni leer bajo la franja de la hora. */
