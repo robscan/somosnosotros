@@ -10,9 +10,9 @@ export type Puesto<F> = { clave: string; etiqueta: string; sin: F };
 /** Una opción para tocar: cómo quedan los filtros (puesta, tocarla la quita) y cuántos resultados da; null si todavía no se sabe. */
 export type Opcion<F> = { clave: string; etiqueta: string; puesta: boolean; alTocar: F; n: number | null };
 
-/** Los filtros de una pantalla, como se los pasa a sus piezas: los de ahora, cómo quedan sin nada, lo puesto y cómo cambiarlos. `cambiando`: lo recién
- *  tocado ya está puesto y su lista viene en camino (si la filtra el servidor). */
-export type Filtros<F> = { valor: F; vacio: F; puestos: readonly Puesto<F>[]; onCambiar: (f: F) => void; cambiando?: boolean };
+/** Los filtros de una pantalla, como se los pasa a sus piezas: los de ahora, cómo quedan sin nada, lo puesto y cómo cambiarlos. Si la lista la filtra el
+ *  servidor, lo recién tocado ya está puesto y su lista viene en camino (`cambiando`); lo que se ve sigue siendo de lo de antes (`deLaLista`). */
+export type Filtros<F> = { valor: F; vacio: F; puestos: readonly Puesto<F>[]; onCambiar: (f: F) => void; cambiando?: boolean; deLaLista?: readonly Puesto<F>[] };
 
 /** Las opciones de una misma cosa («Qué», «Cuánto») en una hoja. */
 export type Bloque<F> = { rotulo: string; opciones: readonly Opcion<F>[] };

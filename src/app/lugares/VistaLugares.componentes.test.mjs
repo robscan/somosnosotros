@@ -173,6 +173,25 @@ test('OL-550: si nada coincide, la hoja dice qué filtro quitar y cuántos apare
   assert.deepEqual(errores,[]);await ctx.close();
 });
 
+test('OL-550: al filtrar con la lista a pantalla completa y bajada, empieza desde arriba, pegada a la cabecera y sin huecos; al quitarlo, igual',async()=>{
+  const {ctx,page,errores}=await abrir();await resolver(page);
+  const como=()=>page.evaluate(()=>{const hoja=document.querySelector('[data-hoja]'),alto=(q)=>document.querySelector(q).getBoundingClientRect();
+    return {hoja:hoja.dataset.hoja,entre:Math.round(alto('[data-hoja] h2').top-alto('header').bottom),primera:Math.round(alto('section[aria-label="Lugares"] li').top-alto('[data-hoja] h2').bottom)}});
+  const asa=page.getByRole('button',{name:'Subir o bajar la lista'});
+  while(await page.evaluate(()=>document.querySelector('[data-hoja]').dataset.hoja)!=='llena'){await asa.click();await page.waitForTimeout(100);}
+  await page.waitForTimeout(200);const arriba=await como();
+  await page.evaluate(()=>{const h=document.querySelector('[data-hoja]');h.scrollTop+=600});await page.waitForTimeout(200);
+  assert.ok((await como()).entre<-500,'la lista va bajada');
+  await (await filtros(page)).getByRole('button',{name:'Museo 13'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length===13);await page.waitForTimeout(200);
+  assert.deepEqual(await como(),arriba,'con una fila más en la cabecera, la hoja llena empieza donde ella acaba');
+  await page.evaluate(()=>{const h=document.querySelector('[data-hoja]');h.scrollTop+=300});await page.waitForTimeout(200);
+  await page.getByRole('button',{name:'Quitar Museo'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length>=20);await page.waitForTimeout(200);
+  assert.deepEqual(await como(),arriba);
+  assert.deepEqual(errores,[]);await ctx.close();
+});
+
 test('OL-550: la dirección manda: cambiarla desde fuera (la pestaña Lugares, Atrás) filtra la lista y el mapa',async()=>{
   const {ctx,page,errores}=await abrir();await resolver(page);
   const mapa=()=>page.evaluate(()=>window.qa.mapa.lugares.length);

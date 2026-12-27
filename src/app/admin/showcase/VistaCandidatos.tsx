@@ -39,7 +39,7 @@ import {
 } from "@/lib/showcase";
 import { nPuestos, type Grupo } from "@/lib/showcaseFiltros";
 import type { Investigaciones } from "./consultas";
-import CabeceraShowcase, { SinCandidatos } from "./CabeceraShowcase";
+import CabeceraShowcase, { FiltrosShowcase, SinCandidatos } from "./CabeceraShowcase";
 import InvestigarLote from "./InvestigarLote";
 import ListaSeleccionable from "./ListaSeleccionable";
 import { PildoraEstado, PuntajeTabla } from "./Piezas";
@@ -94,43 +94,45 @@ export default function VistaCandidatos({
   const loteEnCurso = resumen && resumen.enCurso > 0 ? resumen : null;
   return (
     <PantallaConAviso>
-      <CabeceraShowcase vista={vista} hechos={hechos} grupos={grupos} hoy={hoy} />
-      <Buscador valor={vista.q ?? ""} placeholder="Buscar artista" ariaLabel="Buscar artista del showcase" />
-      <ListaSeleccionable
-        cifras={lineaCifras(todos.length, conteos, filtrando ? filtrados.length : null, pasan)}
-        seleccionable={!vista.tabla && filtrados.length > 0}
-        tarjetas={visibles.map((c) => ({ c, investigacion: textoInvestigarTarjeta(ultimas.get(c.id), inv.porRevisar[c.id] ?? 0, hoy, diaDe), porRevisar: inv.porRevisar[c.id] ?? 0 }))}
-        elegibles={filtrados.map((c) => ({ id: c.id, nombre: c.nombre }))}
-        filtrando={filtrando}
-        hoy={hoy}
-        renglones={
-          investigaciones && (
-            <>
-              <RenglonPorAprobar inv={investigaciones} hoy={hoy} />
-              <RenglonInvestigar todos={todos} filtrados={filtrados} filtrando={filtrando} inv={investigaciones} hoy={hoy} ahora={instante} />
-            </>
-          )
-        }
-        enLugar={!filtrados.length ? <SinCandidatos vista={vista} hechos={hechos} grupos={grupos} hoy={hoy} /> : vista.tabla ? <TablaCandidatos lista={visibles} orden={vista.orden} hoy={hoy} /> : null}
-        verMas={
-          filtrados.length > visibles.length && (
-            <Boton href={hrefShowcase({ ...vista, n: vista.n + paginaDe(vista.tabla) })} variante="secundario" className={admin.verMas} scroll={false} replace>
-              Ver más ({filtrados.length - visibles.length} más)
-            </Boton>
-          )
-        }
-        exportar={
-          filtrados.length > 0 && (
-            // Una descarga, no una pantalla: un enlace de siempre (sin el Link de Next) con la lista filtrada, sin la página.
-            <a className={`${claseBoton({ variante: "secundario" })} ${s.exportar}`} href={`/api/showcase/csv${consultaCsv ? `?${consultaCsv}` : ""}`} download>
-              <IconoDescarga width={20} height={20} />
-              Exportar para el consejo (CSV)
-            </a>
-          )
-        }
-        lote={loteEnCurso ? lineaLote(loteEnCurso, hoy, diaDe) : null}
-        disponible={inv.credito ? Math.max(0, inv.credito.usd - inv.credito.gastado) : null}
-      />
+      <FiltrosShowcase vista={vista} hechos={hechos} grupos={grupos} hoy={hoy}>
+        <CabeceraShowcase />
+        <Buscador valor={vista.q ?? ""} placeholder="Buscar artista" ariaLabel="Buscar artista del showcase" />
+        <ListaSeleccionable
+          cifras={lineaCifras(todos.length, conteos, filtrando ? filtrados.length : null, pasan)}
+          seleccionable={!vista.tabla && filtrados.length > 0}
+          tarjetas={visibles.map((c) => ({ c, investigacion: textoInvestigarTarjeta(ultimas.get(c.id), inv.porRevisar[c.id] ?? 0, hoy, diaDe), porRevisar: inv.porRevisar[c.id] ?? 0 }))}
+          elegibles={filtrados.map((c) => ({ id: c.id, nombre: c.nombre }))}
+          filtrando={filtrando}
+          hoy={hoy}
+          renglones={
+            investigaciones && (
+              <>
+                <RenglonPorAprobar inv={investigaciones} hoy={hoy} />
+                <RenglonInvestigar todos={todos} filtrados={filtrados} filtrando={filtrando} inv={investigaciones} hoy={hoy} ahora={instante} />
+              </>
+            )
+          }
+          enLugar={!filtrados.length ? <SinCandidatos /> : vista.tabla ? <TablaCandidatos lista={visibles} orden={vista.orden} hoy={hoy} /> : null}
+          verMas={
+            filtrados.length > visibles.length && (
+              <Boton href={hrefShowcase({ ...vista, n: vista.n + paginaDe(vista.tabla) })} variante="secundario" className={admin.verMas} scroll={false} replace>
+                Ver más ({filtrados.length - visibles.length} más)
+              </Boton>
+            )
+          }
+          exportar={
+            filtrados.length > 0 && (
+              // Una descarga, no una pantalla: un enlace de siempre (sin el Link de Next) con la lista filtrada, sin la página.
+              <a className={`${claseBoton({ variante: "secundario" })} ${s.exportar}`} href={`/api/showcase/csv${consultaCsv ? `?${consultaCsv}` : ""}`} download>
+                <IconoDescarga width={20} height={20} />
+                Exportar para el consejo (CSV)
+              </a>
+            )
+          }
+          lote={loteEnCurso ? lineaLote(loteEnCurso, hoy, diaDe) : null}
+          disponible={inv.credito ? Math.max(0, inv.credito.usd - inv.credito.gastado) : null}
+        />
+      </FiltrosShowcase>
     </PantallaConAviso>
   );
 }

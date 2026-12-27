@@ -292,7 +292,7 @@ test("OL-550 · la hoja Filtros: cada opción dice cuántos da (la de 0, apagada
   // En la hoja, la puesta lleva su ✕; las que darían 0 junto a ella se ven, apagadas.
   const otra = await hojaFiltros(p);
   assert.equal(await otra.getByRole("button", { name: "Quitar 6 o más" }).count(), 1);
-  assert.deepEqual(await chipsDe(otra, "Disciplina"), ["Música 2", "Teatro 0", "Artes visuales 0"]);
+  assert.deepEqual((await chipsDe(otra, "Disciplina")).slice(0, 4), ["Música 2", "Teatro 0", "Danza 0", "Artes visuales 0"]);
   assert.equal(await otra.getByRole("button", { name: /^Teatro/ }).isDisabled(), true);
   // «Más filtros»: cerrado guarda Estado, Investigación y Solista o grupo.
   const mas = otra.getByRole("button", { name: /^Más filtros/ });
@@ -300,7 +300,7 @@ test("OL-550 · la hoja Filtros: cada opción dice cuántos da (la de 0, apagada
   await tocar(p, mas);
   await tocar(p, otra.getByRole("group", { name: "Estado" }).getByRole("button", { name: /^Invitado 1/ }));
   await otra.waitFor({ state: "detached" });
-  await llega(p, "?estado=invitado&puntaje=6");
+  await llega(p, "?puntaje=6&estado=invitado");
   assert.deepEqual(await nombres(p), ["Sangre de Coyote"]);
   // Con algo de ahí puesto, «Más filtros» se abre solo.
   assert.equal(await (await hojaFiltros(p)).getByRole("button", { name: /^Más filtros/ }).getAttribute("aria-expanded"), "true");
@@ -314,15 +314,17 @@ test("OL-550 · con dos cosas o más, «Quitar todo» las quita de una vez y «D
   assert.deepEqual(await dicen(fila(p, 0)), ["Filtros", "Quitar todo"]);
   assert.deepEqual((await dicen(fila(p, 1))).slice(0, 2), ["5 puntos o más", "Invitado"]);
   await tocar(p, p.getByRole("button", { name: "Quitar todo" }));
-  await p.waitForFunction(() => location.search === "?q=o&orden=nombre");
+  await llega(p, "?q=o&orden=nombre");
   const aviso = p.getByRole("status").filter({ hasText: "Quitaste 2 filtros" });
   await tocar(p, aviso.getByRole("button", { name: "Deshacer" }));
-  await p.waitForFunction(() => location.search === "?q=o&estado=invitado&puntaje=5&orden=nombre");
+  await llega(p, "?q=o&puntaje=5&estado=invitado&orden=nombre");
+  assert.deepEqual((await dicen(fila(p, 1))).slice(0, 2), ["5 puntos o más", "Invitado"]);
 });
 
 test("OL-550 · al bajar con algo puesto, bajo la barra solo queda lo puesto; sin nada, la fila de Filtros sigue fija", async (t) => {
   const pegada = async (consulta) => {
     const p = await abrir(t, `${consulta}#barra`);
+    await p.waitForFunction(() => document.documentElement.style.getPropertyValue("--alto-cabecera"));
     await p.evaluate(() => scrollTo(0, 400));
     return p.evaluate(() => {
       const [barra, cabecera] = [...document.querySelectorAll("main > header")].map((h) => h.getBoundingClientRect());

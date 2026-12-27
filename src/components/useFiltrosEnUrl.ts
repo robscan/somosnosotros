@@ -36,6 +36,7 @@ export function useFiltrosDelServidor<F>({ valor, vacio, puestosDe, hrefDe }: De
     valor: elegido,
     vacio,
     puestos: puestosDe(elegido),
+    deLaLista: puestosDe(valor),
     onCambiar: (f) => {
       window.scrollTo({ top: 0 });
       iniciar(() => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
 import { SinResultados, useQuitarTodo } from "@/components/Resultados";
 import Boton from "@/components/ui/Boton";
 import Cabecera from "@/components/ui/Cabecera";
@@ -48,15 +48,20 @@ type Props = {
   hoy: string;
 };
 
-/** Los filtros de la lista, en su URL y con la vista entera: cambiarlos vuelve a la primera página y conserva la búsqueda, el orden y la tabla. */
-function useFiltrosShowcase({ vista, hechos, grupos, hoy }: Props) {
+const Contexto = createContext<(Props & { filtros: FiltrosDePantalla<Vista>; contar: (v: Vista) => number }) | null>(null);
+const useFiltrosShowcase = () => useContext(Contexto)!;
+
+/** Los filtros de la lista, en su URL y con la vista entera: cambiarlos vuelve a la primera página y conserva la búsqueda, el orden y la tabla. Los
+ *  mismos para la cabecera y para lo que la lista dice sin nadie: quitar uno ahí también se ve arriba al momento. */
+export function FiltrosShowcase({ children, ...props }: Props & { children: ReactNode }) {
+  const { vista, hechos, grupos, hoy } = props;
   const filtros = useFiltrosDelServidor<Vista>({
     valor: vista,
     vacio: { ...vista, ...SIN_FILTROS },
     puestosDe: (v) => puestosDeShowcase(v, grupos ?? []),
     hrefDe: (v) => hrefShowcase({ ...v, n: undefined }),
   });
-  return { filtros, contar: (v: Vista) => cuantosPasan(hechos, v, hoy, vista.q) };
+  return <Contexto value={{ ...props, filtros, contar: (v) => cuantosPasan(hechos, v, hoy, vista.q) }}>{children}</Contexto>;
 }
 
 /**
@@ -64,9 +69,8 @@ function useFiltrosShowcase({ vista, hechos, grupos, hoy }: Props) {
  * al bajar, lo puesto con su ✕ y «Guardar como grupo» (antes también las disciplinas: con dos filtros eran 252px de los 844). Con un grupo puesto,
  * un solo chip con su nombre y «Editar grupo». Debajo, con la lista, las disciplinas que quedan por elegir (respuesta 1: siempre a la vista).
  */
-export default function CabeceraShowcase(props: Props) {
-  const { vista, hechos, grupos, hoy } = props;
-  const { filtros, contar } = useFiltrosShowcase(props);
+export default function CabeceraShowcase() {
+  const { vista, hechos, grupos, hoy, filtros, contar } = useFiltrosShowcase();
   const quitarTodo = useQuitarTodo(filtros);
   const [abierta, setAbierta] = useState<"filtros" | "grupo" | null>(null);
   const cerrar = () => setAbierta(null);
@@ -111,9 +115,9 @@ export default function CabeceraShowcase(props: Props) {
 }
 
 /** La lista sin nadie: con una búsqueda que no encuentra a nadie, lo dice; si no, qué filtro quitar y cuántos aparecen (OL-550). */
-export function SinCandidatos(props: Props) {
-  const { q } = props.vista;
-  const { filtros, contar } = useFiltrosShowcase(props);
+export function SinCandidatos() {
+  const { vista, filtros, contar } = useFiltrosShowcase();
+  const { q } = vista;
   if (q && !contar(filtros.vacio)) return <p className={admin.vacio}>Nadie con «{q}» aquí.</p>;
   return <SinResultados filtros={filtros} contar={contar} nombres={ARTISTAS} className={s.aTodoLoAncho} />;
 }

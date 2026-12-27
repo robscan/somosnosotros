@@ -39,27 +39,29 @@
 :is(.contexto, .puestos)::-webkit-scrollbar {
   display: none;
 }
-/* La primera son siempre los mismos y caben: cede el primero, el botón de la ciudad, que corta su nombre con puntos suspensivos. */
-.contexto > button:first-child {
+/* La primera son siempre los mismos y caben: cede el primero, el botón de la ciudad, que corta su nombre con puntos suspensivos. Donde tras ella va algo
+   que elegir (las semanas de Instagram), la fila se desliza y el nombre se lee entero. */
+.contexto:not(:has(> [aria-pressed])) > button:first-child {
   flex: 0 1 auto;
   min-width: 0;
 }
 /* En un teléfono angosto van sin su icono y con menos aire (10px): así «San Luis Potosí» se lee entero. */
 @media (max-width: 360px) {
-  .contexto > button {
+  .contexto:not(:has(> [aria-pressed])) > button {
     padding-inline: calc(var(--espacio-5) / 2);
   }
-  .contexto > button > svg:first-child {
+  .contexto:not(:has(> [aria-pressed])) > button > svg:first-child {
     display: none;
   }
 }
-/* Entre lo puesto y lo que va encima quedan 12px, contando los 4 que esa fila trae arriba: los chips de la primera ceden parte de su aire de abajo, y
-   las pestañas, que no traen, se separan. Es margen y no relleno para que al bajar la fila quede igual en todas (`--fila-recogida`). */
-.contexto:has(+ .puestos) {
-  padding-bottom: var(--espacio-2);
-}
-.cabecera > :not(.contexto) + .puestos {
+/* Entre lo puesto y lo que va encima quedan 12px, contando los 4 que esa fila trae arriba: se separa de las pestañas, que no traen aire abajo, y se mete
+   un poco en el de la primera. Es margen y no relleno para que al bajar la fila quede igual en todas (`--fila-recogida`). Lo pone ella y no la primera
+   con `:has`: al quitar lo último puesto, Chrome seguía dando la medida de antes y la hoja de Lugares, llena, quedaba 4px corrida. */
+.puestos {
   margin-top: var(--espacio-2);
+}
+.contexto + .puestos {
+  margin-top: calc(-1 * var(--espacio-1));
 }
 /* Al bajar, lo que va encima de lo puesto se va con la barra de la app (`--fila-recogida`, Armazon.module.css). Como la barra, deja de verse al
    terminar de subir, para que no se pueda tocar ni leer bajo la franja de la hora. */

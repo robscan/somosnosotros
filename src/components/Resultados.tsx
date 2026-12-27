@@ -40,7 +40,8 @@ export default function Resultados<F>({ n, ...props }: Props<F>) {
 /** Sin ninguno: qué filtro quitar y cuánto aparece. Con `sinTitulo`, solo las salidas: la pantalla ya dice arriba que no hay ninguno (la hoja de Lugares).
  *  `className`, para que quien lo pone lo coloque. */
 export function SinResultados<F>({ filtros, contar, nombres, nota, sinTitulo = false, className }: Omit<Props<F>, "n"> & { sinTitulo?: boolean; className?: string }) {
-  const { puestos, onCambiar } = filtros;
+  // Lo de la lista que se ve: al tocar una salida, hasta que llegue la nueva, no dice que tampoco hay nada sin ese filtro.
+  const { onCambiar, deLaLista: puestos = filtros.puestos } = filtros;
   const quitarTodo = useQuitarTodo(filtros);
   const salidas = salidasDe(puestos, contar);
   return (
