@@ -43,7 +43,8 @@ export function avisarHoja(aviso: AvisoHoja) {
  * El armazón de la app (docs/rediseno/50, P4 y P7): la barra de la app, la pantalla y la navegación en una sola rejilla que
  * no sabe qué hay dentro. Pone `data-vista` según la ruta (`lib/armazon.ts`) y el CSS solo lee ese atributo. En el
  * teléfono, en las raíces, la barra y la navegación se recogen al bajar y vuelven al subir: eso es `data-recogida`, que
- * cambia aquí sin volver a pintar nada; desde 792 (el carril) nada se recoge y el atributo no se pone. La hoja de Lugares, cuando cubre
+ * cambia aquí sin volver a pintar nada; desde 792 (el carril) nada se recoge y el atributo no se pone. En las listas de Administración se
+ * recoge igual lo que la cabecera lleva encima de lo puesto (OL-550). La hoja de Lugares, cuando cubre
  * la ventana, esconde además la navegación (`data-llena`) y le presta su desplazamiento a la barra (`avisarHoja`). `barra` y `nav`
  * llegan ya armadas del servidor (la sesión se lee allí). Aquí se monta también `useCampoVisible`, una sola vez para toda la app: ningún
  * campo de texto queda bajo el teclado ni bajo lo pegado de la pantalla.
@@ -70,14 +71,16 @@ export default function Armazon({ barra, nav, children }: { barra: ReactNode; na
       el.toggleAttribute("data-recogida", si);
       calmaHasta = Date.now() + CALMA_MS;
     };
+    /** ¿Hay algo que recoger? En una raíz, la barra; en una lista de Administración, solo lo que `ui/Cabecera` lleva encima de lo puesto. */
+    const seRecoge = () => el.dataset.vista === "raiz" || parseFloat(document.documentElement.style.getPropertyValue("--fila-recogida")) > 0;
     /** Cuánto lleva desplazado lo que se desplaza (la página o la hoja llena) y si llegó al final: con eso la barra se recoge o vuelve. */
     const alDesplazar = (y: number, alFinal: boolean) => {
       const paso = y - antes;
       antes = y;
-      if (el.dataset.vista !== "raiz" || Date.now() < calmaHasta) return;
+      if (Date.now() < calmaHasta) return;
       const recogida = el.hasAttribute("data-recogida");
       if (recogida && (y < CERCA_ARRIBA || paso < -PASO || alFinal)) recoger(false);
-      else if (!recogida && paso > PASO && y > BAJADO_MIN && !alFinal) recoger(true);
+      else if (!recogida && paso > PASO && y > BAJADO_MIN && !alFinal && seRecoge()) recoger(true);
     };
     const alDesplazarLaPagina = () => alDesplazar(window.scrollY, window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4);
     let sinAnimar = 0;

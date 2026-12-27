@@ -1,4 +1,4 @@
-import { DISCIPLINAS, etiquetaDisciplina } from "./artistas";
+import { etiquetaDisciplina } from "./artistas";
 import { normalizarRedes } from "./enlaces";
 import { normalizarNombre } from "./lugares";
 import { corridasVaradas, type CorridaVista } from "./rutinas/rescate";
@@ -415,13 +415,6 @@ export function ordenarCandidatos(lista: readonly Candidato[], orden: Orden): Ca
   return [...lista].sort(ORDEN[orden]);
 }
 
-/** Los chips de disciplina: «Todas» y las que tienen artistas, en el orden del catálogo, con su cuenta (de toda la lista). */
-export function chipsDisciplina(lista: readonly Candidato[]): { valor: string; etiqueta: string; n: number }[] {
-  const n = new Map<string, number>();
-  for (const c of lista) n.set(c.disciplina, (n.get(c.disciplina) ?? 0) + 1);
-  const orden = [...DISCIPLINAS.map((d) => d.valor as string), "por_completar"];
-  return [{ valor: "todas", etiqueta: "Todas", n: lista.length }, ...orden.filter((d) => n.get(d)).map((d) => ({ valor: d, etiqueta: etiquetaDisciplina(d), n: n.get(d)! }))];
-}
 /** Cuántos hay en cada estado (para la hoja «Estado» y la línea de cifras). */
 export function conteosEstado(lista: readonly Candidato[]): Record<Estado | "todos", number> {
   const c = { todos: lista.length, candidato: 0, revisado: 0, invitado: 0, confirmado: 0, descartado: 0 };

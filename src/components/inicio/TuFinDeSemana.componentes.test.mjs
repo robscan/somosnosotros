@@ -2,7 +2,7 @@
  * Prueba de componente de «Tu fin de semana» en Inicio (OL-548, prototipo firmado de la bitácora 583): `Inicio` real, con su `Cabecera`, la portada, la
  * lista con filtros y sus estilos, y el reloj fijo en la ciudad: el jueves 10 de diciembre de 2026 a las 7:05 pm o, con `?dia=sab`, el sábado 12 a la
  * 1:00 pm. Cubre el bloque (qué dice y dónde va), que nada se repite abajo, «Ver todo» y la ✕ de lo puesto, los planes con filtros, «No me interesa» y su
- * suplente, lo que ya terminó, y la pregunta del pie en cada teléfono. Todos los toques, de verdad: clic por coordenadas en el centro del control.
+ * suplente, lo que ya terminó, y la pregunta del pie en cada teléfono; y, de los filtros de Inicio (OL-550), quitar todo y deshacerlo. Todos los toques, de verdad: clic por coordenadas en el centro del control.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
 import { after, before, test } from "node:test";
@@ -144,6 +144,8 @@ const planes = (p) => filas(p).locator("a b").first().waitFor().then(() => filas
 const titulos = (p) => p.locator("h2").evaluateAll((hs) => hs.map((h) => h.firstChild?.textContent?.trim() ?? "").filter(Boolean));
 const puesto = (p, nombre) => p.locator("header").getByRole("button", { name: `Quitar ${nombre}`, exact: true });
 const verTodo = (p) => p.getByRole("button", { name: "Ver todo el fin de semana" });
+const resultados = (p) => p.getByRole("status").filter({ hasText: /^\d+ resultados?$/ }).innerText();
+const quitarTodo = (p) => p.getByRole("button", { name: "Quitar todo", exact: true });
 const toast = (p, texto) => p.getByRole("status").filter({ hasText: texto });
 async function noMeInteresa(p, titulo) {
   await tocar(p, p.getByRole("button", { name: `Más acciones — ${titulo}`, exact: true }));
@@ -264,16 +266,40 @@ test("«Ver todo» pone «Fin de semana» con su ✕ en la segunda fila, los pla
   assert.equal(await p.evaluate(() => history.length), antes);
 });
 
-test("con filtros siguen encima solo los planes que los cumplen, y con ninguno la lista va sola", async (t) => {
+test("con filtros siguen encima solo los planes que los cumplen; si nada los cumple, tampoco sale el bloque", async (t) => {
   const p = await abrir(t, `?desde=${SAB}&hasta=${SAB}`);
   assert.deepEqual(await planes(p), ["Fábula para niños", "Barro negro"], "la del sábado y la exposición, que también se visita ese día");
   await puesto(p, "sáb 12 dic").waitFor();
+  // La cantidad es la de todo lo que cumple, esté en el bloque o abajo: la obra, el jazz y las dos exposiciones.
+  assert.equal(await resultados(p), "4 resultados");
   const lunes = await abrir(t, `?desde=${LUN}&hasta=${LUN}`);
   await lunes.getByText("Charla del lunes", { exact: true }).waitFor();
   assert.deepEqual(await planes(lunes), ["Barro negro"]);
-  const cine = await abrir(t, "?cuanto=cooperacion");
-  await cine.getByText(/^Nada con esos filtros|^No hay|^Sin /).first().waitFor();
-  assert.equal(await bloque(cine).count(), 0);
+  const nada = await abrir(t, "?cuanto=cooperacion&que=talleres");
+  await nada.getByRole("heading", { name: "Nada con todo esto a la vez" }).waitFor();
+  assert.equal(await bloque(nada).count(), 0);
+});
+
+test("lo puesto se quita de un toque: cada cosa con su ✕, y con dos o más «Quitar todo», que se deshace", async (t) => {
+  const p = await abrir(t);
+  await planes(p);
+  const historial = await p.evaluate(() => history.length);
+  await tocar(p, verTodo(p));
+  assert.equal(await quitarTodo(p).count(), 0, "con una sola, basta su ✕");
+  // Junto a lo puesto, lo que todavía acorta la lista: «Gratis» ya está a un toque.
+  const gratis = p.locator("header").getByRole("button", { name: /^Gratis/ });
+  const n = (await gratis.innerText()).match(/\d+/)[0];
+  await tocar(p, gratis);
+  await puesto(p, "Gratis").waitFor();
+  assert.equal(await resultados(p), `${n} resultados`, "lo que dice la opción es lo que sale");
+  await tocar(p, quitarTodo(p));
+  await verTodo(p).waitFor();
+  assert.equal(new URL(p.url()).search, "");
+  await tocar(p, toast(p, "Quitaste 2 filtros").getByRole("button", { name: "Deshacer" }));
+  await puesto(p, "Gratis").waitFor();
+  assert.equal(new URL(p.url()).search, `?desde=${VIE}&hasta=${DOM}&cuanto=gratis`);
+  assert.equal(await resultados(p), `${n} resultados`);
+  assert.equal(await p.evaluate(() => history.length), historial, "filtrar no es navegar");
 });
 
 test("lo que la persona quitó tampoco sale con filtros", async (t) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contarAgenda, listarAgenda, listarNuevos, SIN_FILTROS, type EventoAgenda } from "./agenda";
+import { listarAgenda, listarNuevos, SIN_FILTROS, type EventoAgenda } from "./agenda";
 import { marcosDe } from "./agendaPorClase";
 import type { Agenda } from "./cargarAgenda";
 import { eventoPaso } from "./fechas";
@@ -139,7 +139,6 @@ describe("«Nuevos eventos» de Inicio y la pestaña Nuevos cuentan piezas (OL-3
     const desde = ahora.getTime() - 7 * 86400000;
     expect(resumen(listarNuevos(todo, SIN_FILTROS, desde))).toEqual(["suelto", "serie:ext-1x6", "festival:xantolo+3", "festival:tour+3"]);
     expect(listarAgenda(todo, SIN_FILTROS, desde, ahora).map((e) => e.id)).toEqual(["suelto", "ext-1", "xantolo", "tour"]);
-    expect(contarAgenda(todo, SIN_FILTROS, "2026-10-12", desde, ahora).renglones).toBe(4);
   });
 });
 

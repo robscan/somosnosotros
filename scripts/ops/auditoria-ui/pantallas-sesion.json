@@ -54,5 +54,11 @@
   { "id": "s50-ficha-publicar-instagram", "plantilla": "hoja", "url": "/lugares/teatro-de-la-paz", "cuenta": "admin", "paso": "ficha-publicar-instagram" },
   { "id": "s51-admin-sin-artista", "plantilla": "tarea", "url": "/admin/sin-artista?ciudad=san-luis-potosi", "cuenta": "admin" },
   { "id": "s52-inicio-jueves", "plantilla": "raíz", "url": "/", "completa": true, "ahora": "2026-10-09T01:05:00Z", "paso": "tu-fin-de-semana" },
-  { "id": "s53-inicio-filtros-puestos", "plantilla": "raíz", "url": "/?desde=2026-10-09&hasta=2026-10-11&que=talleres", "completa": true }
+  { "id": "s53-inicio-filtros-puestos", "plantilla": "raíz", "url": "/?desde=2026-10-09&hasta=2026-10-11&que=talleres", "completa": true },
+  { "id": "s54-inicio-sin-resultados", "plantilla": "raíz", "url": "/?desde=2026-12-01&hasta=2026-12-01&que=talleres" },
+  { "id": "s55-agenda-filtros-puestos", "plantilla": "raíz", "url": "/agenda?desde=2026-10-09&hasta=2026-10-11&cuanto=gratis", "completa": true },
+  { "id": "s56-lugares-hoja-llena-filtros", "plantilla": "hoja", "url": "/lugares?tipo=museo&eventos=semana", "paso": "hoja-llena" },
+  { "id": "s57-artistas-filtro-puesto", "plantilla": "raíz", "url": "/artistas?hace=musica", "completa": true },
+  { "id": "s58-admin-lugares-filtro-puesto", "plantilla": "tarea", "url": "/admin/lugares?filtro=sin_fecha", "cuenta": "admin" },
+  { "id": "s59-admin-showcase-filtros-puestos", "plantilla": "tarea", "url": "/admin/showcase?puntaje=3&disciplina=musica", "cuenta": "admin" }
 ]

@@ -123,8 +123,20 @@ export function paraVisitarEseDia<T extends Exposicion>(eventos: readonly T[], d
   return [...enDia.filter((e) => rangosDeVisita(e, dia).length > 0).toSorted(porCierre), ...enDia.filter(sinHorario).toSorted(porCierre)];
 }
 
-/** ¿Se puede visitar algún día entre `desde` y `hasta` (YYYY-MM-DD, inclusivos)? Por su periodo, sin mirar el horario (para elegir con Cuándo). */
+/** ¿Se puede visitar algún día entre `desde` y `hasta` (YYYY-MM-DD, inclusivos)? Por su periodo, sin mirar el horario. */
 export const visitaEnRango = (e: Exposicion, desde: string, hasta: string): boolean => visitaDe(e).desde <= hasta && visitaDe(e).hasta >= desde;
+
+/**
+ * Lo mismo, para varios días elegidos con Cuándo, con la regla de un solo día (`paraVisitarEseDia`, OL-381): la que se sabe cerrada todos no sale, y la
+ * que no tiene horario conocido sí.
+ */
+export function abreEnRango(e: Exposicion, desde: string, hasta: string): boolean {
+  if (!visitaEnRango(e, desde, hasta)) return false;
+  if (sinHorario(e)) return true;
+  // Un horario se repite cada semana: con siete días basta, empezando cuando ya se puede visitar.
+  const primero = visitaDe(e).desde > desde ? visitaDe(e).desde : desde;
+  return Array.from({ length: 7 }, (_, i) => sumarDiasIso(primero, i)).some((dia) => dia <= hasta && rangosDeVisita(e, dia).length > 0);
+}
 
 /**
  * Las exposiciones del carril «Festivales y expos» de Inicio (antes «Para visitar», OL-322): las exposiciones que no han cerrado y que ya abrieron o abren en los próximos 7 días (la misma ventana de
@@ -169,9 +181,6 @@ export function porCercania(a: Vigente, b: Vigente, ahora: Date = new Date()): n
   return instante || compararNombres(a.titulo, b.titulo) || a.id.localeCompare(b.id);
 }
 
-/** «Abre 10:00 am–6:00 pm»: lo que dice de un día que no es hoy la lista de exposiciones (`notaDeVisita`), con la hora de toda la app (OL-418). */
-export const textoAbre = (rangos: readonly Rango[]): string => `Abre ${textoRangos(rangos)}`;
-
 /**
  * El cuándo de un renglón de «Para visitar hoy» (las de `paraVisitarEseDia`): sus horas ese día, sin «Abre» (el reloj y el grupo ya lo dicen; founder,
  * 2026-10-19, OL-418: así cabe el mes de «hasta el dom 8 de nov» a 390 px), o, sin horario conocido, «Horario por confirmar».
@@ -180,26 +189,6 @@ export const cuandoParaVisitar = (e: Exposicion, dia: string): string => (sinHor
 
 /** «hasta el dom 30 de nov», en minúscula: lo que sigue a la hora en «Para visitar hoy». */
 export const textoHastaEl = (e: Exposicion, ahora: Date = new Date()): string => `hasta el ${diaConMesDe(visitaDe(e).hasta, ahora, e.zona)}`;
-
-/**
- * Lo que dice de un día la lista de exposiciones («Qué» en Exposiciones): «Abre hoy 10:00 am–6:00 pm» (o «Abre …» si no es hoy) o «Cierra ese
- * día»; null si no se pudo leer su horario, si no tiene (su cuándo ya dice «Horario por confirmar», `cuandoDeTarjeta`) o si ese día no está en su
- * periodo (antes de abrir, su cuándo dice sus días).
- */
-export function notaDeVisita(e: Exposicion, dia: string, hoy: string): string | null {
-  if (!e.horario?.some((f) => f.dias.length) || !enVisita(visitaDe(e), dia)) return null;
-  const rangos = rangosDeVisita(e, dia);
-  if (!rangos.length) return dia === hoy ? "Hoy cierra" : "Cierra ese día";
-  return dia === hoy ? `Abre hoy ${textoRangos(rangos)}` : textoAbre(rangos);
-}
-
-/** El título de la sección de un día: «Exposiciones para visitar hoy», «… mañana» o «… el sáb 10 de oct» (OL-521; founder, 2026-12-07: un bloque se
- *  titula por lo que contiene: «Me gustaría que aclararas que son galerías»). */
-export function tituloParaVisitar(dia: string, hoy: string, ahora: Date = new Date(), zona?: string): string {
-  if (dia === hoy) return "Exposiciones para visitar hoy";
-  if (dia === sumarDiasIso(hoy, 1)) return "Exposiciones para visitar mañana";
-  return `Exposiciones para visitar el ${diaConMesDe(dia, ahora, zona)}`;
-}
 
 /** ¿Sin punto en el calendario de Cuándo? Una exposición (no es una fecha: está en «Para visitar») y el marco de un festival (sus actos ponen los suyos). */
 export const sinPuntoEnCalendario = (e: ConPeriodo): boolean => esExposicion(e) || esMarcoConPrograma(e);

@@ -67,13 +67,15 @@ export async function contarPendientes(): Promise<number | null> {
   return error ? null : (count ?? 0);
 }
 
+/** `conteos`: cuántas da cada filtro en la ciudad entera; con una búsqueda puesta no dirían lo que se va a ver, y van en null (OL-550). */
 type Cargado<T> = { filas: T[]; total: number; conteos: Record<string, number> | null; error: boolean };
+const SIN_CONTEOS = Promise.resolve({ data: null });
 
 export async function cargarPersonas(l: Lista): Promise<Cargado<PersonaFila>> {
   const supabase = (await clienteServidor())!;
   const [f, c] = await Promise.all([
     supabase.rpc("panel_personas", { p_ciudad: l.ciudad, p_buscar: l.q, p_filtro: l.filtro, p_limite: l.n, p_desde: 0 }),
-    supabase.rpc("panel_personas_conteos", { p_ciudad: l.ciudad }),
+    l.q ? SIN_CONTEOS : supabase.rpc("panel_personas_conteos", { p_ciudad: l.ciudad }),
   ]);
   const filas = (f.data ?? []) as PersonaFila[];
   return { filas, total: Number(filas[0]?.total ?? 0), conteos: (c.data as Record<string, number> | null) ?? null, error: !!f.error };
@@ -140,7 +142,7 @@ export async function cargarFichas<S extends keyof FilaDe>(seccion: S, l: Lista)
   // Con el filtro Destacados, los renglones salen de panel_destacados (docs/rediseno/20, A5).
   const [f, c, d] = await Promise.all([
     l.filtro === "destacados" ? Promise.resolve({ data: [], error: null }) : supabase.rpc(`panel_${seccion}`, { p_ciudad: l.ciudad, p_buscar: l.q, p_filtro: l.filtro, p_limite: Math.max(l.n, PAGINA_PANEL), p_desde: 0 }),
-    supabase.rpc("panel_fichas_conteos", { p_tipo: seccion, p_ciudad: l.ciudad }),
+    l.q ? SIN_CONTEOS : supabase.rpc("panel_fichas_conteos", { p_tipo: seccion, p_ciudad: l.ciudad }),
     supabase.rpc("panel_destacados", { p_tipo: seccion }),
   ]);
   const filas = (f.data ?? []) as FilaDe[S][];

@@ -1,11 +1,12 @@
 import { diasActivosCalendario, sumarDiasIso } from "./calendario";
-import { ciudadCanonica, SIN_CIUDAD } from "./ciudad";
+import { CIUDAD_INICIAL, ciudadCanonica, SIN_CIUDAD } from "./ciudad";
 import { DIAS_ESTA_SEMANA } from "./cuando";
 import { distanciaKm, type Punto } from "./geo";
 import { limpiar } from "./formulario";
 import { enlacesDesdeJson, type Enlace } from "./enlaces";
 import { cuandoDePeriodo } from "./claseEvento";
 import { cortoDeClase, type Clase } from "./eventos";
+import { queAcortan, type Opcion, type Puesto } from "./filtros";
 import { diaConMesDe, diaLocal, diaPin, formatearCuando } from "./fechas";
 import { imagenPermitida } from "./imagenes";
 import type { Origen } from "./origen";
@@ -89,9 +90,9 @@ export const vidaDeLugar = (l: { proximo?: ProximoEvento | null; enCurso?: Proxi
  * Próximos primero»): por cercanía, por lo próximo o por nombre. Se elige en el desplegable junto a «N lugares».
  */
 export type OrdenLugares = "cerca" | "pronto" | "abc";
-export const ORDENES_LUGARES: readonly { clave: OrdenLugares; etiqueta: string }[] = [
-  { clave: "cerca", etiqueta: "Cercanos primero" },
-  { clave: "pronto", etiqueta: "Próximos primero" },
+export const ORDENES_LUGARES: readonly { clave: OrdenLugares; etiqueta: string; corta?: string }[] = [
+  { clave: "cerca", etiqueta: "Cercanos primero", corta: "Cercanos" },
+  { clave: "pronto", etiqueta: "Próximos primero", corta: "Próximos" },
   { clave: "abc", etiqueta: "Alfabético" },
 ];
 /** La línea bajo la cabecera cuando se pidió «Cercanos primero» y no hubo ubicación (negada, sin respuesta o ya negada de antes). */
@@ -310,9 +311,6 @@ export const CON_EVENTOS: readonly { clave: ConEventos; etiqueta: string; puesto
   { clave: "hoy", etiqueta: "Hoy", puesto: "Con eventos hoy" },
 ];
 
-/** Cuántos filtros hay puestos: lo que dice el número del chip Filtros. */
-export const eleccionesPuestas = (e: EleccionLugares) => [e.tipo, e.conEventos, e.soloSigo].filter(Boolean).length;
-
 /**
  * Los lugares que dejan pasar los filtros elegidos. `hoy` (YYYY-MM-DD en la ciudad) cuenta los eventos; `seguidos` son los
  * lugares que sigue la persona, null si no hay sesión (o aún no llegan): con «solo lo que sigo» entonces no sale ninguno.
@@ -321,6 +319,61 @@ export function filtrarPorEleccion<T extends { id: string; tipo?: string; diasEv
   const conEventos = e.conEventos ? lugaresConEventoEn(lugares, hoy, e.conEventos === "hoy" ? hoy : sumarDiasIso(hoy, DIAS_ESTA_SEMANA - 1)) : lugares;
   const sigue = new Set(seguidos ?? []);
   return conEventos.filter((l) => (!e.tipo || l.tipo === e.tipo) && (!e.soloSigo || sigue.has(l.id)));
+}
+
+/**
+ * Lo elegido vive en la dirección, entero (OL-550; antes, solo el tipo): se comparte, vuelve al volver, y la pestaña Lugares lo quita. Lo que no se
+ * reconoce no cuenta. `filtro=siguiendo` es el mismo de Inicio y Agenda.
+ */
+export function eleccionDeUrl(p: { get(nombre: string): string | null }): EleccionLugares {
+  return {
+    tipo: TIPOS.find((t) => t.valor === p.get("tipo"))?.valor ?? null,
+    conEventos: CON_EVENTOS.find((c) => c.clave === p.get("eventos"))?.clave ?? null,
+    soloSigo: p.get("filtro") === "siguiendo",
+  };
+}
+
+/** Lugares con eso elegido; la ciudad inicial no se escribe. */
+export function hrefLugares(ciudad: { slug: string }, e: EleccionLugares = SIN_ELECCION): string {
+  const p = new URLSearchParams();
+  if (ciudad.slug !== CIUDAD_INICIAL.slug) p.set("ciudad", ciudad.slug);
+  if (e.tipo) p.set("tipo", e.tipo);
+  if (e.conEventos) p.set("eventos", e.conEventos);
+  if (e.soloSigo) p.set("filtro", "siguiendo");
+  const consulta = p.toString();
+  return consulta ? `/lugares?${consulta}` : "/lugares";
+}
+
+const SOLO_SIGO = "Solo lo que sigo";
+
+/** Todo lo elegido, una cosa por chip: lo que lleva su ✕ en la segunda fila de `ui/Cabecera`. */
+export function puestosDeLugares(e: EleccionLugares): Puesto<EleccionLugares>[] {
+  const eventos = CON_EVENTOS.find((c) => c.clave === e.conEventos);
+  return [
+    ...(e.tipo ? [{ clave: "tipo", etiqueta: etiquetaTipo(e.tipo), sin: { ...e, tipo: null } }] : []),
+    ...(eventos ? [{ clave: "eventos", etiqueta: eventos.puesto, sin: { ...e, conEventos: null } }] : []),
+    ...(e.soloSigo ? [{ clave: "siguiendo", etiqueta: SOLO_SIGO, sin: { ...e, soloSigo: false } }] : []),
+  ];
+}
+
+export type OpcionesLugares = Record<"tipo" | "eventos" | "siguiendo", Opcion<EleccionLugares>[]>;
+
+/** Lo que ofrece la hoja de Filtros, con cuántos lugares da cada opción junto a lo demás que haya puesto: con «Solo lo que sigo», no se sabe hasta que
+ *  lleguen los seguidos. Con un solo tipo no hay nada que elegir. */
+export function opcionesDeLugares<T extends { id: string; tipo?: string; diasEvento?: string[] }>(lugares: T[], e: EleccionLugares, seguidos: string[] | null, hoy: string, conSesion: boolean): OpcionesLugares {
+  const opcion = (clave: string, etiqueta: string, puesta: boolean, con: EleccionLugares, sin: EleccionLugares): Opcion<EleccionLugares> => ({ clave, etiqueta, puesta, alTocar: puesta ? sin : con, n: con.soloSigo && !seguidos ? null : filtrarPorEleccion(lugares, con, seguidos, hoy).length });
+  const tipos = tiposPresentes(lugares);
+  return {
+    tipo: tipos.length > 1 ? tipos.map((t) => opcion(t.valor, t.etiqueta, e.tipo === t.valor, { ...e, tipo: t.valor }, { ...e, tipo: null })) : [],
+    eventos: CON_EVENTOS.map((c) => opcion(c.clave, c.etiqueta, e.conEventos === c.clave, { ...e, conEventos: c.clave }, { ...e, conEventos: null })),
+    siguiendo: conSesion ? [opcion("siguiendo", SOLO_SIGO, e.soloSigo, { ...e, soloSigo: true }, { ...e, soloSigo: false })] : [],
+  };
+}
+
+/** Las opciones blancas de la fila mientras se filtra: lo que todavía acorta la lista, de cada cosa que no se haya elegido. Fuera de su bloque, «Hoy» dice de qué. */
+export function porElegirLugares(o: OpcionesLugares, e: EleccionLugares, total: number): Opcion<EleccionLugares>[] {
+  const eventos = o.eventos.map((x) => ({ ...x, etiqueta: CON_EVENTOS.find((c) => c.clave === x.clave)!.puesto }));
+  return queAcortan([...(e.tipo ? [] : o.tipo), ...(e.conEventos ? [] : eventos), ...o.siguiendo], total);
 }
 
 export { LIMITES_LUGAR } from "./limites";

@@ -5,7 +5,7 @@ import { useAsistenciaEnLista } from "@/components/useAsistenciaEnLista";
 import PantallaConAviso, { useCanalDePantalla } from "@/components/useCanalDeListas";
 import { useRespuestasEvento } from "@/components/useRespuestasEvento";
 import type { AvisosLista } from "@/components/useSeguirEnLista";
-import { conFiltros, filtrosDeUrl, hrefInicio, SIN_FILTROS, sinSeguirSinSesion, type FiltrosAgenda } from "@/lib/agenda";
+import { filtrosDeUrl, hrefInicio, SIN_FILTROS, sinSeguirSinSesion, type FiltrosAgenda } from "@/lib/agenda";
 import type { Agenda } from "@/lib/cargarAgenda";
 import type { Ciudad, CiudadConDatos } from "@/lib/ciudad";
 import { atajosCuando } from "@/lib/cuando";
@@ -67,7 +67,7 @@ function Pantalla({ ciudad, ciudades, hoy, zona, datos, tres, suplentes, conSesi
   const planes = vigentes(tres, suplentes, respuestas, ahora);
   // Lo contestado no sale en Inicio, tampoco con filtros.
   const visibles = { ...datos, eventos: datos.eventos.filter((e) => !respuestas[e.id]) };
-  const filtrando = conFiltros(filtros);
+  const filtrando = hay.length > 0;
   const cumplen = filtrando ? planes.filter(({ evento }) => cuantos(resultadoDe({ ...visibles, eventos: [evento] }, filtros, ahora)) > 0) : planes;
 
   // La portada de siempre, sin lo que ya está arriba.

@@ -4,28 +4,26 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CampoBuscar } from "@/components/ui/Buscador";
 import Cabecera from "@/components/ui/Cabecera";
-import { Chip, Chips, Cuenta } from "@/components/ui/Chip";
+import { Chip } from "@/components/ui/Chip";
 import Hoja from "@/components/ui/Hoja";
 import hoja from "@/components/ui/Hoja.module.css";
-import HojaFiltros, { BloqueFiltro } from "@/components/ui/HojaFiltros";
+import HojaFiltros from "@/components/ui/HojaFiltros";
 import { IconoAyuda, IconoCaret, IconoEncuadrar, IconoFiltros, IconoOk, IconoPin } from "@/components/ui/Iconos";
 import renglon from "@/components/ui/Renglon.module.css";
+import { useFiltrosDelServidor } from "@/components/useFiltrosEnUrl";
 import ciudadCss from "@/components/Ciudad.module.css";
 import { normalizarNombre } from "@/lib/lugares";
-import { FILTROS, GALLETA_CIUDAD, hrefLista, type Lista, type SeccionPanel } from "@/lib/panel";
+import { GALLETA_CIUDAD, hrefLista, NOMBRES_LISTA, opcionesDeLista, puestosDeLista, sinFiltroDe, type Lista, type SeccionPanel } from "@/lib/panel";
 import type { CiudadPanel } from "./consultas";
 
-/** Cómo se dice cada sección en la hoja de ciudades y en el botón de Filtros: una, varias y lo que cuenta su hoja. */
-const PALABRAS: Record<SeccionPanel, { una: string; varias: string; nota: string }> = {
-  personas: { una: "persona", varias: "personas", nota: "La ciudad de cada persona es la que más se repite en lo que lleva, publica y marca «Voy»." },
-  lugares: { una: "lugar", varias: "lugares", nota: "Cuenta todos los lugares de cada ciudad, también los ocultos." },
-  eventos: { una: "evento", varias: "eventos", nota: "Cuenta los eventos próximos de cada ciudad." },
-  artistas: { una: "artista", varias: "artistas", nota: "Cuenta todas las fichas de artista de cada ciudad." },
-  "sin-artista": { una: "evento", varias: "eventos", nota: "Cuenta los eventos próximos de cada ciudad, con artista o sin él." },
+/** Lo que cuenta la hoja de ciudades de cada sección. */
+const NOTAS: Record<SeccionPanel, string> = {
+  personas: "La ciudad de cada persona es la que más se repite en lo que lleva, publica y marca «Voy».",
+  lugares: "Cuenta todos los lugares de cada ciudad, también los ocultos.",
+  eventos: "Cuenta los eventos próximos de cada ciudad.",
+  artistas: "Cuenta todas las fichas de artista de cada ciudad.",
+  "sin-artista": "Cuenta los eventos próximos de cada ciudad, con artista o sin él.",
 };
-
-/** «Ver 14 lugares», «Ver 1 lugar», «Sin lugares». */
-const cuantos = (s: SeccionPanel, n: number) => (n === 0 ? `Sin ${PALABRAS[s].varias}` : n === 1 ? `Ver 1 ${PALABRAS[s].una}` : `Ver ${n} ${PALABRAS[s].varias}`);
 
 /** Recuerda la ciudad elegida en las cuatro listas mientras la app está abierta: una galleta sin fecha (de sesión); «todas» la borra. */
 export function recordarCiudad(slug: string | null) {
@@ -35,7 +33,7 @@ export function recordarCiudad(slug: string | null) {
 type Props = {
   seccion: SeccionPanel;
   lista: Lista;
-  /** Cuántas da cada filtro en la ciudad elegida (null si no se pudieron leer: los chips van sin cuenta). */
+  /** Cuántas da cada filtro en la ciudad elegida; null si no se sabe (no se pudieron leer, o hay una búsqueda): van sin número. */
   conteos: Record<string, number> | null;
   /** Las ciudades de la hoja, de la que más tiene a la que menos (la elegida va aunque aquí no tenga nada). */
   ciudades: CiudadPanel[];
@@ -44,68 +42,54 @@ type Props = {
 /**
  * La cabecera de las listas de Administración (OL-456): la de Lugares del front (`ui/Cabecera`): el chip de la ciudad, que abre la hoja de
  * ciudades (la de la app, con «Todas las ciudades» arriba y, en Personas, «Sin ciudad» al final), el chip Filtros, que abre `ui/HojaFiltros`
- * con cada filtro y su cuenta, y el filtro puesto con su ✕. Filtrar no es navegar: todo reemplaza la entrada del historial y vuelve a la
- * primera página.
+ * con cada filtro y su cuenta, y el filtro puesto con su ✕, igual que en el front (OL-550): un toque lo pone y un toque lo quita. Filtrar no es
+ * navegar: todo reemplaza la entrada del historial y vuelve a la primera página.
  */
 export default function CabeceraLista({ seccion, lista, conteos, ciudades }: Props) {
   const router = useRouter();
   const [abierta, setAbierta] = useState<"ciudad" | "filtros" | null>(null);
-  const porDefecto = FILTROS[seccion][0].valor;
-  const puesto = FILTROS[seccion].find((f) => f.valor === lista.filtro && f.valor !== porDefecto);
-  const ir = (cambios: Partial<Lista>) => router.replace(hrefLista(seccion, { q: lista.q, filtro: lista.filtro, ciudad: lista.ciudad, ...cambios }), { scroll: false });
+  const hrefDe = (cambios: Partial<Lista>) => hrefLista(seccion, { q: lista.q, filtro: lista.filtro, ciudad: lista.ciudad, ...cambios });
+  const filtros = useFiltrosDelServidor({ valor: lista.filtro, vacio: sinFiltroDe(seccion), puestosDe: (filtro) => puestosDeLista(seccion, filtro), hrefDe: (filtro) => hrefDe({ filtro }) });
   const nombre = lista.ciudad ? (ciudades.find((c) => c.slug === lista.ciudad)?.nombre ?? lista.ciudad) : "Todas las ciudades";
+  const [una, varias] = NOMBRES_LISTA[seccion];
+  const cerrar = () => setAbierta(null);
 
   return (
-    <Cabecera
-      contexto={
-        <>
-          <Chip variante="contexto" activo={!!lista.ciudad} icono={<IconoPin width={16} height={16} />} fin={<IconoCaret width={12} height={12} />} onClick={() => setAbierta("ciudad")}>
-            {nombre}
-          </Chip>
-          <Chip variante="contexto" icono={<IconoFiltros width={16} height={16} />} cuenta={puesto ? 1 : 0} onClick={() => setAbierta("filtros")}>
-            Filtros
-          </Chip>
-          {puesto && (
-            <Chip variante="quitar" onClick={() => ir({ filtro: porDefecto })}>
-              {puesto.etiqueta}
+    <>
+      <Cabecera
+        contexto={
+          <>
+            <Chip variante="contexto" activo={!!lista.ciudad} icono={<IconoPin width={16} height={16} />} fin={<IconoCaret width={12} height={12} />} onClick={() => setAbierta("ciudad")}>
+              {nombre}
             </Chip>
-          )}
-          {abierta === "ciudad" && (
-            <HojaCiudades
-              seccion={seccion}
-              ciudades={ciudades}
-              elegida={lista.ciudad}
-              onElegir={(slug) => {
-                setAbierta(null);
-                recordarCiudad(slug);
-                if (slug !== lista.ciudad) ir({ ciudad: slug });
-              }}
-              onCerrar={() => setAbierta(null)}
-            />
-          )}
-          {abierta === "filtros" && (
-            <HojaDeFiltros
-              seccion={seccion}
-              filtro={lista.filtro}
-              conteos={conteos}
-              onVer={(filtro) => {
-                setAbierta(null);
-                if (filtro !== lista.filtro) ir({ filtro });
-              }}
-              onCerrar={() => setAbierta(null)}
-            />
-          )}
-        </>
-      }
-    />
+            <Chip variante="contexto" icono={<IconoFiltros width={16} height={16} />} onClick={() => setAbierta("filtros")}>
+              Filtros
+            </Chip>
+          </>
+        }
+        filtros={filtros}
+      />
+      {abierta === "ciudad" && (
+        <HojaCiudades
+          palabras={{ una, varias, nota: NOTAS[seccion] }}
+          ciudades={ciudades}
+          elegida={lista.ciudad}
+          onElegir={(slug) => {
+            cerrar();
+            recordarCiudad(slug);
+            if (slug !== lista.ciudad) router.replace(hrefDe({ ciudad: slug }), { scroll: false });
+          }}
+          onCerrar={cerrar}
+        />
+      )}
+      {abierta === "filtros" && <HojaFiltros titulo="Filtros" bloques={[{ rotulo: "Filtros", opciones: opcionesDeLista(seccion, filtros.valor, conteos) }]} onElegir={filtros.onCambiar} onCerrar={cerrar} />}
+    </>
   );
 }
 
 /** La hoja de ciudades de la app (`components/Ciudad.tsx`): un renglón por ciudad con su cuenta y ✓ en la elegida; con más de 8, su campo con ✕. */
-export function HojaCiudades({ seccion, palabras, ciudades, elegida, onElegir, onCerrar }: { seccion?: SeccionPanel; palabras?: { una: string; varias: string; nota: string }; ciudades: CiudadPanel[]; elegida: string | null; onElegir: (slug: string | null) => void; onCerrar: () => void }) {
+export function HojaCiudades({ palabras: { una, varias, nota }, ciudades, elegida, onElegir, onCerrar }: { palabras: { una: string; varias: string; nota: string }; ciudades: CiudadPanel[]; elegida: string | null; onElegir: (slug: string | null) => void; onCerrar: () => void }) {
   const [texto, setTexto] = useState("");
-  // OL-458: Instagram la usa con sus palabras («Cuenta los eventos de los próximos 7 días de cada ciudad»).
-  const { una, varias, nota } = palabras ?? PALABRAS[seccion ?? "eventos"];
   const titulo = `Ciudades con ${varias}`;
   const buscado = normalizarNombre(texto);
   const filas = ciudades.filter((c) => normalizarNombre(c.nombre).includes(buscado));
@@ -139,32 +123,5 @@ export function HojaCiudades({ seccion, palabras, ciudades, elegida, onElegir, o
         )}
       </div>
     </Hoja>
-  );
-}
-
-/** Filtros: los de la lista, cada uno con cuántas da en la ciudad elegida; el botón dice cuántas y solo él aplica. */
-function HojaDeFiltros({ seccion, filtro, conteos, onVer, onCerrar }: { seccion: SeccionPanel; filtro: string; conteos: Record<string, number> | null; onVer: (filtro: string) => void; onCerrar: () => void }) {
-  const [borrador, setBorrador] = useState(filtro);
-  const n = conteos?.[borrador] ?? null;
-  return (
-    <HojaFiltros
-      titulo="Filtros"
-      resultado={n === null ? "Ver" : cuantos(seccion, n)}
-      sinResultados={n === 0}
-      onLimpiar={() => setBorrador(FILTROS[seccion][0].valor)}
-      onVer={() => onVer(borrador)}
-      onCerrar={onCerrar}
-    >
-      <BloqueFiltro rotulo="Mostrar">
-        <Chips ariaLabel="Mostrar" envuelve>
-          {FILTROS[seccion].map((f) => (
-            <Chip key={f.valor} activo={borrador === f.valor} onClick={() => setBorrador(f.valor)}>
-              {f.etiqueta}
-              {conteos && <Cuenta n={conteos[f.valor] ?? 0} />}
-            </Chip>
-          ))}
-        </Chips>
-      </BloqueFiltro>
-    </HojaFiltros>
   );
 }

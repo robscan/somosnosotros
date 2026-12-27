@@ -21,9 +21,11 @@ export function posicionMenu(boton: { top: number; bottom: number; right: number
 type Props<C extends string> = {
   /** Nombre del menú para el lector de pantalla («Orden de la lista»). */
   etiqueta: string;
-  opciones: readonly { clave: C; etiqueta: string }[];
+  opciones: readonly { clave: C; etiqueta: string; corta?: string }[];
   /** La opción puesta: la dice el botón y lleva la marca en el menú. */
   valor: C;
+  /** El botón comparte su renglón con otra cosa y dice la opción en corto (`corta`); el lector de pantalla la sigue oyendo entera. */
+  corto?: boolean;
   onElegir: (clave: C) => void;
   /** Mientras se resuelve una elección (un permiso que se pide), el botón lo dice. */
   ocupado?: boolean;
@@ -37,7 +39,7 @@ type Props<C extends string> = {
  * si no cabe debajo, abre encima. Patrón menú de botón: `aria-haspopup="menu"`, opciones `menuitemradio` con `aria-checked`; flechas
  * entre opciones, Escape y tocar fuera cierran y el foco vuelve al botón.
  */
-export default function MenuOpciones<C extends string>({ etiqueta, opciones, valor, onElegir, ocupado = false, className }: Props<C>) {
+export default function MenuOpciones<C extends string>({ etiqueta, opciones, valor, corto = false, onElegir, ocupado = false, className }: Props<C>) {
   const [abierto, setAbierto] = useState(false);
   const [posicion, setPosicion] = useState<PosicionMenu | null>(null);
   const boton = useRef<HTMLButtonElement>(null);
@@ -45,6 +47,7 @@ export default function MenuOpciones<C extends string>({ etiqueta, opciones, val
   const sonda = useRef<HTMLSpanElement>(null);
   const id = useId();
   const puesta = opciones.find((o) => o.clave === valor) ?? opciones[0];
+  const enCorto = corto ? puesta.corta : undefined;
 
   function cerrar(devolverFoco: boolean) {
     setAbierto(false);
@@ -115,9 +118,10 @@ export default function MenuOpciones<C extends string>({ etiqueta, opciones, val
         aria-expanded={abierto}
         aria-controls={abierto ? id : undefined}
         aria-busy={ocupado || undefined}
+        aria-label={enCorto && puesta.etiqueta}
         onClick={() => (abierto ? cerrar(false) : setAbierto(true))}
       >
-        {puesta.etiqueta}
+        {enCorto ?? puesta.etiqueta}
         <IconoCaret width={16} height={16} />
       </button>
       {abierto &&

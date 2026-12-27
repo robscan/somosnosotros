@@ -1,5 +1,6 @@
-/** OL-279: HTML y hydrateRoot de la Vista, Lista, Hoja, Fila y memoria reales. Solo se dobla Mapbox y los servicios externos.
- * Extras controlados, sin cuenta/red reales: encuadre tardío, sesión, revalidación sin remontar, filtros, ficha, ciudad y regreso.
+/** OL-279: HTML y hydrateRoot de la Vista, Lista, Hoja, Cabecera y memoria reales. Solo se dobla Mapbox y los servicios externos.
+ * Extras controlados, sin cuenta/red reales: encuadre tardío, sesión, revalidación sin remontar, filtros (OL-550: viven en la dirección, un toque los
+ * pone y un toque los quita), ficha, ciudad y regreso.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +24,12 @@ export const props={lugares,ciudad,ciudades:[{...ciudad,lugares:25,eventos:0}],e
 const mocks = {
   'next/image': "import React from 'react';export default function Image({quality,fill,priority,unoptimized,...p}){return React.createElement('img',p)}",
   'next/link': "import React from 'react';export function useLinkStatus(){return {pending:false}}export default function Link(p){return React.createElement('a',p)}",
-  'next/navigation': "export const useRouter=()=>({push(url){window.qa.rutas.push(url)},replace(){}});export const usePathname=()=>'/lugares';export const useSearchParams=()=>new URLSearchParams(typeof window==='undefined'?'':window.location.search);",
+  // Como en Next: quien cambia la dirección con history.replaceState hace que useSearchParams se entere.
+  'next/navigation': `import {useMemo,useSyncExternalStore} from 'react';
+    const oyentes=new Set(),suscribir=o=>{oyentes.add(o);return()=>oyentes.delete(o)};
+    if(typeof window!=='undefined'){const poner=history.replaceState.bind(history);history.replaceState=(...a)=>{poner(...a);oyentes.forEach(o=>o())}}
+    export const useSearchParams=()=>{const q=useSyncExternalStore(suscribir,()=>location.search,()=>'');return useMemo(()=>new URLSearchParams(q),[q])};
+    export const useRouter=()=>({push(url){window.qa.rutas.push(url)},replace(){}});export const usePathname=()=>'/lugares';`,
   '@/components/Mapa': `import React,{useEffect} from 'react';export default function Mapa(p){
     useEffect(()=>{window.qa.montajes++;return ()=>window.qa.desmontajes++},[]);
     window.qa.mapa=p;window.qa.encuadres.push(p.encuadre);
@@ -44,13 +50,12 @@ before(async()=>{
   const require=createRequire(import.meta.url);const html=require(join(dir,'ssr.cjs')).pintar();
   assert.equal((html.match(/href="\/lugares\/espacio-/g)||[]).length,20,'HTML real, antes de hidratar');
   await build({absWorkingDir:root,bundle:true,outfile:join(dir,'app.js'),jsx:'automatic',stdin:{resolveDir:root,loader:'tsx',contents:comunes+`
-    import {hydrateRoot} from 'react-dom/client';import {guardarMemoria} from './src/lib/memoriaPantalla';
+    import {hydrateRoot} from 'react-dom/client';
     window.qa={rutas:[],fichas:[],seguir:[],montajes:0,desmontajes:0,encuadres:[],errores:[]};
     function App(){const [p,setP]=useState(props);const [vez,setVez]=useState(0);
       window.qa.resolver=(conSesion=true)=>setP(x=>({...x,extras:Promise.resolve({conSesion,seguidos:conSesion?['l0']:null,avisos:conSesion?{cuenta:'cuenta-prueba',preguntado:true,correo:'p...@example.com',llavePush:''}:null,destacados:[{id:'l24'}]})}));
       window.qa.ciudad=()=>setP(x=>({...x,ciudad:{...ciudad,slug:'otra-ciudad',nombre:'Otra ciudad',centro:{lat:21,lng:-102}},lugares:[{...lugares[1],id:'otra',slug:'otro-espacio',nombre:'Otro espacio',lat:21,lng:-102}]}));
       window.qa.volver=()=>setVez(v=>v+1);
-      window.qa.memoriaSoloSigo=()=>{guardarMemoria('/lugares',{estado:{conEventos:null,soloSigo:true,hoja:{ficha:null,detente:'asoma',y:0}}});setVez(v=>v+1)};
       return <VistaLugares key={vez} {...p}/>;
     }
     hydrateRoot(document.getElementById('root'),<App/>,{onRecoverableError:e=>window.qa.errores.push(String(e))});
@@ -65,7 +70,7 @@ before(async()=>{
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE});
 });
 after(async()=>{await browser?.close();if(server)await new Promise(r=>server.close(r));if(dir)await rm(dir,{recursive:true,force:true});});
-async function abrir(width=390){const ctx=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});const page=await ctx.newPage();const errores=[];page.on('pageerror',e=>errores.push(e.message));await page.goto(origin);await page.waitForFunction(()=>window.qa?.resolver&&document.querySelector('section[aria-label="Lugares"]')&&(innerWidth>=792||document.querySelector('[data-hoja]')));return {ctx,page,errores};}
+async function abrir(width=390,consulta=''){const ctx=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});const page=await ctx.newPage();page.setDefaultTimeout(8000);const errores=[];page.on('pageerror',e=>errores.push(e.message));await page.goto(origin+'/'+consulta);await page.waitForFunction(()=>window.qa?.resolver&&(innerWidth>=792||document.querySelector('[data-hoja]')));return {ctx,page,errores};}
 const lista=page=>page.locator('section[aria-label="Lugares"]');
 async function resolver(page,conSesion=true){await page.evaluate(v=>window.qa.resolver(v),conSesion);await page.locator('[data-mapa-prueba]').waitFor();}
 async function filtros(page){await page.getByRole('button',{name:'Filtros',exact:true}).click();return page.getByRole('dialog',{name:'Filtros'});}
@@ -90,8 +95,9 @@ for(const ancho of [320,390,1280])test(`HTML hidratado a ${ancho}: extras pendie
 
 test('sesión: seguir, Solo lo que sigo, ficha y enlace modificado conservan su contrato',async()=>{
   const {ctx,page,errores}=await abrir();await resolver(page);
-  const dlg=await filtros(page);await dlg.getByRole('switch',{name:'Solo lo que sigo'}).click();await dlg.getByRole('button',{name:'Ver 1 lugar',exact:true}).click();
-  assert.equal(await lista(page).locator('a[href^="/lugares/"]').count(),1);
+  await (await filtros(page)).getByRole('button',{name:'Solo lo que sigo 1'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length===1);
+  assert.equal(new URL(page.url()).search,'?filtro=siguiendo');
   await page.getByRole('button',{name:'Quitar Solo lo que sigo'}).click();
   await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a').length>=20);
   const link=lista(page).locator('a[href="/lugares/espacio-00"]');
@@ -108,23 +114,98 @@ test('sesión: seguir, Solo lo que sigo, ficha y enlace modificado conservan su 
   await page.getByRole('button',{name:'Cerrar la ficha'}).click();await page.locator('[data-ficha-hoja]').waitFor({state:'detached'});
   await page.evaluate(()=>window.qa.mapa.onGesto());
   await page.waitForFunction(()=>document.querySelector('[data-hoja]').dataset.hoja==='recogida');
-  const tipo=await filtros(page);await tipo.getByRole('button',{name:/^Galería/}).click();await tipo.getByRole('button',{name:'Ver 12 lugares',exact:true}).click();
+  await (await filtros(page)).getByRole('button',{name:'Galería 12'}).click();
   await page.waitForFunction(()=>document.querySelector('[data-hoja]').dataset.hoja==='asoma');
   assert.equal(await lista(page).locator('a').count(),12);assert.equal(new URL(page.url()).searchParams.get('tipo'),'galeria');
-  await page.getByRole('button',{name:'Quitar Galería'}).click();
+  await page.getByRole('button',{name:'Quitar Galería'}).click();await page.waitForFunction(()=>location.search==='');
   await page.getByRole('button',{name:'Seguir — Espacio 01',exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>window.qa.seguir),[{id:'l1',valor:true}]);assert.deepEqual(await page.evaluate(()=>window.qa.rutas),[]);
   assert.deepEqual(errores,[]);await ctx.close();
 });
 
-test('sin sesión: una memoria antigua de Solo lo que sigo no vacía la lista; Seguir lleva a Entrar',async()=>{
-  const {ctx,page}=await abrir();await resolver(page,false);await page.evaluate(()=>window.qa.memoriaSoloSigo());
+test('sin sesión: un enlace con «Solo lo que sigo» no vacía la lista ni enseña su chip; Seguir lleva a Entrar',async()=>{
+  const {ctx,page}=await abrir(390,'?filtro=siguiendo&tipo=museo');await resolver(page,false);
   await page.getByRole('button',{name:'Seguir — Espacio 00',exact:true}).waitFor({state:'attached'});
-  assert.equal(await lista(page).locator('a').count(),20);
-  const dlg=await filtros(page);assert.equal(await dlg.getByRole('switch',{name:'Solo lo que sigo'}).count(),0);await page.keyboard.press('Escape');
+  assert.equal(await lista(page).locator('a').count(),13,'los museos: el otro filtro del enlace sí cuenta');
+  assert.equal(await page.getByRole('button',{name:'Quitar Museo'}).count(),1);assert.equal(await page.getByText('Solo lo que sigo').count(),0);
+  const dlg=await filtros(page);assert.equal(await dlg.getByText('Solo lo que sigo').count(),0);await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Seguir — Espacio 00',exact:true}).click();
   assert.equal(await page.evaluate(()=>window.qa.rutas.at(-1)),'/entrar?siguiente=%2Flugares%2Fl0%3Faccion%3Dseguir');
   assert.deepEqual(await page.evaluate(()=>window.qa.seguir),[]);await ctx.close();
+});
+
+test('OL-550: con dos cosas puestas, «Quitar todo» junto a la cantidad y el orden en corto; se quitan de una vez y «Deshacer» las repone',async()=>{
+  const {ctx,page,errores}=await abrir(320,'?tipo=museo&filtro=siguiendo');await resolver(page);
+  await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length===1);
+  assert.equal(await page.getByRole('button',{name:'Próximos primero'}).innerText(),'Próximos','en corto a la vista; el lector de pantalla lo oye entero');
+  const historial=await page.evaluate(()=>history.length);
+  await page.getByRole('button',{name:'Quitar todo'}).click();
+  await page.waitForFunction(()=>location.search===''&&document.querySelectorAll('section[aria-label="Lugares"] a').length>=20);
+  assert.equal(await page.getByRole('button',{name:'Próximos primero'}).innerText(),'Próximos primero');
+  await page.getByText('Quitaste 2 filtros').waitFor();
+  await page.getByRole('button',{name:'Deshacer'}).click();
+  await page.waitForFunction(()=>location.search==='?tipo=museo&filtro=siguiendo'&&document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length===1);
+  assert.equal(await page.evaluate(()=>history.length),historial,'filtrar no es navegar');
+  assert.deepEqual(errores,[]);await ctx.close();
+});
+
+test('OL-550: con «Solo lo que sigo» en la dirección, hasta saber qué sigue la persona la hoja espera en gris y no dice que no hay ninguno',async()=>{
+  const {ctx,page,errores}=await abrir(390,'?filtro=siguiendo');
+  await page.getByRole('button',{name:'Quitar Solo lo que sigo'}).waitFor();
+  assert.equal(await page.locator('[data-hoja] h2').innerText(),'25 lugares','la muestra solo mide: el lector de pantalla no la oye');
+  assert.equal(await page.locator('[data-hoja] h2 > [aria-hidden="true"]').count(),1);assert.equal(await page.locator('[data-hoja] li[aria-hidden="true"]').count(),6);
+  assert.equal(await page.getByText(/Ningún lugar|^Quitar Solo/).count(),0);assert.equal(await page.getByRole('heading',{name:/lugar/}).count(),0);
+  await resolver(page);
+  await page.getByRole('heading',{name:'1 lugar',exact:true}).waitFor();
+  assert.equal(await lista(page).locator('a[href^="/lugares/"]').count(),1);assert.equal(await page.locator('[data-hoja] li[aria-hidden="true"]').count(),0);
+  // Con tan poca lista la caja de la hoja no cambia de tamaño, y aun así toma la altura de lo que llegó: dos renglones y medio, con el título del grupo.
+  await page.waitForTimeout(200);
+  const [asoma,pide]=await page.evaluate(()=>{const h=document.querySelector('[data-hoja]'),li=h.querySelector('li').getBoundingClientRect();return [h.scrollTop,li.top-h.querySelector('h2').parentElement.getBoundingClientRect().bottom+2.5*li.height].map(Math.round)});
+  assert.ok(Math.abs(asoma-pide)<=1,`asoma ${asoma} y su lista pide ${pide}`);
+  assert.deepEqual(await page.evaluate(()=>window.qa.errores),[]);assert.deepEqual(errores,[]);await ctx.close();
+});
+
+test('OL-550: si nada coincide, la hoja dice qué filtro quitar y cuántos aparecen',async()=>{
+  const {ctx,page,errores}=await abrir(390,'?tipo=galeria&filtro=siguiendo');await resolver(page);
+  await page.getByRole('heading',{name:'Ningún lugar'}).waitFor();
+  const hoja=page.locator('[data-hoja]');
+  assert.deepEqual(await hoja.getByRole('button').filter({hasText:/^Quitar/}).allInnerTexts(),['Quitar Solo lo que sigo · 12 lugares','Quitar Galería · 1 lugar'],'lo que más da, primero');
+  assert.equal(await page.locator('button[aria-haspopup="menu"]').count(),0,'sin lista no hay orden que elegir');
+  await page.waitForTimeout(200);
+  assert.equal(await hoja.evaluate(h=>Math.round(innerHeight-h.querySelector('h2').parentElement.nextElementSibling.getBoundingClientRect().bottom)),0,'la hoja asoma lo justo, sin hueco debajo');
+  await hoja.getByRole('button',{name:'Quitar Galería · 1 lugar'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length===1);
+  assert.equal(new URL(page.url()).search,'?filtro=siguiendo');
+  assert.deepEqual(errores,[]);await ctx.close();
+});
+
+test('OL-550: al filtrar con la lista a pantalla completa y bajada, empieza desde arriba, pegada a la cabecera y sin huecos; al quitarlo, igual',async()=>{
+  const {ctx,page,errores}=await abrir();await resolver(page);
+  const como=()=>page.evaluate(()=>{const hoja=document.querySelector('[data-hoja]'),alto=(q)=>document.querySelector(q).getBoundingClientRect();
+    return {hoja:hoja.dataset.hoja,entre:Math.round(alto('[data-hoja] h2').top-alto('header').bottom),primera:Math.round(alto('section[aria-label="Lugares"] li').top-alto('[data-hoja] h2').bottom)}});
+  const asa=page.getByRole('button',{name:'Subir o bajar la lista'});
+  while(await page.evaluate(()=>document.querySelector('[data-hoja]').dataset.hoja)!=='llena'){await asa.click();await page.waitForTimeout(100);}
+  await page.waitForTimeout(200);const arriba=await como();
+  await page.evaluate(()=>{const h=document.querySelector('[data-hoja]');h.scrollTop+=600});await page.waitForTimeout(200);
+  assert.ok((await como()).entre<-500,'la lista va bajada');
+  await (await filtros(page)).getByRole('button',{name:'Museo 13'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length===13);await page.waitForTimeout(200);
+  assert.deepEqual(await como(),arriba,'con una fila más en la cabecera, la hoja llena empieza donde ella acaba');
+  await page.evaluate(()=>{const h=document.querySelector('[data-hoja]');h.scrollTop+=300});await page.waitForTimeout(200);
+  await page.getByRole('button',{name:'Quitar Museo'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('section[aria-label="Lugares"] a[href^="/lugares/"]').length>=20);await page.waitForTimeout(200);
+  assert.deepEqual(await como(),arriba);
+  assert.deepEqual(errores,[]);await ctx.close();
+});
+
+test('OL-550: la dirección manda: cambiarla desde fuera (la pestaña Lugares, Atrás) filtra la lista y el mapa',async()=>{
+  const {ctx,page,errores}=await abrir();await resolver(page);
+  const mapa=()=>page.evaluate(()=>window.qa.mapa.lugares.length);
+  await page.evaluate(()=>history.replaceState(null,'','/?tipo=galeria'));
+  await page.getByRole('button',{name:'Quitar Galería'}).waitFor();assert.equal(await mapa(),12);
+  await page.evaluate(()=>history.replaceState(null,'','/'));
+  await page.getByRole('button',{name:'Quitar Galería'}).waitFor({state:'detached'});assert.equal(await mapa(),25);
+  assert.deepEqual(errores,[]);await ctx.close();
 });
 
 test('cambio de ciudad y regreso conservan hoja, enlaces y encuadre',async()=>{

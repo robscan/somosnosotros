@@ -438,14 +438,15 @@ button:active:not(:disabled) {
   outline: none;
 }
 
-/* Quien pidió menos movimiento en su teléfono no ve animaciones ni transiciones. */
+/* Quien pidió menos movimiento en su teléfono no ve animaciones ni transiciones. La transición dura cero, no un instante: como esto vale para todo y para
+   cualquier propiedad, con 0.01ms cada cambio llegaba un cuadro tarde, y quien mide al momento (la hoja de Lugares y sus anclas) leía el sitio de antes. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

@@ -422,7 +422,7 @@ test("con zona segura abajo (--piso, el indicador de inicio del iPhone) el pie n
   const p = await pagina(t, "?corto=1");
   const relleno = () => p.evaluate(() => parseFloat(getComputedStyle(document.querySelector("footer")).paddingBottom));
   await p.evaluate(() => document.documentElement.style.setProperty("--piso", "34px"));
-  await asentarCuadros(p); // la transición de 0,01 ms de globals.css deja el valor anterior un cuadro
+  await asentarCuadros(p);
   const sin = await relleno();
   assert.equal(sin, 16 + 34, `sin teclado el pie respeta la zona segura (mide ${sin})`);
   await abrirTeclado(p, "Nombre del lugar");

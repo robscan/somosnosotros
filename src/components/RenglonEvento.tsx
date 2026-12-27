@@ -38,7 +38,7 @@ type Props = {
   cuando?: string;
   /** El cuándo son las horas de un día («Abre 10:00 am–6:00 pm»): con el icono del reloj. */
   horas?: boolean;
-  /** Lo que va tras el cuándo, antes del precio: «hasta el 30 de nov» en «Para visitar hoy», «Abre hoy …» en la lista de exposiciones; sin ella,
+  /** Lo que va tras el cuándo, antes del precio: «hasta el 30 de nov» en «Para visitar hoy»; sin ella,
    *  lo que añade su clase («Horario por confirmar», el programa de un festival: `notaDeClase`). */
   nota?: string | null;
   /** Ya pasó y se marcó «se canceló» (OL-391; el «Ya pasó» de un festival): la etiqueta delante de la hora, el título tachado y sin `nota`. */

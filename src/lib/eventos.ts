@@ -185,8 +185,16 @@ export function textoCosto(precio: string | null | undefined, opcional: boolean)
   return texto || (opcional ? POR_CONFIRMAR : GRATIS);
 }
 
+/**
+ * Qué clase de costo se sabe; null si nadie lo dijo, que es lo que su ficha pinta «Por confirmar» (`textoCosto`). La usan los filtros (OL-550; firmado:
+ * «“Gratis” enseñará solo lo que sabemos que es gratis»): antes contaban como gratis las exposiciones sin costo anotado.
+ */
+export function costoSabido(precio: string | null | undefined, opcional: boolean): ClaseDeCosto | null {
+  return textoCosto(precio, opcional) === POR_CONFIRMAR ? null : claseDeCosto(precio);
+}
+
 /** ¿Se sabe que es gratis? Sin texto, solo en un evento suelto; con texto, si dice «Gratis», «Entrada libre»… (`claseDeCosto`). */
-export const sabidoGratis = (precio: string | null | undefined, opcional: boolean): boolean => ((precio ?? "").trim() ? claseDeCosto(precio) === "gratis" : !opcional);
+export const sabidoGratis = (precio: string | null | undefined, opcional: boolean): boolean => costoSabido(precio, opcional) === "gratis";
 
 /**
  * El costo en un renglón o una tarjeta, como hasta ahora: el texto guardado; sin precio, nada (ni «Gratis» ni «Por confirmar»). El «Gratis» que se

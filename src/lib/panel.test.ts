@@ -28,10 +28,13 @@ import {
   nombradoPor,
   notaFichas,
   notaSemana,
+  opcionesDeLista,
   PAGINA_PANEL,
+  puestosDeLista,
   quePide,
   renglonesGestionar,
   serieSemanal,
+  sinFiltroDe,
   textoAvisos,
   textoCambio,
   textoCodigoRol,
@@ -312,6 +315,19 @@ describe("listas", () => {
     expect(vacioDe("lugares", "ocultos", null)).toBe("Ningún lugar oculto.");
     expect(vacioDe("personas", "todas", "rangle")).toBe("Nadie con «rangle».");
     expect(vacioDe("lugares", "todos", "lonja")).toBe("Nada con «lonja».");
+  });
+  it("un filtro se pone y se quita con un toque (OL-550): el de siempre no se ofrece, y el puesto lleva su salida", () => {
+    expect([sinFiltroDe("lugares"), sinFiltroDe("eventos"), sinFiltroDe("personas")]).toEqual(["todos", "proximos", "todas"]);
+    expect(puestosDeLista("lugares", "todos")).toEqual([]);
+    expect(puestosDeLista("lugares", "ocultos")).toEqual([{ clave: "ocultos", etiqueta: "Ocultos", sin: "todos" }]);
+    const opciones = opcionesDeLista("sin-artista", "con_sugerencia", { todos: 9, con_sugerencia: 2, sin_sugerencia: 7 });
+    expect(opciones).toEqual([
+      { clave: "con_sugerencia", etiqueta: "Nombran una ficha", puesta: true, alTocar: "todos", n: 2 },
+      { clave: "sin_sugerencia", etiqueta: "Sin sugerencia", puesta: false, alTocar: "sin_sugerencia", n: 7 },
+    ]);
+  });
+  it("sin los conteos (mientras se busca), las opciones siguen ahí, sin su número", () => {
+    expect(opcionesDeLista("artistas", "todos", null).map((o) => [o.etiqueta, o.n])).toEqual([["Destacados", null], ["Por reclamar", null], ["Llevados por su gente", null], ["Sin foto", null], ["Ocultos", null]]);
   });
   it("cada renglón dice lo que importa para gestionar", () => {
     expect(detalleLugar({ id: "l", nombre: "Casa", foto: null, tipo: "casa_de_cultura", detalle: null, visible: true, privado: false, origen: null, proximas: 3, lleva: null, lleva_n: 0, total: 1 })).toBe("Casa de cultura · 3 fechas próximas");

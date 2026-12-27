@@ -443,11 +443,7 @@ test("OL-506: lo que no se pudo publicar lo dice el renglón en rojo, en su siti
   assert.equal(await linea(feleal).getAttribute("data-estado"), "fallido");
   assert.equal(await feleal.getByRole("link", { name: /^Ver en Instagram/ }).count(), 0, "sin «Ver» ni botón nuevo");
   assert.equal(await feleal.getByRole("button").count(), 0);
-  // «Reducir movimiento» deja una transición de 0,01 ms que el reloj falso no deja terminar: se termina antes de leer el color.
-  const color = await linea(feleal).evaluate((e) => {
-    for (const a of e.getAnimations()) a.finish();
-    return getComputedStyle(e).color;
-  });
+  const color = await linea(feleal).evaluate((e) => getComputedStyle(e).color);
   const rojo = await p.evaluate(() => { const x = document.createElement("i"); x.style.color = "var(--error)"; document.body.append(x); const c = getComputedStyle(x).color; x.remove(); return c; });
   assert.equal(color, rojo, "en el rojo de la app");
   assert.deepEqual(await dondeEsta(p, "Feleal en el Museo"), { top: antes.top, scrollY: antes.scrollY, mismo: true, grupo: "Para publicar" });

@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import ActivarAvisos from "@/components/ActivarAvisos";
 import AgendaInicio from "@/components/AgendaInicio";
 import ListaEsqueleto from "@/components/ListaEsqueleto";
-import { filtrosDeUrl } from "@/lib/agenda";
 import { cargarAgenda } from "@/lib/cargarAgenda";
 import { CIUDAD_INICIAL, ciudadPorSlug } from "@/lib/ciudad";
 import { cargarCiudades } from "@/lib/ciudades";
@@ -14,14 +13,14 @@ import styles from "./agenda.module.css";
 import type { Metadata } from "next";
 import { MARCA, tituloDePagina } from "@/lib/marca";
 
-type SearchParams = { cuenta?: string; ciudad?: string; filtro?: string; desde?: string; hasta?: string; cuanto?: string; que?: string };
+type SearchParams = { cuenta?: string; ciudad?: string };
 
 /**
  * Agenda (OL-156, segunda vuelta): pasa de la raíz a `/agenda` — la app abre siempre en Inicio, `/` (docs/rediseno/41).
  * Título propio (OL-059, se conserva): sin esto, Google mostraba el genérico del layout raíz para la página más
  * buscada del sitio. El canonical conserva la ciudad, igual que Lugares y Artistas.
  */
-export async function generateMetadata({ searchParams }: { searchParams: Promise<{ cuenta?: string; ciudad?: string }> }): Promise<Metadata> {
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParams> }): Promise<Metadata> {
   const { ciudad: slug } = await searchParams;
   const ciudades = await cargarCiudades(true);
   const resuelta = ciudadPorSlug(slug, ciudades);
@@ -45,7 +44,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
  * que no esperan nada.
  */
 async function AgendaContenido({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { cuenta, ciudad: slug, filtro, desde, hasta, cuanto, que } = await searchParams;
+  const { cuenta, ciudad: slug } = await searchParams;
   // Las ciudades salen de los lugares que hay (crecimiento orgánico, decisión del founder 2026-09-16); junto con la
   // sesión son rápidas y no llevan la consulta pesada de eventos, así que se esperan aquí. `cargarAgenda` (eventos,
   // quién sigue qué, qué decidió la persona) no se espera: se pasa como promesa y se difiere dentro de `AgendaInicio`
@@ -68,9 +67,6 @@ async function AgendaContenido({ searchParams }: { searchParams: Promise<SearchP
       )}
       <AgendaInicio
         key={ciudad.slug}
-        // Con lo que llega en la URL abre la pantalla (Cuándo o Filtros elegidos desde Inicio, un «solo lo que sigo»); lo que
-        // no se reconoce, como un enlace viejo con `?filtro=cercanos`, se ignora.
-        filtrosIniciales={filtrosDeUrl({ desde, hasta, cuanto, filtro, que })}
         agenda={agenda}
         ciudad={ciudad}
         ciudades={ciudades}

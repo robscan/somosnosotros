@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { useContext, useLayoutEffect, useRef, type MouseEvent, type MouseEventHandler, type ReactNode, type Ref } from "react";
+import type { Opcion } from "@/lib/filtros";
 import { movimiento, sinMovimiento } from "@/lib/movimiento";
 import EnCamino from "./EnCamino";
 import { IconoCerrar } from "./Iconos";
-import SoloLector from "./SoloLector";
 import { TiraDeChips } from "./tiraDeChips";
 import styles from "./Chip.module.css";
 
 /**
  * Los cinco papeles del chip (docs/rediseno/50, § 5.2). Los tres primeros se tocan; `estado` y `sello` son rótulos.
  * - `filtro`: una opción que se elige (un día, un tipo, una disciplina). Activa = elegida, en el color de acción.
- * - `contexto`: lo que la pantalla sabe de quien mira (ciudad, Cuándo con su valor, Filtros con su cuenta); abre su hoja.
+ * - `contexto`: lo que abre una hoja (la ciudad, Cuándo, Filtros); siempre dice lo mismo, y lo que se pone ahí sale aparte, con su ✕ (OL-550).
  * - `quitar`: un filtro puesto, siempre activo y con su ✕; el texto (una cadena) es lo que se quita.
  * - `estado`: lo que la persona ya decidió (Te interesa), en el tono suave del color de acción.
  * - `sello`: un dato sobre una foto (Hoy, 3 van), en vidrio.
@@ -27,8 +27,6 @@ type Props = {
   icono?: ReactNode;
   /** Después del texto (la flecha del chip de ciudad). */
   fin?: ReactNode;
-  /** Cuántos filtros hay puestos, en un círculo junto al texto (Filtros). */
-  cuenta?: number;
   /** A dónde lleva, si es un enlace: el filtro vive en la URL. */
   href?: string;
   onClick?: MouseEventHandler<HTMLButtonElement>;
@@ -44,13 +42,13 @@ type Props = {
  * 2026-09-17), así que reemplaza la entrada del historial en vez de apilar otra, y mientras el servidor responde el chip tocado
  * se pone en camino (founder, 2026-09-16: «a veces no pasa nada»). Con `onClick` es un botón.
  *
- * Dentro de la fila de contexto (`ui/Cabecera`) lo que se pone se nota (founder, 2026-09-30: «para que el usuario note cuando se activan»): un
- * chip `quitar` que entra, o uno que ya estaba y cambia de valor (Cuándo con su día, el tipo de un lugar), crece con el resorte de
+ * En las filas de `ui/Cabecera` lo que se pone se nota (founder, 2026-09-30: «para que el usuario note cuando se activan»): un chip
+ * `quitar` que entra, o uno que ya estaba y cambia de valor (otra fecha, otro tipo de lugar), crece con el resorte de
  * `globals.css` y la fila se desliza para mostrarlo entero; al quitar uno, su ✕ lo encoge con el recorte del resorte, cierra el hueco que
  * deja y solo entonces quita el filtro. Nada se anima cuando la pantalla abre con sus filtros (la URL, la memoria de pantalla) ni con «reducir
  * movimiento»; y el chip se toca desde el primer cuadro.
  */
-export function Chip({ variante = "filtro", activo, icono, fin, cuenta = 0, href, onClick, disabled = false, className, children }: Props) {
+export function Chip({ variante = "filtro", activo, icono, fin, href, onClick, disabled = false, className, children }: Props) {
   const tira = useContext(TiraDeChips);
   const boton = useRef<HTMLButtonElement>(null);
   /** Lo que decía este chip la última vez que estuvo puesto: si es distinto (o es la primera), la persona acaba de poner algo. */
@@ -82,12 +80,6 @@ export function Chip({ variante = "filtro", activo, icono, fin, cuenta = 0, href
     <>
       {icono}
       {variante === "contexto" ? <span>{children}</span> : children}
-      {cuenta > 0 && (
-        <span className={styles.cuentaFiltros}>
-          {cuenta}
-          <SoloLector> puestos</SoloLector>
-        </span>
-      )}
       {variante === "quitar" ? <IconoCerrar width={16} height={16} /> : fin}
     </>
   );
@@ -141,6 +133,17 @@ export function ChipNativo({ tipo, valor, activo, etiqueta, onCambio, ariaLabel 
 /** Cuántos resultados da el chip, en chico y a la derecha del texto. */
 export function Cuenta({ n }: { n: number }) {
   return <span className={styles.cuenta}>{n}</span>;
+}
+
+/** Una opción de un filtro (OL-550), igual en la hoja y en la fila: blanca con cuántos resultados da; puesta, con su ✕; si no da ninguno, apagada. */
+export function ChipOpcion<F>({ opcion: { etiqueta, puesta, alTocar, n }, onElegir }: { opcion: Opcion<F>; onElegir: (f: F) => void }) {
+  if (puesta) return <Chip variante="quitar" onClick={() => onElegir(alTocar)}>{etiqueta}</Chip>;
+  return (
+    <Chip onClick={() => onElegir(alTocar)} disabled={n === 0}>
+      {etiqueta}
+      {n !== null && <Cuenta n={n} />}
+    </Chip>
+  );
 }
 
 /**

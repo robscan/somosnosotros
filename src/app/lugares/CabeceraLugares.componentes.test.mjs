@@ -1,8 +1,8 @@
-/** Prueba de componente de `FilaLugares` (docs/rediseno/50, P5b): la fila de contexto de Lugares con su hoja de Filtros, dentro de la `Cabecera` real
- *  y con sus estilos, en Chrome real a 390×844. Cubre (ajuste del founder, 2026-09-30) que «Solo lo que sigo» solo se ofrece con sesión: con ella,
- *  el bloque «Siguiendo» con su palanca, que al aplicarse pone el chip de la fila con su ✕; sin ella, la hoja trae Tipo y Con eventos, sin el
- *  título «Siguiendo», sin palanca y sin una raya de más. Y (ajuste del founder, 2026-09-30) que lo que se pone o se quita de la fila se nota:
- *  el chip entra con el resorte, el del tipo se anima en su sitio al cambiarlo, y al quitar uno sale antes de quitarse el filtro.
+/** Prueba de componente de `CabeceraLugares` (docs/rediseno/50, P5b; OL-550): la cabecera de Lugares con su hoja de Filtros y con sus estilos, en
+ *  Chrome real a 390×844. Un toque pone y un toque quita: cada opción dice cuántos lugares da (la que no da ninguno, apagada) y tocarla la aplica y
+ *  cierra la hoja; lo puesto va en la segunda fila con su ✕, junto a lo que todavía acorta la lista. Cubre (ajuste del founder, 2026-09-30) que
+ *  «Solo lo que sigo» solo se ofrece con sesión, y que lo que se pone o se quita se nota: el chip entra con el resorte, el del tipo se anima en su
+ *  sitio al cambiarlo, y al quitar uno sale antes de quitarse el filtro.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
 import { after, before, test } from "node:test";
@@ -36,13 +36,15 @@ before(async () => {
       loader: "tsx",
       contents: `
       import React, {useState} from 'react';import {createRoot} from 'react-dom/client';
-      import FilaLugares from './src/app/lugares/FilaLugares';import Cabecera from './src/components/ui/Cabecera';import './src/app/globals.css';
+      import CabeceraLugares from './src/app/lugares/CabeceraLugares';import {filtrarPorEleccion, puestosDeLugares, SIN_ELECCION} from './src/lib/lugares';import './src/app/globals.css';
       const params = new URLSearchParams(location.search);
       window.qa = { cambios: [] };
       const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 8, eventos: 5, zona: 'America/Mexico_City' };
+      const lugares = ${JSON.stringify(LUGARES)}.slice(0, Number(params.get('n') ?? 8));
       function App(){
-        const [valor,setValor]=useState({ tipo: null, conEventos: null, soloSigo: false });
-        return <Cabecera contexto={<FilaLugares ciudad={ciudad} ciudades={[ciudad]} hrefDeCiudad={()=>'/lugares'} lugares={${JSON.stringify(LUGARES)}} hoy='${HOY}' seguidos={['l1']} conSesion={!params.has('sinSesion')} valor={valor} onCambiar={(v)=>{window.qa.cambios.push(v);setValor(v);}} />} />;
+        const [valor,setValor]=useState(SIN_ELECCION);
+        const filtros = { valor, vacio: SIN_ELECCION, puestos: puestosDeLugares(valor), onCambiar: (v)=>{window.qa.cambios.push(v);setValor(v);} };
+        return <CabeceraLugares ciudad={ciudad} ciudades={[ciudad]} lugares={lugares} total={filtrarPorEleccion(lugares, valor, ['l1'], '${HOY}').length} hoy='${HOY}' seguidos={['l1']} conSesion={!params.has('sinSesion')} filtros={filtros} volverArriba={{ lejos: false, volver(){} }} />;
       }
       createRoot(document.getElementById('root')).render(<App/>);
     `,
@@ -80,32 +82,50 @@ async function abrir(consulta = "") {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   await page.goto(origin + consulta);
-  await page.getByRole("button", { name: "Filtros" }).click();
-  return { context, page, dialogo: page.getByRole("dialog", { name: "Filtros" }) };
+  return { context, page };
 }
-const aplicar = (dialogo) => dialogo.getByRole("button", { name: /^(Ver|Sin) / });
+const abrirHoja = async (page) => {
+  await page.getByRole("button", { name: "Filtros", exact: true }).click();
+  return page.getByRole("dialog", { name: "Filtros" });
+};
+const dicen = async (zona) => (await zona.getByRole("button").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+const puestos = (page) => page.locator("header > div").nth(1);
+const cambios = (page) => page.evaluate(() => window.qa.cambios);
 
-test("Filtros de Lugares con sesión: el bloque «Siguiendo» con su palanca, y lo puesto sale como chip con su ✕", async () => {
-  const { context, page, dialogo } = await abrir();
+test("Filtros de Lugares: cada opción dice cuántos da, un toque la aplica y cierra, y a su lado queda lo que todavía acorta la lista", async () => {
+  const { context, page } = await abrir();
+  const dialogo = await abrirHoja(page);
   assert.deepEqual(await dialogo.locator("section h4").allTextContents(), ["Tipo", "Con eventos", "Siguiendo"]);
-  await dialogo.getByRole("switch", { name: "Solo lo que sigo" }).click();
-  assert.equal(await aplicar(dialogo).innerText(), "Ver 1 lugar", "solo l1 es un lugar que sigo");
-  await aplicar(dialogo).click();
-  assert.deepEqual(await page.evaluate(() => window.qa.cambios.at(-1)), { tipo: null, conEventos: null, soloSigo: true });
-  await page.getByRole("button", { name: "Quitar Solo lo que sigo" }).waitFor();
+  assert.deepEqual(await dicen(dialogo.getByRole("group", { name: "Tipo" })), ["Museo 5", "Foro 3"]);
+  assert.deepEqual(await dicen(dialogo.getByRole("group", { name: "Con eventos" })), ["Esta semana 4", "Hoy 0"]);
+  assert.equal(await dialogo.getByRole("button", { name: /^Hoy/ }).isDisabled(), true, "hoy no hay nada: apagada");
+  await dialogo.getByRole("button", { name: /^Foro/ }).click();
+  await dialogo.waitFor({ state: "detached" });
+  assert.deepEqual(await cambios(page), [{ tipo: "foro", conEventos: null, soloSigo: false }], "un toque, un cambio");
+  assert.deepEqual(await dicen(puestos(page)), ["Foro", "Con eventos esta semana 1"], "fuera de su bloque dice de qué; ni otro tipo ni lo que sigo, que no es foro");
+  await puestos(page).getByRole("button", { name: /^Con eventos/ }).click();
+  assert.deepEqual((await cambios(page)).at(-1), { tipo: "foro", conEventos: "semana", soloSigo: false });
   await context.close();
 });
 
-test("Filtros de Lugares sin sesión: Tipo y Con eventos, sin el título «Siguiendo», sin palanca y sin una raya de más", async () => {
-  const { context, page, dialogo } = await abrir("/?sinSesion=1");
+test("«Solo lo que sigo» solo se ofrece con sesión: sin ella, ni el título «Siguiendo» ni una raya de más", async () => {
+  const con = await abrir();
+  await (await abrirHoja(con.page)).getByRole("button", { name: "Solo lo que sigo 1" }).click();
+  await con.page.getByRole("button", { name: "Quitar Solo lo que sigo" }).waitFor();
+  assert.deepEqual((await cambios(con.page)).at(-1), { tipo: null, conEventos: null, soloSigo: true });
+  await con.context.close();
+
+  const sin = await abrir("/?sinSesion=1");
+  const dialogo = await abrirHoja(sin.page);
   assert.deepEqual(await dialogo.locator("section h4").allTextContents(), ["Tipo", "Con eventos"]);
   assert.equal(await dialogo.getByText("Solo lo que sigo").count(), 0);
-  assert.equal(await dialogo.getByRole("switch").count(), 0);
   assert.equal(await dialogo.locator("section").count(), 2, "dos bloques: una sola raya entre ellos");
-  await dialogo.getByRole("button", { name: /^Foro/ }).click();
-  assert.equal(await aplicar(dialogo).innerText(), "Ver 3 lugares");
-  await aplicar(dialogo).click();
-  assert.deepEqual(await page.evaluate(() => window.qa.cambios.at(-1)), { tipo: "foro", conEventos: null, soloSigo: false });
+  await sin.context.close();
+});
+
+test("con pocos lugares filtrar no sirve: la cabecera va sin Filtros", async () => {
+  const { context, page } = await abrir("/?n=7");
+  assert.deepEqual(await dicen(page.locator("header")), ["San Luis Potosí"]);
   await context.close();
 });
 
@@ -114,20 +134,18 @@ const animaciones = (page, nombre) =>
   page.getByRole("button", { name: nombre }).evaluate((e) => e.getAnimations().map((a) => ({ duracion: a.effect.getTiming().duration, propiedades: [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !["offset", "easing", "composite", "computedOffset"].includes(k)).sort() })));
 
 test("los chips de Lugares entran al ponerse, el del tipo se anima en su sitio al cambiarlo, y al quitar uno sale antes de quitarse el filtro", async () => {
-  const { context, page, dialogo } = await abrir();
+  const { context, page } = await abrir();
   await page.waitForTimeout(200);
-  await dialogo.getByRole("button", { name: /^Museo/ }).click();
-  await dialogo.getByRole("button", { name: "Esta semana" }).click();
-  await aplicar(dialogo).click();
   const entra = [{ duracion: 800, propiedades: ["opacity", "transform"] }];
+  await (await abrirHoja(page)).getByRole("button", { name: /^Museo/ }).click();
   assert.deepEqual(await animaciones(page, "Quitar Museo"), entra);
+  await puestos(page).getByRole("button", { name: /^Con eventos esta semana/ }).click();
   assert.deepEqual(await animaciones(page, "Quitar Con eventos esta semana"), entra);
   await page.waitForTimeout(900);
   // Cambiar el tipo no pone un chip nuevo: el mismo chip se anima en su sitio con su valor.
-  await page.getByRole("button", { name: /^Filtros/ }).click();
-  await page.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: /^Foro/ }).click();
-  await aplicar(page.getByRole("dialog", { name: "Filtros" })).click();
+  await (await abrirHoja(page)).getByRole("button", { name: /^Foro/ }).click();
   assert.deepEqual(await animaciones(page, "Quitar Foro"), entra, "el chip del tipo se anima en su sitio");
+  assert.deepEqual((await dicen(puestos(page))).slice(0, 2), ["Foro", "Con eventos esta semana"]);
   await page.waitForTimeout(900);
   // Quitarlo: primero sale, y solo entonces el filtro deja de estar puesto.
   const antes = await page.evaluate(() => window.qa.cambios.length);

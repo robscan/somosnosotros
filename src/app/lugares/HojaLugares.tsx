@@ -43,7 +43,7 @@ export type Manejo = {
   recoger: () => void;
   /** Lo que hace el asa: la siguiente altura hacia arriba y, desde la más alta, la más baja. */
   siguiente: () => void;
-  /** Cambió lo que se ve (un filtro, un chip, otra ciudad): la lista recogida sube a asoma para enseñar el resultado, y avisa cómo quedó. */
+  /** Cambió lo que se ve (un filtro, el orden, otra ciudad): la lista empieza desde arriba, recogida sube a asoma para enseñar el resultado, y avisa cómo quedó. */
   mostrarLista: () => void;
   /** Se cierra la ficha: la hoja baja hasta salir por el borde de abajo y solo entonces se llama a `alTerminar` (que la cierra de verdad). Sin
    *  movimiento (el panel, o quien lo pidió reducido), se llama al momento. */
@@ -61,9 +61,9 @@ export function useHoja(): Manejo {
 type Props = {
   /** La cantidad, en la franja que queda a la vista con la hoja recogida. */
   resumen: ReactNode;
-  /** En la franja, después del asa (la tapa solo donde está): cómo se ordena la lista (el desplegable de OL-400). Se coloca solo, con su
-   *  clase, en la celda de la franja. */
-  orden?: ReactNode;
+  /** En la franja, junto a la cantidad y sobre el asa: «Quitar todo» si se filtra con dos cosas o más, y cómo se ordena la lista (OL-400). Cada uno
+   *  se coloca solo, con su clase: la segunda y la tercera columna. */
+  mandos?: ReactNode;
   /** La ficha abierta dentro de la hoja, o null. La lista sigue montada, y donde estaba, mientras hay una. */
   ficha: ReactNode | null;
   /** Cambia con cada ficha que entra por un gesto de la persona (un pin, un renglón): la hoja sube desde el borde de abajo hasta su altura.
@@ -78,6 +78,8 @@ type Props = {
   alLejos?: (lejos: boolean) => void;
   /** Lo que se le puede pedir a la hoja desde fuera (`mostrarLista`, al filtrar). */
   ref?: Ref<Manejo>;
+  /** La lista todavía no llega y en su sitio hay renglones grises: al llegar, la hoja se vuelve a medir. */
+  porLlegar?: boolean;
   /** La lista de lugares. */
   children: ReactNode;
 };
@@ -108,7 +110,7 @@ type Props = {
  * estado de React: cambian con cada cuadro del desplazamiento y no deben volver a pintar la lista. Quien la usa solo se entera
  * cuando la hoja se asienta y cuando la lista pasa de una pantalla desplazada (`alLejos`, el botón de volver arriba).
  */
-export default function HojaLugares({ resumen, orden, ficha, entrada, desde, alAsentar, alLejos, ref, children }: Props) {
+export default function HojaLugares({ resumen, mandos, ficha, entrada, desde, alAsentar, alLejos, ref, porLlegar, children }: Props) {
   const hoja = useRef<HTMLDivElement>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
   const franja = useRef<HTMLDivElement>(null);
@@ -318,20 +320,18 @@ export default function HojaLugares({ resumen, orden, ficha, entrada, desde, alA
       siguiente: () => irA(alturaSiguiente(hoja.current!.scrollTop, medidas.current.detentes)),
       mostrarLista: () => {
         const d = hoja.current!;
-        const { detentes } = medidas.current;
-        const actual = estadoEn(d.scrollTop, detentes);
-        const destino = detenteAlFiltrar(actual);
-        // Sin alturas (el panel) o con la ficha a la vista, la lista no sube. Sube de un salto, como la ficha al abrirse: llega a la vez que
-        // la lista nueva y sin depender de un desplazamiento animado que un cambio de tamaño o una pausa del navegador podrían torcer.
-        if (destino !== actual && !enPanel() && !habiaFicha.current) {
-          ponerEn(detentes[destino] ?? d.scrollTop);
+        const { detentes } = remedir(); // con la primera cosa puesta la cabecera crece una fila y el techo de la hoja llena baja
+        // Con la ficha a la vista, la lista no se mueve. Va de un salto, como la ficha al abrirse: llega a la vez que la lista nueva y sin
+        // depender de un desplazamiento animado que un cambio de tamaño o una pausa del navegador podrían torcer.
+        if (!habiaFicha.current) {
+          ponerEn(enPanel() ? 0 : (detentes[detenteAlFiltrar((d.dataset.hoja as Detente | undefined) ?? "asoma")] ?? d.scrollTop));
           pintar(d.scrollTop);
         }
         avisar();
       },
       salir,
     }),
-    [irA, ponerEn, pintar, avisar, salir],
+    [irA, ponerEn, remedir, pintar, avisar, salir],
   );
   useImperativeHandle(ref, () => manejo, [manejo]);
 
@@ -385,8 +385,9 @@ export default function HojaLugares({ resumen, orden, ficha, entrada, desde, alA
     avisar();
   }, [desde, remedir, ponerEn, pintar, avisar]);
 
-  // Si cambia el tamaño de la ventana o de lo que hay dentro (la ficha llega, se cargan más renglones), cada altura se vuelve a medir
-  // y la hoja se queda en la suya; una hoja llena que se está desplazando no se toca.
+  // Si cambia el tamaño de la ventana, de lo que hay dentro (la ficha llega, se cargan más renglones) o del mapa (la cabecera gana o pierde su fila de
+  // lo puesto), cada altura se vuelve a medir y la hoja se queda en la suya; una hoja llena que se está desplazando no se toca. También cuando llega la
+  // lista que se esperaba (`porLlegar`): si es corta, la caja no cambia de tamaño y nadie avisa; empezar a observar otra vez avisa siempre.
   useEffect(() => {
     const d = hoja.current!;
     const c = cuerpo.current!;
@@ -406,8 +407,9 @@ export default function HojaLugares({ resumen, orden, ficha, entrada, desde, alA
     });
     observador.observe(d);
     observador.observe(c);
+    observador.observe(d.parentElement!.querySelector(":scope > [data-techo-hoja]")!);
     return () => observador.disconnect();
-  }, [remedir, ponerEn, pintar, irA, esperarReposo]);
+  }, [remedir, ponerEn, pintar, irA, esperarReposo, porLlegar]);
 
   useEffect(
     () => () => {
@@ -456,9 +458,11 @@ export default function HojaLugares({ resumen, orden, ficha, entrada, desde, alA
       >
         <div ref={cuerpo} className={styles.cuerpo}>
           <div ref={franja} className={styles.franja}>
-            <h2 className={styles.resumen}>{resumen}</h2>
+            <h2 className={styles.resumen} aria-live="polite">
+              {resumen}
+            </h2>
             <button type="button" className={styles.asa} aria-label="Subir o bajar la lista" onClick={manejo.siguiente} />
-            {orden}
+            {mandos}
           </div>
           {children}
           {ficha}

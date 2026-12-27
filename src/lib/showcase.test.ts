@@ -21,7 +21,6 @@ import {
   type CorridaInvestigar,
   armarCandidatos,
   celdaCsv,
-  chipsDisciplina,
   conteosEstado,
   csvConsejo,
   faltaEvidencia,
@@ -237,12 +236,7 @@ describe("filtrar y ordenar", () => {
     expect(filtrarCandidatos(lista, { q: null, disciplina: "teatro", estado: "todos" })).toHaveLength(1);
     expect(filtrarCandidatos(lista, { q: null, disciplina: "todas", estado: "invitado" }).map((c) => c.nombre)).toEqual(["Sangre de Coyote"]);
   });
-  it("chips con su cuenta, conteos por estado y la línea de cifras", () => {
-    expect(chipsDisciplina(lista)).toEqual([
-      { valor: "todas", etiqueta: "Todas", n: 4 },
-      { valor: "musica", etiqueta: "Música", n: 3 },
-      { valor: "teatro", etiqueta: "Teatro", n: 1 },
-    ]);
+  it("conteos por estado y la línea de cifras", () => {
     const conteos = conteosEstado(lista);
     expect(conteos).toEqual({ todos: 4, candidato: 1, revisado: 1, invitado: 1, confirmado: 1, descartado: 0 });
     // OL-446 (firmado en OL-443): «artistas», y filtrando, cuántos de los que quedan pasan al consejo.

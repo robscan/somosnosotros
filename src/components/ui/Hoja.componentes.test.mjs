@@ -52,7 +52,7 @@ before(async () => {
       function App() {
         const [abierta, setAbierta] = React.useState(true);
         if (!abierta) return <p id="cerrada">cerrada</p>;
-        if (q.has('filtros')) return <HojaFiltros titulo="Filtros" resultado="Ver 3" onLimpiar={() => {}} onVer={() => setAbierta(false)} onCerrar={() => setAbierta(false)}><input aria-label="Campo filtro" /><p>Opciones</p></HojaFiltros>;
+        if (q.has('filtros')) return <HojaFiltros titulo="Filtros" bloques={[]} onElegir={() => {}} pie={<button onClick={() => setAbierta(false)}>Ver 3</button>} onCerrar={() => setAbierta(false)}><input aria-label="Campo filtro" /><p>Opciones</p></HojaFiltros>;
         if (q.has('ciudad-alta')) return <HojaCiudad ciudad={CIUDAD_INICIAL.nombre} ciudades={[{...CIUDAD_INICIAL,artistas:1}]} onElegir={() => {}} onCerrar={() => setAbierta(false)} />;
         const cuerpo = <div style={{ height: q.get('alto') === 'largo' ? 2400 : 120 }}>cuerpo</div>;
         return q.get('titulo')

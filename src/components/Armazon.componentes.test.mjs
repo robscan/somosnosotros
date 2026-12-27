@@ -65,7 +65,7 @@ before(async () => {
             <Tarea />
             <main className="raiz">
               <EnBarra menu={menu} />
-              <Cabecera contexto={<span style={{ height: 44 }}>chip</span>} puestos={new URLSearchParams(location.search).get('puestos') ? [{ clave: 'cuando', etiqueta: 'Fin de semana', quitar: () => { window.__quitado = true; } }] : undefined} />
+              <Cabecera contexto={<span style={{ height: 44 }}>chip</span>} filtros={new URLSearchParams(location.search).get('puestos') ? { valor: 'finde', vacio: null, puestos: [{ clave: 'cuando', etiqueta: 'Fin de semana', sin: null }], onCambiar: (f) => { window.__quitado = f === null; } } : undefined} />
               <div data-gutter style={{ margin: '0 var(--gutter)', height: 10 }} />
               {new URLSearchParams(location.search).get('hecho') && <Hecho texto="Te interesa «Concierto»" onDeshacer={() => {}} onCerrar={() => {}} />}
               <ul style={{ listStyle: 'none' }}>{Array.from({ length: 60 }, (_, i) => <li key={i} style={{ height: 80 }}>fila {i}</li>)}</ul>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { siguienteTanda, tandaAcotada, tandaInicial, TANDA_INICIAL, TANDA_SIGUIENTE } from "./tandas";
+import { siguienteTanda, tandaInicial, TANDA_INICIAL } from "./tandas";
 
 describe("tandaInicial", () => {
   it("muestra la tanda entera cuando el total la supera", () => {
@@ -27,20 +27,5 @@ describe("siguienteTanda", () => {
   });
   it("no revienta con menos mostrados que cero", () => {
     expect(siguienteTanda(10, -5, 20)).toEqual({ mostrados: 10, hayMas: false });
-  });
-});
-
-describe("tandaAcotada", () => {
-  it("conserva lo que ya se había mostrado (memoria de pantalla) sin pasarse del total", () => {
-    expect(tandaAcotada(100, 60)).toEqual({ mostrados: 60, hayMas: true });
-  });
-  it("nunca muestra menos que la tanda inicial, aunque lo guardado sea menor", () => {
-    expect(tandaAcotada(100, 5)).toEqual({ mostrados: TANDA_INICIAL, hayMas: true });
-  });
-  it("nunca muestra más que el total (la lista se hizo más chica, p. ej. otro filtro)", () => {
-    expect(tandaAcotada(10, 60)).toEqual({ mostrados: 10, hayMas: false });
-  });
-  it("acepta un tamaño de tanda propio, igual que las otras dos", () => {
-    expect(tandaAcotada(50, 3, TANDA_SIGUIENTE)).toEqual({ mostrados: TANDA_SIGUIENTE, hayMas: true });
   });
 });

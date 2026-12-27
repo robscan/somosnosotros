@@ -2,9 +2,9 @@
  *  con su `Cabecera`, sus pestañas y sus estilos, y el carril «Nuevos eventos» de Inicio (`CarrilNuevos`). Cubre: Todos es la Agenda de siempre y Nuevos cambia
  *  la lista (lo publicado en los últimos 7 días, agrupado por cuándo se publicó, con el día del evento en el renglón); la pestaña vive en la URL y cambiarla no
  *  apila historial; enseñar Nuevos la marca como vista, pero volver de una ficha la repone como estaba y una visita nueva ya no ve lo visto («Nada nuevo desde tu
- *  última visita.»); con filtros puestos no se marca nada (lo que no se enseñó sigue siendo nuevo) y el botón «Ver N eventos» cuenta dentro de la pestaña; las
- *  pestañas son toques de 44, van a la izquierda en el teléfono y al centro desde 792, y la raya común es la de la cabecera; y el carril de Inicio deja lo mismo
- *  que la pestaña y lleva a ella.
+ *  última visita.»); con filtros puestos no se marca nada (lo que no se enseñó sigue siendo nuevo) y los números de las opciones cuentan dentro de la pestaña
+ *  (OL-550); las pestañas son toques de 44, van a la izquierda en el teléfono y al centro desde 792, y la raya común es la de la cabecera; con algo puesto van
+ *  encima de esa fila, y al bajar no quedan tres franjas; y el carril de Inicio deja lo mismo que la pestaña y lleva a ella.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chrome node --test este-archivo
  */
 import { after, before, test } from "node:test";
@@ -70,7 +70,7 @@ before(async () => {
       function Agenda(){
         const [n, setN] = useState(0);
         window.qa.remontar = () => setN((v) => v + 1);
-        return <AgendaInicio key={n} agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-09-17" zona={ciudad.zona} conSesion={false} filtrosIniciales={{ cuando: null, cuanto: [], siguiendo: false }} />;
+        return <AgendaInicio key={n} agenda={agenda} ciudad={ciudad} ciudades={[ciudad]} hoy="2026-09-17" zona={ciudad.zona} conSesion={false} />;
       }
       const carril = <CarrilNuevos ciudad="san-luis-potosi" tarjetas={tarjetas} asistencias={null} avisos={null} titulo="Nuevos eventos" tamano="mediana" memoria="inicio-nuevos" verTodos={{ href: hrefAgenda(SIN_FILTROS, null, true), etiqueta: 'Ver la agenda' }} />;
       createRoot(document.getElementById('root')).render(location.pathname === '/inicio' ? carril : <Agenda />);
@@ -130,7 +130,7 @@ test("Todos es la Agenda de siempre; Nuevos cambia la lista, vive en la URL y no
   assert.equal(new URL(page.url()).search, "");
   const historial = await page.evaluate(() => history.length);
   // Todos: todo lo que viene, agrupado por día del evento.
-  assert.deepEqual((await titulos(page)).map((t) => t.replace(/\s+/g, " ")), ["Mañana· 2", "sáb 19 de sep· 2", "dom 20 de sep", "jue 8 de oct"]);
+  assert.deepEqual((await titulos(page)).map((t) => t.replace(/\s+/g, " ")), ["Mañana· 2", "sáb 19 de sep· 2", "dom 20 de sep· 1", "jue 8 de oct· 1"]);
 
   await pestana(page, "Nuevos").click();
   await esperarLista(page, 5);
@@ -209,29 +209,48 @@ test("lo nuevo es desde la última visita, con tope de 7 días", async () => {
   await vieja.context.close();
 });
 
-test("con filtros puestos no se marca nada, y el botón «Ver N eventos» cuenta dentro de la pestaña", async () => {
+test("con filtros puestos no se marca nada, y los números de las opciones cuentan dentro de la pestaña", async () => {
   const { context, page } = await abrir();
   await esperarLista(page, 6);
-  // Gratis desde Todos: 5 (todos menos «pago»).
-  await page.getByRole("button", { name: "Filtros" }).click();
-  await page.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: "Gratis", exact: true }).click();
-  assert.equal(await page.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: /^Ver / }).innerText(), "Ver 5 eventos");
-  await page.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: /^Ver / }).click();
+  const gratis = () => page.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: /Gratis/ });
+  const filtros = () => page.getByRole("button", { name: "Filtros", exact: true }).click();
+  // Gratis desde Todos: 5 (todos menos «pago»). Un toque lo pone y cierra la hoja.
+  await filtros();
+  assert.equal((await gratis().innerText()).replace(/\s+/g, " "), "Gratis 5");
+  await gratis().click();
   await esperarLista(page, 5);
+  assert.equal(await page.getByRole("status").innerText(), "5 resultados");
   // En Nuevos, el mismo filtro deja 4 (lo nuevo y gratis), y como no se enseñó todo no se marca.
   await pestana(page, "Nuevos").click();
   await esperarLista(page, 4);
   assert.deepEqual(await ids(page), ["suyo", "hoy", "ayer", "semana"]);
+  assert.equal(await page.getByRole("status").innerText(), "4 resultados");
+  assert.equal(new URL(page.url()).search, "?ver=nuevos&cuanto=gratis", "la pestaña conserva lo puesto");
   assert.equal(await marca(page), null);
-  // Con la hoja abierta en Nuevos, el botón cuenta lo de Nuevos.
-  await page.getByRole("button", { name: "Filtros" }).click();
-  await page.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: "Gratis", exact: true }).click();
-  assert.equal(await page.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: /^Ver / }).innerText(), "Ver 5 eventos", "sin «Gratis»: los 5 nuevos");
-  await page.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: "Cerrar" }).first().click();
+  // Las opciones, en la hoja y en la fila, cuentan lo de Nuevos: «viejo» también es gratis y no es nuevo.
+  await page.getByRole("button", { name: "Cuándo", exact: true }).click();
+  const cuando = page.getByRole("dialog", { name: "Cuándo" });
+  assert.deepEqual(await cuando.getByRole("group", { name: "Cuándo" }).getByRole("button").allInnerTexts().then((x) => x.map((y) => y.replace(/\s+/g, " "))), ["Hoy 0", "Mañana 2", "Fin de semana 3", "Esta semana 3"]);
+  await cuando.getByRole("button", { name: "Cerrar" }).first().click();
   // Quitar el filtro enseña todo lo nuevo y entonces sí se marca.
-  await page.getByRole("button", { name: /Gratis/ }).click();
+  await page.getByRole("button", { name: "Quitar Gratis" }).click();
   await esperarLista(page, 5);
   assert.equal(await marca(page), "2026-09-17T17:00:00.001Z");
+  await context.close();
+});
+
+test("con algo puesto, las pestañas van encima de esa fila; al bajar solo quedan ella y lo puesto, nunca tres franjas", async () => {
+  const { context, page } = await abrir("/agenda?cuanto=gratis");
+  await page.setViewportSize({ width: 390, height: 420 });
+  await esperarLista(page, 5);
+  const m = await page.evaluate(() => {
+    const cabecera = document.querySelector("header");
+    const caja = (el) => el.getBoundingClientRect();
+    return { alto: caja(cabecera).height, tira: caja(document.querySelector("[role=tablist]")).top, puesto: caja(document.querySelector('[aria-label="Quitar Gratis"]')).top, recogida: getComputedStyle(document.documentElement).getPropertyValue("--fila-recogida").trim() };
+  });
+  assert.equal(m.alto, 52 + 44 + 8 + 52, "contexto, pestañas y, con su aire, lo puesto");
+  assert.ok(m.puesto > m.tira, "lo puesto, debajo de las pestañas");
+  assert.equal(m.alto - parseFloat(m.recogida), 56, "al bajar se van la de contexto y las pestañas: queda la de lo puesto, como en las demás pantallas");
   await context.close();
 });
 

@@ -1,6 +1,7 @@
 /** El chip único (doc 50, P10): cinco papeles en una sola pieza. Los que se tocan miden 36 a la vista y 44 al tacto (su `::before`,
  *  con una prueba de toque real 3 px fuera de la caja visible); sus estados son reposo, activo, en camino y deshabilitado;
- *  `estado` y `sello` son rótulos que no se tocan; el de contexto lleva su icono, su cuenta y corta el nombre largo.
+ *  `estado` y `sello` son rótulos que no se tocan; el de contexto lleva su icono y corta el nombre largo. Y una opción de un filtro (`ChipOpcion`,
+ *  OL-550): blanca con cuántos resultados da, apagada si no da ninguno, y puesta con su ✕.
  * PLAYWRIGHT_MODULE=/ruta/playwright-core/index.mjs CHROME_EXECUTABLE=/ruta/chromium node --test este-archivo
  * (no corre con `npm test`, que solo toma `.test.ts`, como las demás `.componentes.test.mjs` del repo). */
 import { after, before, test } from "node:test";
@@ -31,10 +32,13 @@ before(async () => {
       loader: "tsx",
       contents: `
       import React from 'react';import {createRoot} from 'react-dom/client';
-      import {Chip, ChipNativo, Chips, Cuenta} from './src/components/ui/Chip';
+      import {Chip, ChipNativo, ChipOpcion, Chips, Cuenta} from './src/components/ui/Chip';
       import {IconoCalendario, IconoCaret, IconoFiltros, IconoPin} from './src/components/ui/Iconos';
       import './src/app/globals.css';
       const nada = () => {};
+      window.__elegido = [];
+      const elegir = (f) => window.__elegido.push(f);
+      const opcion = (clave, etiqueta, n, puesta = false) => ({ clave, etiqueta, n, puesta, alTocar: puesta ? 'sin ' + clave : clave });
       function App() {
         return (
           <div style={{ width: 350 }}>
@@ -43,12 +47,13 @@ before(async () => {
             <Chips ariaLabel="Contexto">
               <Chip variante="contexto" icono={<IconoPin width={16} height={16} />} fin={<IconoCaret width={12} height={12} />} onClick={nada}>San Luis Potosí</Chip>
               <Chip variante="contexto" icono={<IconoCalendario width={16} height={16} />} activo onClick={nada}>30 sep – 7 oct</Chip>
-              <Chip variante="contexto" icono={<IconoFiltros width={16} height={16} />} cuenta={2} onClick={nada}>Filtros</Chip>
+              <Chip variante="contexto" icono={<IconoFiltros width={16} height={16} />} onClick={nada}>Filtros</Chip>
               <Chip variante="quitar" onClick={nada}>Gratis</Chip>
             </Chips>
             <div style={{ width: 150 }}><Chip variante="contexto" icono={<IconoPin width={16} height={16} />} onClick={nada}>Ciudad de un nombre larguísimo que no cabe</Chip></div>
             <p><Chip variante="estado">Te interesa</Chip> <Chip variante="sello">3 van</Chip></p>
             <p><ChipNativo tipo="time" valor="19:00" activo={false} etiqueta="19:00" onCambio={nada} ariaLabel="Hora de cierre" /></p>
+            <Chips ariaLabel="Opciones" envuelve>{[opcion('talleres', 'Talleres', 5), opcion('danza', 'Danza', 0), opcion('cine', 'Cine', null), opcion('musica', 'Música', 12, true)].map((o) => <ChipOpcion key={o.clave} opcion={o} onElegir={elegir} />)}</Chips>
             <Chips ariaLabel="Enlaces"><Chip href="/agenda">Atajo</Chip><Chip href="/agenda?x" activo>Filtro en la URL</Chip></Chips>
           </div>
         );
@@ -124,11 +129,11 @@ test("filtro: elegido va en el color de acción con letra de 600 y lo dice con a
   assert.deepEqual(await estilo("Reposo"), { fondo: "rgb(255, 255, 255)", texto: "rgb(26, 26, 26)", peso: "400", pressed: "false" });
 });
 
-test("filtro: deshabilitado no se toca y se apaga; la cuenta va suave a su derecha", async (t) => {
+test("filtro: deshabilitado no se toca y se apaga entero; la cuenta va suave a su derecha", async (t) => {
   const p = await pagina(t);
   const apagado = p.getByRole("button", { name: "Apagado" });
   assert.equal(await apagado.isDisabled(), true);
-  assert.equal(await apagado.evaluate((b) => getComputedStyle(b).color), "rgb(92, 92, 92)");
+  assert.equal(await apagado.evaluate((b) => getComputedStyle(b).opacity), "0.45");
   const todos = p.locator("button", { hasText: /^Todos\s*9$/ });
   const partes = await todos.evaluate((b) => [...b.childNodes].map((n) => n.textContent));
   assert.deepEqual(partes, ["Todos", "9"]);
@@ -148,7 +153,22 @@ test("una fila que envuelve deja los toques de 44 sin pisarse (36 + 12 de hueco,
   assert.equal(fila.paso, 48, "un renglón cada 48: cada toque de 44 con su aire, sin tocar el de abajo");
 });
 
-test("contexto: en negrita, con su icono y flecha, abre una hoja; con valor va activo; con cuenta lleva su círculo", async (t) => {
+test("una opción de un filtro (OL-550): con cuántos da se pone, sin ninguno no se toca, y puesta lleva su ✕ y se quita", async (t) => {
+  const p = await pagina(t);
+  const opciones = p.getByRole("group", { name: "Opciones" });
+  assert.deepEqual((await opciones.getByRole("button").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Talleres 5", "Danza 0", "Cine", "Música"], "sin saber cuántos da (Cine), sin número; la puesta tampoco lo repite");
+  assert.deepEqual(await opciones.getByRole("button").evaluateAll((l) => l.map((b) => b.disabled)), [false, true, false, false]);
+  for (const nombre of [/^Talleres/, "Cine", "Quitar Música"]) {
+    const b = await opciones.getByRole("button", { name: nombre }).boundingBox();
+    await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  }
+  const danza = await opciones.getByRole("button", { name: /^Danza/ }).boundingBox();
+  await p.mouse.click(danza.x + danza.width / 2, danza.y + danza.height / 2);
+  assert.deepEqual(await p.evaluate(() => window.__elegido), ["talleres", "cine", "sin musica"], "la que da 0 no hace nada");
+  assert.equal(await opciones.getByRole("button", { name: "Quitar Música" }).evaluate((b) => getComputedStyle(b).backgroundColor), "rgb(109, 52, 200)");
+});
+
+test("contexto: en negrita, con su icono y flecha, abre una hoja; con valor va activo", async (t) => {
   const p = await pagina(t);
   const ciudad = p.getByRole("button", { name: "San Luis Potosí" });
   assert.equal(await ciudad.getAttribute("aria-haspopup"), "dialog");
@@ -159,11 +179,6 @@ test("contexto: en negrita, con su icono y flecha, abre una hoja; con valor va a
   const cuando = p.getByRole("button", { name: "30 sep – 7 oct" });
   assert.equal(await cuando.evaluate((b) => getComputedStyle(b).backgroundColor), "rgb(109, 52, 200)");
   assert.equal(await cuando.locator("svg").evaluate((s) => getComputedStyle(s).color), "rgb(255, 255, 255)", "el icono toma el color del texto");
-  const filtros = p.getByRole("button", { name: /Filtros/ });
-  const circulo = filtros.locator(":scope > span").last();
-  assert.deepEqual(await caja(circulo), { w: 20, h: 20 });
-  assert.match(await filtros.innerText(), /Filtros\s*2/);
-  assert.equal(await filtros.evaluate((b) => b.querySelector("span:last-child > span")?.textContent), " puestos", "el lector oye «2 puestos»");
 });
 
 test("contexto: un nombre más largo que el sitio se corta con puntos suspensivos y no se sale de su caja", async (t) => {
