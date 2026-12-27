@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { festivalComoEvento, soloInteres } from "@/lib/claseEvento";
 import { recortar } from "@/lib/deslizar";
-import { cuandoDeTarjeta } from "@/lib/destacados";
+import { cuandoDeTarjeta, notaDeClase } from "@/lib/destacados";
 import { costoEnLista, fotoDeEvento, hrefEvento, sitioEnLista } from "@/lib/eventos";
 import { porqueDe, renglonDelPlan, type PlanVivo } from "@/lib/finDeSemana";
 import { puedeDecirYaFui } from "@/lib/respuestasEvento";
@@ -31,7 +31,8 @@ type Props = {
 /**
  * «Tu fin de semana», el primer bloque de Inicio del jueves a las 7 pm al domingo (OL-548; prototipo firmado de la bitácora 583, capturas 02 a 05 y 09 a
  * 15): los tres planes del aviso, con cuenta o sin ella, cada uno con por qué te toca, cuándo, cuánto y dónde. El precio va junto a la hora: en su
- * propia línea los tres medían 70 px más y «Hoy» se salía de la primera pantalla. «···» quita un plan y entra otro (`vigentes`, en `lib/finDeSemana`).
+ * propia línea los tres medían 70 px más y «Hoy» se salía de la primera pantalla. Una exposición de la que no se sabe el horario lo dice, en su línea
+ * («Horario por confirmar»; OL-552). «···» quita un plan y entra otro (`vigentes`, en `lib/finDeSemana`).
  */
 export default function TuFinDeSemana({ planes, ahora, asistencia, contestado, onVerTodo, children }: Props) {
   return (
@@ -54,6 +55,7 @@ export default function TuFinDeSemana({ planes, ahora, asistencia, contestado, o
           const interesa = asistencia.estado(e.id) === "me_interesa";
           const porque = interesa ? "Te interesa" : porqueDe(plan);
           const costo = costoEnLista(e.precio);
+          const nota = notaDeClase(e);
           return (
             <Renglon
               key={e.id}
@@ -77,6 +79,12 @@ export default function TuFinDeSemana({ planes, ahora, asistencia, contestado, o
                 <b>{cuando ?? cuandoDeTarjeta(evento, ahora)}</b>
                 {costo && <span>· {costo}</span>}
               </span>
+              {nota && (
+                <span>
+                  <IconoReloj width={15} height={15} />
+                  <span>{nota}</span>
+                </span>
+              )}
               <span>
                 <IconoPin width={15} height={15} />
                 <span>{sitioEnLista(e)}</span>
