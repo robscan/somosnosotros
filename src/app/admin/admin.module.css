@@ -57,15 +57,10 @@
 .lista > header + header {
   grid-column: 1 / -1;
 }
-/* Con algo puesto (Showcase y las listas de fichas), al bajar la primera fila se va por detrás de la barra (`--fila-recogida`, de ui/Cabecera) y queda
-   la de lo puesto: dos franjas fijas, no tres. */
+/* Con algo puesto (Showcase y las listas de fichas), al bajar en el teléfono la primera fila se va por detrás de la barra (`--fila-oculta`, del armazón) y
+   queda la de lo puesto: dos franjas fijas, no tres. Al subir un poco vuelve, como en el front. */
 :is(.lista, .listado) > header + header {
-  top: calc(var(--barra-vista, 0px) + var(--alto-barra) + env(safe-area-inset-top, 0px) - var(--fila-recogida, 0px));
-}
-/* Mientras llega lo recién filtrado, la lista de antes se atenúa; con una espera corta, para que una respuesta rápida no parpadee. */
-:is(.lista, .listado):has(> [data-cambiando]) > :not(header, label, [role="group"]) {
-  opacity: 0.5;
-  transition: opacity var(--duracion) var(--duracion);
+  top: calc(var(--barra-vista, 0px) + var(--alto-barra) + env(safe-area-inset-top, 0px) - var(--fila-oculta, 0px));
 }
 
 /* ---------- 2. Pendiente: nada, una tarjeta por reclamo o reporte y la línea de lo hecho ---------- */

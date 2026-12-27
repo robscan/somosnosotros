@@ -429,13 +429,22 @@
 }
 
 /* ---------- 6. Showcase v2 (OL-446; lo firmado en OL-443, bitácora 475, sus clases `ps-…`) ---------- */
-/* «Quitar todo», al otro lado de Filtros (desde 792, donde la fila va centrada, a su lado): su toque de 44 no hace más alta la fila de chips. */
-.quitarTodo {
-  margin-block: calc((var(--alto-chip) - var(--toque-min)) / 2);
+/* «Quitar todo», al otro lado de Filtros y hasta donde llega la columna (desde 792, donde la fila va centrada, a su lado): del alto de los chips de su
+   fila y, como ellos, se toca de 44. */
+button.quitarTodo {
+  position: relative;
+  min-height: var(--alto-chip);
+}
+.quitarTodo::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--alto-chip) - var(--toque-min)) / 2 - 1px) -1px; /* el 1px del borde, como en ui/Chip */
 }
 @media (max-width: 791px) {
-  .quitarTodo {
+  button.quitarTodo {
     margin-left: auto;
+    padding-right: 0;
+    border-right: 0;
   }
 }
 .disciplinas {

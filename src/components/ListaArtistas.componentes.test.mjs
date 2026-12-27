@@ -122,7 +122,8 @@ const nombres = (p) => p.locator("section[aria-labelledby=todos-los-artistas] a[
 const titulo = (p) => p.locator("#todos-los-artistas").innerText().then((x) => x.replace(/\s+/g, " "));
 /** Espera a que llegue la lista de lo recién tocado: su título dice qué es y cuántos son. */
 const llega = (p, texto) => p.waitForFunction((x) => document.querySelector("#todos-los-artistas")?.innerText.replace(/\s+/g, " ") === x, texto);
-const espera = (p) => p.locator("[aria-busy=true]").count();
+/** Espera a que lo que va bajo los filtros (la lista o «Nada con todo esto a la vez») se vea así: atenuado mientras llega lo nuevo, y ellos no. */
+const seVe = (p, opacidad) => p.waitForFunction((o) => getComputedStyle(document.querySelector("h2").parentElement).opacity === o && getComputedStyle(document.querySelector("header")).opacity === "1", opacidad);
 async function abreFiltros(p) {
   await toca(p, p.getByRole("button", { name: "Filtros", exact: true }));
   const hoja = p.getByRole("dialog", { name: "Filtros" });
@@ -145,11 +146,13 @@ test("la hoja: cada disciplina con cuántos da; un toque la pone y cierra, y se 
   await toca(p, hoja.getByRole("button", { name: /^Música/ }));
   await hoja.waitFor({ state: "detached" });
   assert.deepEqual(await dicen(fila(p, 1)), ["Música"], "sin esperar al servidor");
-  assert.deepEqual([await espera(p), await nombres(p), await titulo(p)], [1, 14, "Todos los artistas · 14"], "la de antes, a la vista");
+  assert.deepEqual([await nombres(p), await titulo(p)], [14, "Todos los artistas · 14"], "la de antes, a la vista");
+  await seVe(p, "0.5");
   assert.equal(await p.evaluate(() => scrollY), 0, "empieza arriba");
   await p.evaluate(() => window.qa.llega());
-  await p.waitForFunction(() => !document.querySelector("[aria-busy=true]"));
-  assert.deepEqual([await nombres(p), await titulo(p)], [6, "Música · 6"]);
+  await llega(p, "Música · 6");
+  await seVe(p, "1");
+  assert.equal(await nombres(p), 6);
   assert.deepEqual(await dicen(fila(p, 1)), ["Música", "Rock 3", "Jazz 2"], "y junto a lo puesto, qué música, en blanco");
   assert.deepEqual(await p.evaluate(() => window.qa.reemplazos), [["/artistas?hace=musica", { scroll: false }]]);
   assert.equal(await p.evaluate(() => history.length), historial, "filtrar no es navegar");
@@ -183,7 +186,8 @@ test("sin nadie: qué quitar y cuántos aparecen; al tocarlo, hasta que llega la
   await p.evaluate(() => (window.qa.lento = true));
   await toca(p, salidas.nth(1));
   await p.getByRole("button", { name: "Quitar Bolero", exact: true }).waitFor({ state: "detached" });
-  assert.deepEqual([await espera(p), await p.locator("h2").innerText(), await salidas.count()], [1, "Nada con todo esto a la vez", 2]);
+  await seVe(p, "0.5");
+  assert.deepEqual([await p.locator("h2").innerText(), await salidas.count()], ["Nada con todo esto a la vez", 2]);
   await p.evaluate(() => window.qa.llega());
   await llega(p, "Música · 6");
 });

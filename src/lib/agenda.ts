@@ -346,8 +346,8 @@ export function listarAgenda(agenda: DatosAgenda, filtros: FiltrosAgenda, nuevos
 }
 
 /**
- * La pestaña Nuevos por piezas (OL-385): lo que pinta (`AgendaNuevos`) y lo que cuenta su botón «Ver N» (`listarAgenda`, que da la cabeza de cada
- * una). Los mismos filtros de Todos; el festival de un acto nuevo se busca entre todo lo cargado, aunque no sea nuevo ni pase los filtros.
+ * La pestaña Nuevos por piezas (OL-385): lo que pinta (`AgendaNuevos`) y lo que cuentan las opciones de sus hojas (`listarAgenda`, que da la cabeza de
+ * cada una). Los mismos filtros de Todos; el festival de un acto nuevo se busca entre todo lo cargado, aunque no sea nuevo ni pase los filtros.
  */
 export function listarNuevos(agenda: DatosAgenda, filtros: FiltrosAgenda, nuevosDesde: number): Pieza<EventoAgenda>[] {
   const que = queDeFiltros(filtros);

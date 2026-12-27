@@ -183,33 +183,31 @@ export default function ListaArtistas({ artistas, total, quedan, totalCiudad, di
     <>
       {cabecera}
       {arriba}
-      <div className={styles.filtrado} aria-busy={filtros.cambiando || undefined}>
-        {arribaDelDirectorio}
-        {artistas.length === 0 ? (
-          <SinResultados filtros={filtros} contar={(e) => cuantosArtistas(e, contados)} nombres={ARTISTAS} />
-        ) : (
-          <section className={styles.directorio} aria-labelledby="todos-los-artistas">
-            <h2 id="todos-los-artistas" className={styles.titulo} aria-live="polite">
-              {queHacen ?? "Todos los artistas"}
-              <span>· {total}</span>
-            </h2>
-            <TiraLetras ref={tiraRef} letras={letras} activa={letraActiva} alTocar={alTocarLetra} />
-            {agruparPorLetra(artistas, (a) => a.nombre).map((g) => (
-              <Grupo key={g.letra} id={idGrupo(g.letra)} titulo={g.letra} fijo={false}>
-                {g.items.map(renglon)}
-              </Grupo>
-            ))}
-            {hrefSiguiente && (
-              <div ref={centinelaRef}>
-                {cargandoMas && <EsqueletoRenglones cantidad={3} redonda />}
-                <Boton href={hrefSiguiente} variante="secundario" className={styles.verMas} scroll={false} replace>
-                  Ver más
-                </Boton>
-              </div>
-            )}
-          </section>
-        )}
-      </div>
+      {arribaDelDirectorio}
+      {artistas.length === 0 ? (
+        <SinResultados filtros={filtros} contar={(e) => cuantosArtistas(e, contados)} nombres={ARTISTAS} />
+      ) : (
+        <section className={styles.directorio} aria-labelledby="todos-los-artistas">
+          <h2 id="todos-los-artistas" className={styles.titulo} aria-live="polite">
+            {queHacen ?? "Todos los artistas"}
+            <span>· {total}</span>
+          </h2>
+          <TiraLetras ref={tiraRef} letras={letras} activa={letraActiva} alTocar={alTocarLetra} />
+          {agruparPorLetra(artistas, (a) => a.nombre).map((g) => (
+            <Grupo key={g.letra} id={idGrupo(g.letra)} titulo={g.letra} fijo={false}>
+              {g.items.map(renglon)}
+            </Grupo>
+          ))}
+          {hrefSiguiente && (
+            <div ref={centinelaRef}>
+              {cargandoMas && <EsqueletoRenglones cantidad={3} redonda />}
+              <Boton href={hrefSiguiente} variante="secundario" className={styles.verMas} scroll={false} replace>
+                Ver más
+              </Boton>
+            </div>
+          )}
+        </section>
+      )}
       {seguir.extras}
       {hoja}
     </>

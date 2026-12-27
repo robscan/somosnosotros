@@ -55,6 +55,7 @@ before(async () => {
       contents: `
       import React, {useReducer} from 'react';import {createRoot} from 'react-dom/client';
       import VistaCandidatos from './src/app/admin/showcase/VistaCandidatos';
+      import Armazon from './src/components/Armazon';
       import Barra from './src/components/ui/Barra';
       import {leerVista, valoresDe, sumaValores, SIN_PUNTAJES, SIN_PROPUESTAS} from './src/lib/showcase';
       import plantilla from './src/components/ui/Plantilla.module.css';
@@ -98,7 +99,9 @@ before(async () => {
         window.qa.pintar = pintar;
         const vista = leerVista(Object.fromEntries(new URLSearchParams(location.search)));
         const inv = window.escenario ? { investigaciones: INVESTIGACIONES[window.escenario], ahora: '2026-10-20T16:00:00Z' } : {};
-        return <main className={plantilla.paginaContenido + ' ' + admin.lista}>{location.hash === '#barra' ? <Barra volver={{ href: '/admin', texto: 'Administración' }} titulo="Showcase" /> : <h1 className={admin.titulo}>Showcase</h1>}<VistaCandidatos todos={lista} vista={vista} hoy="2026-10-20" grupos={window.qa.grupos} {...inv} /></main>;
+        const conBarra = location.hash === '#barra';
+        const pantalla = <main className={plantilla.paginaContenido + ' ' + admin.lista}>{conBarra ? <Barra volver={{ href: '/admin', texto: 'Administración' }} titulo="Showcase" /> : <h1 className={admin.titulo}>Showcase</h1>}<VistaCandidatos todos={lista} vista={vista} hoy="2026-10-20" grupos={window.qa.grupos} {...inv} /></main>;
+        return conBarra ? <Armazon barra={null} nav={null}>{pantalla}</Armazon> : pantalla; // con el armazón de la app, que es quien recoge al bajar
       }
       createRoot(document.getElementById('root')).render(<App />);
     `,
@@ -321,22 +324,59 @@ test("OL-550 · con dos cosas o más, «Quitar todo» las quita de una vez y «D
   assert.deepEqual((await dicen(fila(p, 1))).slice(0, 2), ["5 puntos o más", "Invitado"]);
 });
 
-test("OL-550 · al bajar con algo puesto, bajo la barra solo queda lo puesto; sin nada, la fila de Filtros sigue fija", async (t) => {
-  const pegada = async (consulta) => {
-    const p = await abrir(t, `${consulta}#barra`);
+test("OL-550 · al bajar con algo puesto, bajo la barra solo queda lo puesto y al subir un poco vuelve Filtros; sin nada, y desde 792, nada se va", async (t) => {
+  /** Lo pegado (la barra y, bajo ella, cuánto mide la cabecera) y si «Filtros» y «Quitar Música» reciben el toque, tras bajar y tras subir un poco. */
+  const pegado = async (consulta, ancho = 390) => {
+    const p = await abrir(t, `${consulta}#barra`, "muchos");
+    await p.setViewportSize({ width: ancho, height: 844 });
     await p.waitForFunction(() => document.documentElement.style.getPropertyValue("--alto-cabecera"));
-    await p.evaluate(() => scrollTo(0, 400));
-    return p.evaluate(() => {
-      const [barra, cabecera] = [...document.querySelectorAll("main > header")].map((h) => h.getBoundingClientRect());
-      const enSitio = (texto) => {
-        const b = [...document.querySelectorAll("main > header button")].find((x) => (x.getAttribute("aria-label") ?? x.innerText).includes(texto)).getBoundingClientRect();
-        return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest("button")?.innerText.includes(texto.replace("Quitar ", "")) ?? false;
-      };
-      return { barra: [barra.top, barra.bottom], alto: Math.round(cabecera.bottom - barra.bottom), filtros: enSitio("Filtros"), puesto: document.querySelector('[aria-label="Quitar 3 puntos o más"]') ? enSitio("Quitar 3 puntos o más") : null };
-    });
+    const mide = async () => {
+      await p.waitForTimeout(350); // lo que el armazón espera entre un cambio y el siguiente
+      return p.evaluate(() => {
+        const [barra, cabecera] = [...document.querySelectorAll("main > header")].map((h) => h.getBoundingClientRect());
+        const seToca = (texto) => {
+          const boton = [...document.querySelectorAll("main > header button")].find((x) => (x.getAttribute("aria-label") ?? x.innerText) === texto);
+          const b = boton?.getBoundingClientRect();
+          return !!b && boton.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+        };
+        return { barra: [barra.top, barra.bottom], alto: Math.round(cabecera.bottom - barra.bottom), filtros: seToca("Filtros"), puesto: seToca("Quitar Música") };
+      });
+    };
+    await p.evaluate(() => scrollTo(0, 600));
+    const alBajar = await mide();
+    await p.evaluate(() => scrollBy(0, -40));
+    return [alBajar, await mide()];
   };
-  assert.deepEqual(await pegada("?puntaje=3"), { barra: [0, 56], alto: 56, filtros: false, puesto: true });
-  assert.deepEqual(await pegada(""), { barra: [0, 56], alto: 52, filtros: true, puesto: null });
+  assert.deepEqual(await pegado("?disciplina=musica"), [
+    { barra: [0, 56], alto: 56, filtros: false, puesto: true },
+    { barra: [0, 56], alto: 100, filtros: true, puesto: true },
+  ]);
+  const quieta = { barra: [0, 56], alto: 52, filtros: true, puesto: false };
+  assert.deepEqual(await pegado(""), [quieta, quieta]);
+  const ancha = { barra: [56, 112], alto: 100, filtros: true, puesto: true };
+  assert.deepEqual(await pegado("?disciplina=musica", 1000), [ancha, ancha]);
+});
+
+test("OL-550 · «Quitar todo» va del alto de los chips de su fila, que no crece, termina donde la columna y se toca de 44", async (t) => {
+  const alto = (p) => p.locator("header > div").first().evaluate((e) => e.getBoundingClientRect().height);
+  const conUno = await alto(await abrir(t, "?puntaje=3"));
+  const p = await abrir(t, "?puntaje=3&disciplina=musica");
+  assert.equal(await alto(p), conUno);
+  const boton = p.getByRole("button", { name: "Quitar todo" });
+  assert.equal((await boton.boundingBox()).height, 36);
+  const [texto, columna] = await boton.evaluate((b) => {
+    const r = document.createRange();
+    r.selectNodeContents(b);
+    const f = b.parentElement;
+    return [r.getBoundingClientRect().right, f.getBoundingClientRect().right - parseFloat(getComputedStyle(f).paddingRight)].map(Math.round);
+  });
+  assert.equal(texto, columna);
+  const toque = await boton.evaluate((b) => {
+    const { left, width, top, bottom } = b.getBoundingClientRect();
+    const suyo = (y) => b.contains(document.elementFromPoint(left + width / 2, y));
+    return [suyo(top - 3.5), suyo(bottom + 3.5)];
+  });
+  assert.deepEqual(toque, [true, true]);
 });
 
 test("OL-550 · sin nadie, la lista dice qué filtro quitar y cuántos aparecen; si la búsqueda no encuentra a nadie, es eso", async (t) => {

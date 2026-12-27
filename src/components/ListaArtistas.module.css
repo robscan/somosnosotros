@@ -2,18 +2,6 @@
    PortadaArtistas; los grupos por letra, ui/Grupo (sin pegarse); los renglones, ui/Renglon.module.css; el vacío, Lista.module.css; la tira de
    letras, TiraLetras.module.css (se pega bajo la cabecera). */
 
-/* Lo que cambia con los filtros (lo de arriba del directorio y el directorio), una fila por bloque como en la pantalla. Mientras llega lo nuevo, lo de
-   antes se atenúa; con una espera corta, para que una respuesta rápida no parpadee. */
-.filtrado {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-}
-.filtrado[aria-busy="true"] {
-  opacity: 0.5;
-  transition: opacity var(--duracion) var(--duracion);
-}
-
 /* El directorio, «Todos los artistas · 996»: un bloque aparte, con el aire de los de arriba (`ui/Grupo` con `aparte`). */
 .directorio {
   margin-top: var(--espacio-7);

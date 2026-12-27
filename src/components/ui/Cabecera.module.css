@@ -72,6 +72,12 @@
   visibility: hidden;
   transition: visibility 0s var(--duracion-recogida, var(--duracion));
 }
+/* Donde filtra el servidor (Artistas y Administración), mientras llega lo recién filtrado se atenúa la lista de antes, no lo que sirve para buscar o elegir;
+   con una espera corta, para que una respuesta rápida no parpadee. */
+.cabecera[data-cambiando] ~ :not(label, [role="group"]) {
+  opacity: 0.5;
+  transition: opacity var(--duracion) var(--duracion);
+}
 /* Desde 792 la fila va centrada en la pantalla, como en el prototipo firmado (doc 50, puntos 39 y 56); si los chips no caben, se
    deslizan desde el primero. */
 @media (min-width: 792px) {
