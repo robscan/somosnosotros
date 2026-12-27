@@ -66,9 +66,10 @@ Quedan como están escritos si no dice otra cosa.
 
 ## Lo que encontré al construirlo
 
-- **«Al abrirla, toca Activar» manda a un botón que no está.** Se le dice a quien instala la app en el iPhone, pero la app abre en Inicio y ese botón vive
-  al pie de Novedades y en Ajustes. La pregunta nueva ya dice dónde («toca Activar en Novedades»). Sigue igual en `ConsentimientoAvisos.tsx`,
-  `AvisosPerfil.tsx`, `TelefonoAun.tsx` y `HojaInstalar.tsx`: se le propone al founder como una pieza chica, aparte.
+- **«Al abrirla, toca Activar» manda a un botón que no está.** Se le dice a quien instala la app en el iPhone (`ConsentimientoAvisos.tsx`,
+  `AvisosPerfil.tsx`, `TelefonoAun.tsx` y `HojaInstalar.tsx`), pero la tarjeta que lo traía, `ActivarAvisos`, se quedó en Agenda cuando la app pasó a
+  abrir en Inicio. Hoy se activa al pie de Novedades o en Ajustes, y la pregunta nueva ya lo dice («toca Activar en Novedades»). Se le propone al founder,
+  aparte, poner esa tarjeta en Inicio.
 - **La medición de pantallas siempre corría en miércoles**, así que nada que saliera de jueves a domingo se medía. Al medirlo aparecieron dos toques de menos
   de 44 («Ver todo» y «Sí»), ya corregidos. Ahora una pantalla puede traer su propio día (`ahora`, en `pantallas-sesion.json`): se miden también el Inicio
   del jueves y uno con filtros puestos.
