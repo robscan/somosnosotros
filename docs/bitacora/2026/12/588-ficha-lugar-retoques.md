@@ -88,9 +88,11 @@ Casi todas se cortan por lo mismo, el año escrito. De ahí sale OL-557.
 
 - **Sobre el código final:** `lint` (0 errores, los 2 avisos de siempre), tipos, `inventario` sin novedades, 5557 pruebas en 348 archivos y compilación en
   verde.
-- **Pruebas de pantalla, la suite completa:** 841; pasan 839. Las otras dos (`AvisoAbierto` y `SelectorQuien`) fallan solo con toda la suite a la vez: los
-  dos archivos solos pasan 8 de 8, tres veces seguidas. La versión de producción, corrida igual y con la misma carga, falla cuatro de la misma clase, dos de
-  ellas de `SelectorQuien`.
+- **Pruebas de pantalla:** 893 en la CI del PR: 891 pasan, 0 fallan y 2 están saltadas desde antes. **Corregido el 28 de diciembre:** aquí decía que la suite
+  completa eran 841, que es lo que corrió esta computadora. Faltaban 52, las de seis archivos en carpetas con corchetes (`[id]`, `[slug]`, `[artista]`): al
+  correrla por partes, `node --test` toma los corchetes por comodines y se los salta sin avisar. Corridas aparte, pasan las 52.
+- **De esas 841, dos fallaron** (`AvisoAbierto` y `SelectorQuien`), solo con todo a la vez: los dos archivos solos pasan 8 de 8, tres veces seguidas. La
+  versión de producción, corrida igual y con la misma carga, falla cuatro de la misma clase, dos de ellas de `SelectorQuien`.
 - **`npm run medir`:** en verde, con los presupuestos aceptados de nuevo en 14 pantallas: cada pieza de la fecha es un elemento (Agenda +1, Lugares +7,
   Artistas +16, Nuevos +11). **Con la letra al doble:** nueve avisos, los mismos nueve que da la versión de producción (Administración, Novedades y
   publicar en Instagram); ninguno de esta pieza.
