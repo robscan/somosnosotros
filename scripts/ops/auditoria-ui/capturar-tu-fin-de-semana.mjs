@@ -136,7 +136,7 @@ try {
     const tres = await decir(p);
     const nombres = tres.map((x) => x.titulo);
     comprobar(nombres.length === 3 && /Fellini/.test(nombres[0]) && /Delirium/.test(nombres[1]) && /Reflejo/.test(nombres[2]), "los tres del aviso, en su orden");
-    comprobar(tres[0].dice[0] === "Sigues este lugar" && /^Mañana · 10:00 am–12:00 pm$/.test(tres[0].dice[1]) && /^sáb 10 · 6:00–8:00 pm ?· \$150$/.test(tres[1].dice[0]), "por qué, cuándo y cuánto");
+    comprobar(tres[0].dice[0] === "Sigues este lugar" && /^Mañana\s+10:00 am–12:00 pm$/.test(tres[0].dice[1]) && /^sáb 10\s+6:00–8:00 pm\s+\$150$/.test(tres[1].dice[0]), "por qué, cuándo y cuánto");
     comprobar(tres.every((x) => x.botones.every((b) => b.mide >= 44)), "cada control, de 44 o más");
     comprobar((await titulos(p))[0] === "Tu fin de semana · 3" && (await seVe(p, "Hoy")), "es lo primero, y «Hoy» se ve sin bajar");
     comprobar(!/desde=aviso|tipo=/.test(direccion(p)) && (await pregunta(p).count()) === 0, `la dirección queda limpia y no se le pregunta: «${direccion(p)}»`);
@@ -210,7 +210,7 @@ try {
     console.log("\nEl sábado a la 1:00 pm");
     const p = await abrir(DEL_AVISO, { dia: "sabado" });
     const sabado = await decir(p);
-    comprobar(sabado.length === 2 && /^Hoy · 6:00–8:00 pm/.test(sabado[0].dice[0]) && (await titulos(p))[0] === "Tu fin de semana · 2", "lo del viernes ya se fue y lo de hoy dice «Hoy»");
+    comprobar(sabado.length === 2 && /^Hoy\s+6:00–8:00 pm/.test(sabado[0].dice[0]) && (await titulos(p))[0] === "Tu fin de semana · 2", "lo del viernes ya se fue y lo de hoy dice «Hoy»");
     await foto(p, "07-sabado");
     await cerrar(p, "sábado");
   }

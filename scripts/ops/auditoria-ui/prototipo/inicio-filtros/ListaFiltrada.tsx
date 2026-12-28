@@ -60,7 +60,7 @@ export default function ListaFiltrada({ datos, filtros, hay, hoy, bloque, enBloq
       </p>
       {bloque}
       {agruparPorDia(eventos, ahora, filtros.cuando?.desde).map((g) => (
-        <Grupo key={g.clave} titulo={g.titulo} cuenta={g.eventos.length} detalle={g.eventos.length === 1 ? "1" : undefined}>
+        <Grupo key={g.clave} titulo={g.titulo} cuenta={g.eventos.length} desdeUno>
           {componerDia(g.eventos, marcos).map((p) =>
             p.tipo === "festival" ? (
               <BloqueFestival key={`${p.marco.id}:${g.clave}`} marco={p.marco} actos={p.actos} esHoy={g.clave === hoy} estado={asistencia.estado} boton={asistencia.boton} />
@@ -71,7 +71,7 @@ export default function ListaFiltrada({ datos, filtros, hay, hoy, bloque, enBloq
         </Grupo>
       ))}
       {expos.length > 0 && (
-        <Grupo titulo="Exposiciones" cuenta={expos.length} detalle={expos.length === 1 ? "1" : undefined}>
+        <Grupo titulo="Exposiciones" cuenta={expos.length} desdeUno>
           {vista.map((e) => (
             <RenglonEvento key={e.id} evento={e} cuando={cuandoDeExposicion(e, momentoDeExposicion(e, ahora) ?? "cierraAntes", ahora) ?? undefined} estado={asistencia.estado(e.id)} accion={menu(e)} />
           ))}

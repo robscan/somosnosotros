@@ -11,44 +11,59 @@ type Props = {
   etiqueta?: ReactNode;
   /** Un sello entre el icono y la fecha: «Se canceló». */
   sello?: ReactNode;
-  /** Lo que va detrás, en gris: el precio y cuántos van, o el sitio de un artista. Es lo único que cede con «…». */
+  /** Lo que va detrás, en gris: el precio y cuántos van («$660 · 2 van»), o el sitio de un artista. */
   despues?: string | null;
 };
 
+const PUNTO = " · ";
+
 /**
- * Las piezas del cuándo: la línea parte entre ellas, tras cada « · », y no por dentro. La primera fecha suelta además su año si algo la sigue (la hora,
- * o lo de después): en un teléfono angosto quedan dos líneas, «Próximo: dom 24 de ene» y «de 2027 · 9:00 pm», y no tres con la hora sola.
+ * Los trozos del cuándo: sus piezas y, entre ellas, lo que las separa (« · » o, antes del año, un espacio). La línea parte solo entre piezas, nunca
+ * por dentro. Una fecha suelta su año si algo la sigue (la hora, o lo de después): en un teléfono angosto quedan dos líneas, «Próximo: dom 24 de
+ * ene» y «de 2027 · 9:00 pm», y no tres con la hora sola. Juntos son el texto tal cual.
  */
-export function piezasDeCuando(texto: string, sigue = false): string[] {
-  const partes = texto.split(" · ");
-  const [primera, ...resto] = partes.map((p, i) => (i < partes.length - 1 ? `${p} ·` : p));
-  const anio = resto.length || sigue ? primera.search(/ de \d{4}( ·)?$/) : -1;
-  return anio < 0 ? [primera, ...resto] : [primera.slice(0, anio), primera.slice(anio + 1), ...resto];
+export function trozosDeCuando(texto: string, sigue = false): string[] {
+  const piezas = texto.split(PUNTO);
+  return piezas.flatMap((pieza, i) => {
+    const anio = i < piezas.length - 1 || sigue ? pieza.search(/ de \d{4}$/) : -1;
+    return [...(i > 0 ? [PUNTO] : []), ...(anio < 0 ? [pieza] : [pieza.slice(0, anio), " ", pieza.slice(anio + 1)])];
+  });
 }
 
 /**
- * La línea del cuándo de un renglón de lista (OL-555): la fecha y la hora nunca se cortan. Mientras quepa es una línea; si no («vie 22 de ene de
- * 2027 · 8:00–9:30 pm» junto a un botón), la hora baja entera, alineada con la fecha, y lo de después la sigue. La usan los renglones de evento, de
- * lugar y de artista, el historial y «¿Es este?»; cómo se reparte está en `.cuando` (ui/Renglon).
+ * La línea del cuándo de un renglón de lista (OL-555 y OL-562): texto corrido con su icono delante, hecho de piezas que ni se cortan ni se parten (la
+ * fecha, la hora, el precio, cuántos van). Mientras quepa es una línea; si no, la pieza que no cabe baja entera, alineada con la fecha. El punto
+ * entre dos piezas (`<i>`) es un espacio con el punto pintado encima: si cae al borde de un renglón, el navegador lo quita, y ningún renglón empieza
+ * ni termina en « · ». La usan los renglones de evento, de lugar y de artista, «Tu fin de semana», el historial y «¿Es este?»; cómo se reparte está
+ * en `.cuando` (ui/Renglon).
  */
 export default function LineaCuando({ texto, reloj = false, etiqueta, sello, despues }: Props) {
   const Icono = reloj ? IconoReloj : IconoCalendario;
   const icono = <Icono width={15} height={15} />;
-  const fechas = piezasDeCuando(texto, !!despues);
-  const piezas: ReactNode[] = sello ? [<Fragment key="sello">{sello} ·</Fragment>, ...fechas] : fechas;
+  const detras = despues ? despues.split(PUNTO) : [];
+  const trozos: ReactNode[] = [...(sello ? [sello, PUNTO] : []), ...trozosDeCuando(texto, detras.length > 0)];
   return (
     <span className={styles.cuando}>
       {etiqueta || icono}
-      {piezas.map((pieza, i) => (
-        <Fragment key={i}>
-          {i > 0 && " "}
-          <b>
+      {trozos.map((trozo, i) =>
+        trozo === PUNTO ? (
+          <i key={i}> </i>
+        ) : trozo === " " ? (
+          " "
+        ) : (
+          <b key={i}>
+            {/* Con una etiqueta delante, el icono va con la fecha: si ella baja de renglón, baja con ella. */}
             {i === 0 && etiqueta && icono}
-            {pieza}
+            {trozo}
           </b>
+        ),
+      )}
+      {detras.map((pieza, i) => (
+        <Fragment key={i}>
+          <i> </i>
+          <span>{pieza}</span>
         </Fragment>
-      ))}{" "}
-      {despues && <span>· {despues}</span>}
+      ))}
     </span>
   );
 }

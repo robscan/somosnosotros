@@ -47,7 +47,7 @@ export default function ListaPorDia({ eventos, cargados, hoy, desde, asistencia,
 
   const dias = agruparPorDia(eventos.slice(0, mostrados), new Date(), desde);
   const grupos: ReactNode[] = dias.map(({ clave, titulo, eventos: delDia }) => (
-    <Grupo key={clave} titulo={titulo} cuenta={delDia.length} detalle={delDia.length === 1 ? "1" : undefined}>
+    <Grupo key={clave} titulo={titulo} cuenta={delDia.length} desdeUno>
       {componerDia(delDia, marcos).map((p) =>
         p.tipo === "festival" ? (
           <BloqueFestival key={`${p.marco.id}:${clave}`} marco={p.marco} actos={p.actos} esHoy={clave === hoy} estado={asistencia.estado} boton={asistencia.boton} />
