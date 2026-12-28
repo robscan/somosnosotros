@@ -11,7 +11,8 @@ import RenglonLugar from "./RenglonLugar";
 import CargarMas from "./ui/CargarMas";
 import { Chip, Chips, Cuenta } from "./ui/Chip";
 import Hoja from "./ui/Hoja";
-import { IconoCalendario, IconoChevronDerecha, IconoEtiqueta, IconoPersonas, IconoPin } from "./ui/Iconos";
+import { IconoChevronDerecha, IconoEtiqueta, IconoPersonas, IconoPin } from "./ui/Iconos";
+import LineaCuando from "./ui/LineaCuando";
 import Renglon from "./ui/Renglon";
 import SeCancelo from "./ui/SeCancelo";
 import { useSeguirEnLista, type AvisosLista } from "./useSeguirEnLista";
@@ -128,7 +129,7 @@ export default function HistorialCuerpo({ de, plegado, titulo, presencias, filas
               p.artista ? (
                 <RenglonArtista key={p.id} artista={{ id: p.id, slug: p.artista.slug ?? "", nombre: p.nombre, foto: p.foto, disciplina: p.artista.disciplina, detalle: p.artista.detalle, tipo: p.artista.tipo }} veces={textoVeces(p.veces)} boton={seguir.boton(p.id, p.nombre)} />
               ) : (
-                <RenglonLugar key={p.id} lugar={{ id: p.id, slug: p.lugar?.slug ?? undefined, nombre: p.nombre, portada: p.foto, direccion: p.lugar?.direccion ?? null, privado: p.lugar?.privado ?? false, tipo: p.lugar?.tipo ?? "otro" }} veces={textoVeces(p.veces)} boton={seguir.boton(p.id, p.nombre)} />
+                <RenglonLugar key={p.id} lugar={{ id: p.id, slug: p.lugar?.slug ?? undefined, nombre: p.nombre, portada: p.foto, direccion: p.lugar?.direccion ?? null, privado: p.lugar?.privado ?? false, tipo: p.lugar?.tipo ?? "otro", detalle: p.lugar?.detalle }} veces={textoVeces(p.veces)} boton={seguir.boton(p.id, p.nombre)} />
               ),
             )}
           </ul>
@@ -161,11 +162,7 @@ function RenglonPasado({ f }: { f: FilaPasada }) {
         )
       }
     >
-      <span>
-        <IconoCalendario width={15} height={15} />
-        {f.cancelado && <SeCancelo />}
-        <b>{f.cancelado ? `· ${f.cuando}` : f.cuando}</b>
-      </span>
+      <LineaCuando texto={f.cuando} sello={f.cancelado && <SeCancelo />} />
       {f.sitio !== null ? (
         <span>
           <IconoPin width={15} height={15} />

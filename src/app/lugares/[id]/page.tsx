@@ -9,7 +9,7 @@ import Heroe from "@/components/ui/Heroe";
 import ficha from "@/components/ui/Ficha.module.css";
 import { normalizarRedes } from "@/lib/enlaces";
 import { jsonLdLugar, jsonLdMigajas } from "@/lib/estructurados";
-import { etiquetaLugar, etiquetaTipo, hrefLugar } from "@/lib/lugares";
+import { hrefLugar, queEsLugar } from "@/lib/lugares";
 import { clienteServidor } from "@/lib/supabase/servidor";
 import CuerpoLugar, { cargarFicha, cargarLugar, OpcionesLugar, ORIGEN, SeguirLugar } from "./CuerpoLugar";
 import { MARCA, tituloDePagina } from "@/lib/marca";
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   // `noindex` ni canonical; si la excepción saliera de aquí Next descartaría todas las etiquetas, también el título (OL-289).
   if (lugar === undefined) return {};
   if (!lugar) return { title: tituloDePagina("Lugar") };
-  const descripcion = `${etiquetaTipo(lugar.tipo)}${lugar.direccion ? ` · ${lugar.direccion}` : ""}`;
+  const descripcion = `${queEsLugar(lugar)}${lugar.direccion ? ` · ${lugar.direccion}` : ""}`;
   // Sin portada, la imagen por defecto del sitio: el enlace compartido nunca sale sin imagen (OL-143, doc 36).
   const imagen = lugar.portada ?? "/portada.png";
   return {
@@ -76,7 +76,7 @@ export default async function FichaLugar({ params, searchParams }: Params) {
       <BarraFicha volver={{ href: "/lugares", texto: "Lugares" }} titulo={lugar.nombre}>
         <OpcionesLugar f={f} />
       </BarraFicha>
-      <Heroe portada={lugar.portada} alt={`Portada de ${lugar.nombre}`} titulo={lugar.nombre} etiqueta={etiquetaLugar(lugar)} credito={lugar.portada_credito} />
+      <Heroe portada={lugar.portada} alt={`Portada de ${lugar.nombre}`} titulo={lugar.nombre} etiqueta={queEsLugar(lugar)} credito={lugar.portada_credito} />
 
       {hayAvisos && (
         <div className={ficha.avisos}>
@@ -89,7 +89,7 @@ export default async function FichaLugar({ params, searchParams }: Params) {
                   Completar
                 </Boton>
               ) : (
-                <BotonCompartir titulo={lugar.nombre} texto={`${lugar.nombre} · ${etiquetaTipo(lugar.tipo)}`} url={url} className={BOTON_PUBLICADO}>
+                <BotonCompartir titulo={lugar.nombre} texto={`${lugar.nombre} · ${queEsLugar(lugar)}`} url={url} className={BOTON_PUBLICADO}>
                   Compartir
                 </BotonCompartir>
               )}

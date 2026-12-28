@@ -140,9 +140,13 @@ test("Todos es la Agenda de siempre; Nuevos cambia la lista, vive en la URL y no
   // Por cuándo se publicó, lo último arriba; «viejo» (de hace dos semanas) no entra; el renglón lleva el día del evento.
   assert.deepEqual((await titulos(page)).map((t) => t.replace(/\s+/g, " ")), ["Lo más nuevo· 3", "Publicado ayer", "Esta semana"]);
   assert.deepEqual(await ids(page), ["suyo", "pago", "hoy", "ayer", "semana"]);
-  assert.match(await page.locator("a[href='/eventos/suyo']").innerText(), /jue 8 de oct · 7:00 pm/);
+  assert.match(await page.locator("a[href='/eventos/suyo']").textContent(), /jue 8 de oct · 7:00 pm/);
   // Con el día, la línea es larga: lo que se corta es el precio, nunca el día ni la hora.
-  const linea = await page.locator("a[href='/eventos/pago'] small > span").first().evaluate((l) => ({ cuandoCortado: l.querySelector("b").scrollWidth > l.querySelector("b").clientWidth, precioCortado: l.lastElementChild.scrollWidth > l.lastElementChild.clientWidth }));
+  const linea = await page.locator("a[href='/eventos/pago'] small > span").first().evaluate((l) => {
+    const caja = l.getBoundingClientRect(), precio = l.lastElementChild;
+    const cuando = [...l.querySelectorAll(":scope > b")].flatMap((b) => [...b.getClientRects()]);
+    return { cuandoCortado: !cuando.length || cuando.some((r) => r.right > caja.right + 0.5 || r.bottom > caja.bottom + 2), precioCortado: precio.scrollWidth > precio.clientWidth };
+  });
   assert.deepEqual(linea, { cuandoCortado: false, precioCortado: true });
   // Enseñarla la marca como vista: un instante después de la publicación más reciente, que sale de los datos y no del reloj del teléfono.
   assert.equal(await marca(page), "2026-09-17T17:00:00.001Z");

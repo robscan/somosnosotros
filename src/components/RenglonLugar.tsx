@@ -1,14 +1,15 @@
 import type { MouseEvent } from "react";
 import { textoDistancia } from "@/lib/agenda";
-import { calleCorta, etiquetaTipo, hrefLugar, textoProximo, type LugarResumen, type ProximoEvento } from "@/lib/lugares";
+import { calleCorta, hrefLugar, queEsLugar, textoProximo, type LugarResumen, type ProximoEvento } from "@/lib/lugares";
 import BotonRenglon, { type EstadoBotonRenglon } from "./ui/BotonRenglon";
 import { Chip } from "./ui/Chip";
 import { IconoCalendario, IconoPin } from "./ui/Iconos";
+import LineaCuando from "./ui/LineaCuando";
 import Renglon from "./ui/Renglon";
 import styles from "./ui/Renglon.module.css";
 
 type Props = {
-  lugar: Pick<LugarResumen, "id" | "slug" | "nombre" | "direccion" | "portada" | "privado"> & { tipo: string; proximo?: ProximoEvento | null; enCurso?: ProximoEvento | null };
+  lugar: Pick<LugarResumen, "id" | "slug" | "nombre" | "detalle" | "direccion" | "portada" | "privado"> & { tipo: string; proximo?: ProximoEvento | null; enCurso?: ProximoEvento | null };
   /** Distancia desde el punto de quien mira, cuando la lista se ordena por cercanía. */
   km?: number;
   /** Con botón, "Seguir" o "Sigues" (OL-104, bitácora 139); sin él, el renglón es un enlace simple. */
@@ -38,17 +39,9 @@ export default function RenglonLugar({ lugar: l, km, boton, botonEnEspera = fals
       {l.privado && <Chip variante="estado">Solo tú lo ves</Chip>}
       <span className={styles.envuelve}>
         <IconoPin width={15} height={15} />
-        {[etiquetaTipo(l.tipo), calleCorta(l.direccion) || "Sin dirección", km !== undefined && textoDistancia(km)].filter(Boolean).join(" · ")}
+        {[queEsLugar(l), calleCorta(l.direccion) || "Sin dirección", km !== undefined && textoDistancia(km)].filter(Boolean).join(" · ")}
       </span>
-      {[l.proximo, l.enCurso].map(
-        (vida) =>
-          vida && (
-            <span key={vida.id}>
-              <IconoCalendario width={15} height={15} />
-              <b>{textoProximo(vida)}</b>
-            </span>
-          ),
-      )}
+      {[l.proximo, l.enCurso].map((vida) => vida && <LineaCuando key={vida.id} texto={textoProximo(vida)} />)}
       {veces && (
         <span>
           <IconoCalendario width={15} height={15} />

@@ -32,4 +32,9 @@ describe("dos limpiezas vistas en la primera corrida real de «Buscar lugares» 
     const c = limpiarCandidato({ fuente: "cultura", nombre: "Casa de la Cultura <i>Sur</i>", direccion: "Dirección:, Av. Juárez 10" });
     expect(c).toMatchObject({ nombre: "Casa de la Cultura Sur", direccion: "Av. Juárez 10" });
   });
+
+  it("qué es, sin cortarse a media frase (OL-555: «…sede de la arq» llegó así a la ficha)", () => {
+    const c = limpiarCandidato({ fuente: "web", nombre: "Templo del Carmen", tipo: "otro", detalle: "Templo de Nuestra Señora del Carmen, monumento histórico catalogado del siglo XVIII" });
+    expect(c?.detalle).toBe("Templo de Nuestra Señora del Carmen");
+  });
 });

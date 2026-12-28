@@ -173,23 +173,23 @@ describe("conProximaFecha y textoProximaFecha", () => {
       expect(r[1].proxima).toEqual({ id: "e-sinfonica", inicio: "2026-09-18T02:00:00Z", sitio: "Parroquia de San Sebastián", zona: SLP, fin: null, clase: null });
     }
   });
-  it("escribe la próxima fecha con el sitio", () => {
+  it("escribe la próxima fecha; el sitio lo pone el renglón detrás, en gris (OL-555)", () => {
     const ahora = new Date("2026-09-14T18:00:00Z");
-    expect(textoProximaFecha({ id: "e1", inicio: "2026-09-15T01:30:00Z", sitio: "Casa", zona: SLP }, ahora)).toMatch(/^Próximo: hoy · 7:30 pm · Casa$/);
+    expect(textoProximaFecha({ id: "e1", inicio: "2026-09-15T01:30:00Z", sitio: "Casa", zona: SLP }, ahora)).toBe("Próximo: hoy · 7:30 pm");
     // En Madrid, la misma hora es la 3:30 del martes.
-    expect(textoProximaFecha({ id: "e2", inicio: "2026-09-15T01:30:00Z", sitio: "Sala", zona: "Europe/Madrid" }, ahora)).toBe("Próximo: mañana · 3:30 am · Sala");
+    expect(textoProximaFecha({ id: "e2", inicio: "2026-09-15T01:30:00Z", sitio: "Sala", zona: "Europe/Madrid" }, ahora)).toBe("Próximo: mañana · 3:30 am");
   });
   // OL-528: en el directorio de Artistas salía «Próximo: dom 6 de dic» de una exposición abierta desde el 6 (fecha pasada).
   it("«Próximo:» solo para lo que no ha empezado; una exposición ya abierta dice hasta cuándo, como «Con eventos esta semana»", () => {
     const ahora = new Date("2026-12-12T18:00:00Z");
     const expo = { id: "e3", inicio: "2026-12-06T16:00:00Z", fin: "2027-01-16T01:00:00Z", sitio: "MUNI", zona: SLP, clase: "exposicion" as const };
-    expect(textoProximaFecha(expo, ahora)).toBe("Hasta el vie 15 de ene de 2027 · MUNI");
+    expect(textoProximaFecha(expo, ahora)).toBe("Hasta el vie 15 de ene de 2027");
     // La misma exposición antes de abrir sigue siendo «Próximo».
-    expect(textoProximaFecha(expo, new Date("2026-12-01T18:00:00Z"))).toMatch(/^Próximo: dom 6 de dic · 10:00 am · MUNI$/);
+    expect(textoProximaFecha(expo, new Date("2026-12-01T18:00:00Z"))).toBe("Próximo: dom 6 de dic · 10:00 am");
     // Un evento que ya empezó (sigue hoy): su día y su hora, sin «Próximo».
-    expect(textoProximaFecha({ id: "e4", inicio: "2026-12-12T17:00:00Z", fin: "2026-12-12T20:00:00Z", sitio: "Casa", zona: SLP, clase: "puntual" }, ahora)).toBe("Hoy · 11:00 am · Casa");
+    expect(textoProximaFecha({ id: "e4", inicio: "2026-12-12T17:00:00Z", fin: "2026-12-12T20:00:00Z", sitio: "Casa", zona: SLP, clase: "puntual" }, ahora)).toBe("Hoy · 11:00 am");
     // Lo que no trae clase ni fin (otra pantalla que no los lee) y no ha empezado, igual que antes.
-    expect(textoProximaFecha({ id: "e5", inicio: "2026-12-13T01:00:00Z", sitio: "Casa", zona: SLP }, ahora)).toBe("Próximo: hoy · 7:00 pm · Casa");
+    expect(textoProximaFecha({ id: "e5", inicio: "2026-12-13T01:00:00Z", sitio: "Casa", zona: SLP }, ahora)).toBe("Próximo: hoy · 7:00 pm");
   });
 });
 

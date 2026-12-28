@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import Boton from "./Boton";
-import { IconoCalendario, IconoPin } from "./Iconos";
+import { IconoPin } from "./Iconos";
 import Imagen from "./Imagen";
+import LineaCuando from "./LineaCuando";
 import styles from "./Parecidos.module.css";
 import renglon from "./Renglon.module.css";
 
@@ -55,10 +56,7 @@ export function RenglonParecido({ href, imagen, titulo, cuando, donde }: { href:
         <Imagen src={imagen} alt="" width={56} height={56} sizes="56px" className={renglon.foto} loading="eager" />
         <b>{titulo}</b>
         <small>
-          <span>
-            <IconoCalendario width={15} height={15} />
-            <b>{cuando}</b>
-          </span>
+          <LineaCuando texto={cuando} />
           {donde && (
             <span>
               <IconoPin width={15} height={15} />

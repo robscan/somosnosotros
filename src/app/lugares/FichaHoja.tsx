@@ -9,7 +9,7 @@ import ficha from "@/components/ui/Ficha.module.css";
 import Heroe from "@/components/ui/Heroe";
 import { IconoCaret, IconoCerrar } from "@/components/ui/Iconos";
 import MenuAcciones from "@/components/ui/MenuAcciones";
-import { etiquetaTipo, hrefLugar, type LugarLista } from "@/lib/lugares";
+import { hrefLugar, queEsLugar, type LugarLista } from "@/lib/lugares";
 import { useHoja } from "./HojaLugares";
 import styles from "./FichaHoja.module.css";
 
@@ -63,7 +63,7 @@ export default function FichaHoja({ lugar, piezas, onCerrar }: Props) {
         )}
       </header>
 
-      <Heroe portada={lugar.portada} alt={`Portada de ${lugar.nombre}`} titulo={lugar.nombre} etiqueta={etiquetaTipo(lugar.tipo)} nivel={2} credito={abierta?.credito} />
+      <Heroe portada={lugar.portada} alt={`Portada de ${lugar.nombre}`} titulo={lugar.nombre} etiqueta={queEsLugar(lugar)} nivel={2} credito={abierta?.credito} />
 
       {/* Lo que llega del servidor pide sus componentes de cliente y puede tardar en estar listo: cada pieza tiene su propio
           `<Suspense>` para que, si tarda, solo ella espere y no la ruta entera (que se escondería con la hoja adentro). */}

@@ -17,8 +17,8 @@ export const TOPE_HISTORIAL = 200;
 /** Un artista de un evento pasado: lo que piden la fila de fotos y la línea «con …»; qué hace y si es solista o grupo, para su renglón en la
  *  hoja «Ver los N» (OL-473; las lecturas viejas no lo traen). */
 export type ArtistaDelEvento = { id: string; slug: string | null; nombre: string; foto: string | null; disciplina?: Disciplina | null; detalle?: string | null; tipo?: TipoArtista | null };
-/** El lugar con ficha de un evento pasado; su tipo y su calle, para su renglón en la hoja «Ver los N» (OL-473). */
-export type LugarDelEvento = { id: string; slug: string | null; nombre: string; portada: string | null; tipo?: string | null; direccion?: string | null; privado?: boolean | null };
+/** El lugar con ficha de un evento pasado; qué es y su calle, para su renglón en la hoja «Ver los N» (OL-473). */
+export type LugarDelEvento = { id: string; slug: string | null; nombre: string; portada: string | null; tipo?: string | null; detalle?: string | null; direccion?: string | null; privado?: boolean | null };
 
 /** Un evento que ya pasó, listo para su renglón: su sitio, su festival, sus artistas y cuántos dijeron «Voy». */
 export type EventoPasado = {
@@ -60,7 +60,7 @@ export type Presencia = {
   foto: string | null;
   veces: number;
   artista?: { slug: string | null; disciplina: Disciplina; detalle: string | null; tipo: TipoArtista };
-  lugar?: { slug: string | null; tipo: string; direccion: string | null; privado: boolean };
+  lugar?: { slug: string | null; tipo: string; detalle: string | null; direccion: string | null; privado: boolean };
 };
 
 /** «1 fecha», «3 fechas». */
@@ -156,7 +156,7 @@ export function lugaresDeTrayectoria(eventos: readonly EventoPasado[]): Presenci
   for (const e of realizados(eventos)) {
     if (!e.lugar) continue;
     const l = e.lugar;
-    const p = porId.get(l.id) ?? { id: l.id, href: hrefLugar({ id: l.id, slug: l.slug }), nombre: l.nombre, foto: l.portada, veces: 0, lugar: { slug: l.slug, tipo: l.tipo ?? "otro", direccion: l.direccion ?? null, privado: l.privado === true } };
+    const p = porId.get(l.id) ?? { id: l.id, href: hrefLugar({ id: l.id, slug: l.slug }), nombre: l.nombre, foto: l.portada, veces: 0, lugar: { slug: l.slug, tipo: l.tipo ?? "otro", detalle: l.detalle ?? null, direccion: l.direccion ?? null, privado: l.privado === true } };
     p.veces++;
     porId.set(e.lugar.id, p);
   }
