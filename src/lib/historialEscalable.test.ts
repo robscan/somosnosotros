@@ -119,8 +119,11 @@ describe("F1: quiénes pasaron y la hoja «Ver los N» (OL-473)", () => {
     expect(p.find((x) => x.id === ANA.id)?.artista).toEqual({ slug: null, disciplina: "por_completar", detalle: null, tipo: "solista" });
   });
 
-  it("cada lugar lleva lo que pide su renglón de Lugares (tipo, calle, si es privado)", () => {
+  it("cada lugar lleva lo que pide su renglón de Lugares (qué es, calle, si es privado)", () => {
     const [p] = lugaresDeTrayectoria([evento("a", "2026-10-09T01:00:00Z", { lugar_id: MUSEO.id, lugar: MUSEO })]);
-    expect(p.lugar).toEqual({ slug: "museo", tipo: "museo", direccion: "Calzada de Guadalupe 705, Centro", privado: false });
+    expect(p.lugar).toEqual({ slug: "museo", tipo: "museo", detalle: null, direccion: "Calzada de Guadalupe 705, Centro", privado: false });
+    // Uno de tipo «Otro», con lo que es (OL-555).
+    const [mercado] = lugaresDeTrayectoria([evento("b", "2026-10-09T01:00:00Z", { lugar_id: MUSEO.id, lugar: { ...MUSEO, tipo: "otro", detalle: "Mercado público" } })]);
+    expect(mercado.lugar).toMatchObject({ tipo: "otro", detalle: "Mercado público" });
   });
 });

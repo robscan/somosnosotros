@@ -3,6 +3,7 @@ import { etiquetaDisciplina } from "./artistas";
 import { ciudadCanonica } from "./ciudad";
 import { CAMPOS_FICHA, diaMes, ESTADOS_CORRIDA, ETIQUETA_CAMPO, TIPOS_CORRIDA, type CampoFicha } from "./ciudadesAdmin";
 import { horaCorta, ZONA_INICIAL } from "./fechas";
+import { LIMITES_LUGAR } from "./limites";
 import { etiquetaLugar } from "./lugares";
 
 /**
@@ -110,6 +111,18 @@ export function ofrecerTodas(quedan: number, deLaBusqueda?: number): boolean {
 
 // ---------- lo que se lee de `datos` ----------
 const texto = (v: unknown, tope = 300): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, tope) : "");
+/**
+ * Qué es un lugar, sin pasar del tope y sin cortarse a media frase: la ficha lo enseña tal cual (OL-555; «sede de la arq» se guardó así). Si no
+ * cabe, lo que va antes de la última pausa que cabe («Templo del Carmen, monumento histórico catalogado…» → «Templo del Carmen»); sin pausas, las
+ * palabras enteras. El punto de una abreviatura («del Dr. Mora») no es una pausa.
+ */
+export function enCorto(v: unknown, tope: number): string {
+  const t = texto(v);
+  if (t.length <= tope) return t;
+  const cabe = t.slice(0, tope + 1);
+  const pausa = [...cabe.matchAll(/(?:[,;:]|\p{Ll}{4}\.) /gu)].at(-1);
+  return cabe.slice(0, pausa ? pausa.index + pausa[0].length - 2 : cabe.lastIndexOf(" ") > 0 ? cabe.lastIndexOf(" ") : tope).trim();
+}
 const coordenada = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;
@@ -220,7 +233,7 @@ export function entradaDeLugar(p: Pick<Propuesta, "datos">, ciudad: string | nul
   return {
     nombre: texto(d.nombre, 200),
     tipo: texto(d.tipo, 40) || "otro",
-    detalle: texto(d.detalle, 60),
+    detalle: enCorto(d.detalle, LIMITES_LUGAR.detalle),
     direccion: texto(d.direccion, 300),
     lat: lat === null ? "" : String(lat),
     lng: lng === null ? "" : String(lng),

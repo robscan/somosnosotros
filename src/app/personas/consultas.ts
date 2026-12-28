@@ -10,7 +10,7 @@ import { sesionesVigentes, type SesionGuardada } from "@/lib/sesionesEvento";
 import { clienteServidor, type PerfilPublico } from "@/lib/supabase/servidor";
 
 /** Con `proximo` y `proxima` cuando la ficha los pide: el mismo renglón que en Lugares y Artistas (OL-057). */
-export type LugarSeguido = { id: string; slug: string; nombre: string; tipo: string; direccion: string | null; portada: string | null; proximo?: ProximoEvento | null; enCurso?: ProximoEvento | null };
+export type LugarSeguido = { id: string; slug: string; nombre: string; tipo: string; detalle?: string | null; direccion: string | null; portada: string | null; proximo?: ProximoEvento | null; enCurso?: ProximoEvento | null };
 export type ArtistaSeguido = { id: string; slug: string; nombre: string; disciplina: Disciplina; detalle: string | null; tipo: TipoArtista; foto: string | null; proxima?: ProximaFecha | null };
 export type Persona = { perfil: PerfilPublico; eventos: EventoAgenda[]; interesan: EventoAgenda[]; lugares: LugarSeguido[]; artistas: ArtistaSeguido[] };
 
@@ -75,7 +75,7 @@ export async function cargarPersona(id: string, { conProximos: proximos = false 
   // Topes explícitos (una sola persona): de sobra para lo que sigue y a lo que va; guardan del corte silencioso
   // de PostgREST en 1 000 filas sin tocar lo que hoy se ve (revisión 2026-09-14, A1).
   const [{ data: sigue }, { data: va }] = await Promise.all([
-    supabase.from("seguimientos").select("lugar:lugares(id, slug, nombre, tipo, direccion, portada), artista:artistas(id, slug, nombre, disciplina, detalle, tipo, foto)").eq("usuario_id", id).limit(1000),
+    supabase.from("seguimientos").select("lugar:lugares(id, slug, nombre, tipo, detalle, direccion, portada), artista:artistas(id, slug, nombre, disciplina, detalle, tipo, foto)").eq("usuario_id", id).limit(1000),
     supabase
       .from("asistencias")
       .select("estado, evento:eventos!inner(id, slug, titulo, inicio, fin, zona, imagen, precio, lugar_id, sitio_texto, sitio_direccion, sitio_reservado, creado_en, colores_cartel, clase, evento_padre_id, lugar:lugares(nombre, portada), sesiones:eventos_sesiones(inicio, fin))")

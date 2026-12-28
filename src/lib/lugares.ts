@@ -7,7 +7,7 @@ import { enlacesDesdeJson, type Enlace } from "./enlaces";
 import { cuandoDePeriodo } from "./claseEvento";
 import { cortoDeClase, type Clase } from "./eventos";
 import { queAcortan, type Opcion, type Puesto } from "./filtros";
-import { diaConMesDe, diaLocal, diaPin, formatearCuando } from "./fechas";
+import { conMayuscula, diaConMesDe, diaLocal, diaPin, formatearCuando } from "./fechas";
 import { imagenPermitida } from "./imagenes";
 import type { Origen } from "./origen";
 import { LIMITES_LUGAR } from "./limites";
@@ -33,6 +33,8 @@ export type LugarResumen = {
   id: string;
   nombre: string;
   tipo: Tipo;
+  /** Qué es, cuando el tipo es «Otro» (migración 0022): lo que dicen la ficha y las listas en vez de «Otro» (`queEsLugar`). */
+  detalle?: string | null;
   direccion: string | null;
   lat: number;
   lng: number;
@@ -58,8 +60,8 @@ export function hrefLugar(l: { id: string; slug?: string | null }): string {
 }
 
 /** Lo que se comparte de un lugar: su dirección en el sitio y «Nombre · Tipo · dirección». El mismo en la ficha y en «Publicado» (OL-315). */
-export function compartirLugar(l: { id: string; slug?: string | null; nombre: string; tipo: string; direccion: string | null }): { url: string; texto: string } {
-  return { url: `https://somosnosotros.org${hrefLugar(l)}`, texto: `${l.nombre} · ${etiquetaTipo(l.tipo)}${l.direccion ? ` · ${l.direccion}` : ""}` };
+export function compartirLugar(l: { id: string; slug?: string | null; nombre: string; tipo: string; detalle?: string | null; direccion: string | null }): { url: string; texto: string } {
+  return { url: `https://somosnosotros.org${hrefLugar(l)}`, texto: `${l.nombre} · ${queEsLugar(l)}${l.direccion ? ` · ${l.direccion}` : ""}` };
 }
 
 /** El evento más cercano de un lugar: lo que dice si el lugar tiene vida. `fin` y `clase` (OL-398) dicen si es algo de varios días ya en curso. */
@@ -108,8 +110,6 @@ export type Lugar = LugarResumen & {
   /** Autor y licencia de la portada, si no es de la ficha (OL-491; `lib/creditoFoto`). Solo llega donde se pide. */
   portada_credito?: string | null;
   descripcion: string | null;
-  /** Qué es, cuando el tipo es Otro (opcional; migración 0022). */
-  detalle?: string | null;
   ciudad: string;
   /** Enlaces y redes reconocidos (lib/enlaces); en la base es JSON y puede venir en la forma vieja. */
   redes: Enlace[];
@@ -378,7 +378,17 @@ export function porElegirLugares(o: OpcionesLugares, e: EleccionLugares, total: 
 
 export { LIMITES_LUGAR } from "./limites";
 
-/** "Museo" · "Otro · Taller de cerámica": el tipo con el detalle cuando es Otro. */
+/**
+ * Qué es un lugar, para quien lo busca: «Museo» y, en uno de tipo «Otro» que ya dijo qué es, eso mismo («Mercado público»). «Otro» es una casilla
+ * del alta: a quien mira no le dice nada (OL-555: 53 lugares lo tenían escrito y solo enseñaban «Otro»). La dicen la ficha, la lista de Lugares,
+ * Buscar y lo que se comparte; el alta y Administración, donde el tipo sí importa, siguen con `etiquetaLugar`.
+ */
+export function queEsLugar(l: { tipo: string; detalle?: string | null }): string {
+  const detalle = l.tipo === "otro" ? l.detalle?.trim() : "";
+  return detalle ? conMayuscula(detalle) : etiquetaTipo(l.tipo);
+}
+
+/** "Museo" · "Otro · Taller de cerámica": el tipo con el detalle cuando es Otro, para quien lo registra o lo revisa. */
 export function etiquetaLugar(l: { tipo: string; detalle?: string | null }): string {
   return l.tipo === "otro" && l.detalle ? `Otro · ${l.detalle}` : etiquetaTipo(l.tipo);
 }

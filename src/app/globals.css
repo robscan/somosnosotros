@@ -90,6 +90,7 @@
   --sello-fecha: 40px; /* el ancho mínimo del sello de mes y día sobre el cartel de una tarjeta de evento de Inicio (OL-370, E8) */
   --toque-min: 44px; /* mínimo absoluto de cualquier cosa que se pulsa (chips, pestañas, enlaces) */
   --columna-icono: 24px; /* la columna del icono en un renglón: icono | texto | acción */
+  --icono-dato: 15px; /* el icono de una línea de datos (el cuándo, el sitio): no crece con la letra grande */
   --alto-chip: 36px; /* alto que se ve de un chip que se toca; su ::before lo lleva a --toque-min */
   --pista-ampliar: 36px; /* el círculo con el icono de ampliar en la esquina del mapa de una ficha: solo la pista; el toque es toda la imagen (OL-350) */
 

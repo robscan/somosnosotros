@@ -11,7 +11,7 @@ import publicado from "../evento/Publicado.module.css";
 
 type Props = {
   /** El lugar como quedó, armado con lo publicado: lo que pinta la tarjeta es lo que verá la gente en Lugares. */
-  lugar: Pick<LugarResumen, "id" | "slug" | "nombre" | "tipo" | "direccion" | "portada" | "privado">;
+  lugar: Pick<LugarResumen, "id" | "slug" | "nombre" | "tipo" | "detalle" | "direccion" | "portada" | "privado">;
 };
 
 /**

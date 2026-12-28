@@ -18,7 +18,7 @@ import { TOPE_HISTORIAL, type ArtistaDelEvento, type EventoPasado, type Historia
  * `cancelado` (OL-391): lo que se marcó «se canceló» viene igual (se queda en la lista, tachado) y las cuentas lo apartan (`realizados`).
  * `clase` y `evento_padre_id` (OL-396): el informe del lugar aparta el festival marco cuando cuenta sus actos y nombra los talleres.
  * El tipo, la calle y si es privado del lugar (OL-473): su renglón de Lugares en la hoja «Ver los N» de la trayectoria. */
-export const COLUMNAS_PASADO = "id, slug, titulo, inicio, fin, zona, imagen, lugar_id, sitio_texto, sitio_direccion, sitio_reservado, cancelado, clase, evento_padre_id, lugar:lugares(id, slug, nombre, portada, tipo, direccion, privado)";
+export const COLUMNAS_PASADO = "id, slug, titulo, inicio, fin, zona, imagen, lugar_id, sitio_texto, sitio_direccion, sitio_reservado, cancelado, clase, evento_padre_id, lugar:lugares(id, slug, nombre, portada, tipo, detalle, direccion, privado)";
 /** Cuántos ids van en un `in` por la URL (200 UUID pasan de los 7 000 caracteres). */
 const TANDA = 100;
 

@@ -56,7 +56,7 @@ async function cargar(ciudadNombre: string): Promise<LugarLista[]> {
     // listados públicos aunque la persona sea su autora"): sin él, la política de lectura dejaría pasar también
     // los privados de QUIEN MIRA (creado_por = auth.uid()) en este mapa y lista públicos -correcto en una ficha
     // propia, un error aquí. No depender de la RLS para esto (auditoría de la bitácora 214).
-    supabase.from("lugares").select("id, slug, nombre, tipo, direccion, lat, lng, portada, privado").eq("visible", true).eq("privado", false).eq("ciudad", ciudadNombre).order("nombre").limit(1000),
+    supabase.from("lugares").select("id, slug, nombre, tipo, detalle, direccion, lat, lng, portada, privado").eq("visible", true).eq("privado", false).eq("ciudad", ciudadNombre).order("nombre").limit(1000),
     // `fin` (OL-218): un evento de varios días cuenta en cada día que ocupa, igual que la Agenda (`diasActivosCalendario`). `clase` (OL-398): una
     // exposición, un taller o un festival en curso dicen «hasta el …» en vez de un «Próximo» que ya pasó.
     supabase.from("eventos").select("id, inicio, fin, lugar_id, zona, titulo, clase").eq("visible", true).not("lugar_id", "is", null).or(filtroSinPasar()).order("inicio").limit(500),

@@ -148,9 +148,13 @@
 .titulo:not(.oscura) {
   margin-top: calc(var(--alto-barra-ficha) + var(--espacio-2) - var(--espacio-8));
 }
+/* Una píldora de una línea. Lo que es un lugar «Otro» lo escribe una persona, hasta 60 letras (OL-555): si pasa de una línea sigue siendo un
+   solo recuadro, con las esquinas de una línea (media línea y su relleno; con las de la píldora se comían la letra) y sin una palabra suelta abajo. */
 .etiqueta {
   padding: 2px var(--espacio-2);
-  border-radius: var(--radio-pildora);
+  border-radius: var(--radio-pildora); /* en un Safari sin `lh` (antes de iOS 16.4), la de siempre */
+  border-radius: calc(0.5lh + 2px);
+  text-wrap: pretty;
   background: var(--vidrio);
   color: var(--primario);
   font-size: var(--letra-xs);

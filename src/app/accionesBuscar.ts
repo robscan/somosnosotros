@@ -20,7 +20,7 @@ type FilaEvento = Omit<EventoAgenda, "lugar" | "van" | "sesiones"> & {
   artistas: { artista: Nombre | Nombre[] | null }[] | null;
   sesiones?: SesionGuardada[] | null;
 };
-type FilaLugar = { id: string; slug: string | null; nombre: string; tipo: LugarLista["tipo"]; direccion: string | null; lat: number; lng: number; portada: string | null; ciudad: string };
+type FilaLugar = { id: string; slug: string | null; nombre: string; tipo: LugarLista["tipo"]; detalle: string | null; direccion: string | null; lat: number; lng: number; portada: string | null; ciudad: string };
 type FilaArtista = { id: string; slug: string; nombre: string; disciplina: ArtistaLista["disciplina"]; detalle: string | null; tipo: ArtistaLista["tipo"]; foto: string | null; ciudad: string };
 type Cliente = NonNullable<Awaited<ReturnType<typeof clienteServidor>>>;
 type Buscable = EventoBuscable & { ciudad: string };
@@ -28,7 +28,7 @@ type Buscable = EventoBuscable & { ciudad: string };
 /** Lo que se pide de cada tabla: lo mismo para buscar y para poner al día los recientes (la clase de un evento, OL-338, para nombrarla). */
 // OL-410: también su festival y su horario por día, como Agenda: un evento con sesiones dice su próxima, con su hora (no «20:00–19:00»).
 const COLUMNAS_EVENTO = "id, slug, titulo, inicio, fin, zona, imagen, precio, lugar_id, sitio_texto, sitio_direccion, sitio_reservado, creado_en, ciudad, clase, evento_padre_id, lugar:lugares(nombre, portada), artistas:eventos_artistas(artista:artistas(nombre)), sesiones:eventos_sesiones(inicio, fin)";
-const COLUMNAS_LUGAR = "id, slug, nombre, tipo, direccion, lat, lng, portada, ciudad";
+const COLUMNAS_LUGAR = "id, slug, nombre, tipo, detalle, direccion, lat, lng, portada, ciudad";
 const COLUMNAS_ARTISTA = "id, slug, nombre, disciplina, detalle, tipo, foto, ciudad";
 
 /** Los eventos próximos entre los que se busca (todas las ciudades): el corte de PostgREST llega en 1 000 y se ve venir. */

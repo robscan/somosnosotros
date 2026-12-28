@@ -8,7 +8,8 @@ import { cuandoPorDia, cuandoVariosDias, diaCorto, horasDelEvento } from "@/lib/
 import { textoParte } from "@/lib/ocurrencias";
 import BotonRenglon, { type EstadoBotonRenglon } from "./ui/BotonRenglon";
 import { Chip } from "./ui/Chip";
-import { IconoCalendario, IconoPin, IconoReloj } from "./ui/Iconos";
+import { IconoPin } from "./ui/Iconos";
+import LineaCuando from "./ui/LineaCuando";
 import Renglon from "./ui/Renglon";
 import renglonCss from "./ui/Renglon.module.css";
 import SeCancelo from "./ui/SeCancelo";
@@ -97,19 +98,13 @@ export default function RenglonEvento({ evento: e, sinSitio = false, estado = nu
         )
       }
     >
-      {/* Con «···» (una exposición o un taller en Inicio, OL-543) el cuándo puede ser una nota larga («Últimos días · hasta el sáb 10 de oct») y el botón le quita
-          sitio: en un iPhone se recortaba la fecha. Ahí el cuándo va entero (parte renglón solo si él no cabe; lo demás cede como siempre). Con
-          algo delante del cuándo («Te interesa», «Se canceló») la línea es texto corrido, que tampoco pierde nada (como OL-528). */}
-      <span className={accion ? (estado === "me_interesa" || cancelado ? renglonCss.corrido : renglonCss.cuandoEntero) : undefined}>
-        {estado === "me_interesa" && <Chip variante="estado">Te interesa</Chip>}
-        {!horas && (conDia || varios || cuando) ? <IconoCalendario width={15} height={15} /> : <IconoReloj width={15} height={15} />}
-        {cancelado && <SeCancelo />}
-        <b>
-          {cancelado && "· "}
-          {cuando ?? varios ?? `${conDia ? `${diaCorto(e.inicio, new Date(), e.zona)} · ` : ""}${horaDelRenglon(e)}`}
-        </b>
-        {ademas && !dosAcciones && <span>· {ademas}</span>}
-      </span>
+      <LineaCuando
+        texto={cuando ?? varios ?? `${conDia ? `${diaCorto(e.inicio, new Date(), e.zona)} · ` : ""}${horaDelRenglon(e)}`}
+        reloj={horas || !(conDia || varios || cuando)}
+        etiqueta={estado === "me_interesa" && <Chip variante="estado">Te interesa</Chip>}
+        sello={cancelado && <SeCancelo />}
+        despues={dosAcciones ? null : ademas}
+      />
       {/* Con dos acciones (un taller: «···» y «Voy») a la línea del cuándo le quedan unos 160 px a 390 y «Sesión 1 de 3» se cortaba en «Sesión 1 de
           …»: lo demás baja a su propia línea, alineado con la hora. */}
       {dosAcciones && ademas && (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CIUDAD_INICIAL } from "./ciudad";
-import { agruparLugares, calleCorta, estaEnCurso, ordenEfectivo, ORDENES_LUGARES, SIN_CERCANOS, textoProximo, etiquetaTipo, TIPOS, primerosDeGrupos, conProximo, diasConEvento, eleccionDeUrl, hrefLugares, opcionesDeLugares, porElegirLugares, puestosDeLugares, filtrarPorEleccion, hrefLugar, lugaresAEncuadrar, puntoDeCercania, lugaresConEventoEn, lugaresEncuadreInicial, normalizarNombre, ordenarLugares, partesDeDireccion, SIN_ELECCION, tiposPresentes, validarLugar, type EleccionLugares } from "./lugares";
+import { agruparLugares, calleCorta, compartirLugar, estaEnCurso, etiquetaLugar, queEsLugar, ordenEfectivo, ORDENES_LUGARES, SIN_CERCANOS, textoProximo, etiquetaTipo, TIPOS, primerosDeGrupos, conProximo, diasConEvento, eleccionDeUrl, hrefLugares, opcionesDeLugares, porElegirLugares, puestosDeLugares, filtrarPorEleccion, hrefLugar, lugaresAEncuadrar, puntoDeCercania, lugaresConEventoEn, lugaresEncuadreInicial, normalizarNombre, ordenarLugares, partesDeDireccion, SIN_ELECCION, tiposPresentes, validarLugar, type EleccionLugares } from "./lugares";
 
 describe("normalizarNombre", () => {
   it("quita acentos, mayúsculas y signos", () => {
@@ -539,6 +539,21 @@ describe("hrefLugar", () => {
     expect(hrefLugar({ id: "a1", slug: null })).toBe("/lugares/a1");
     expect(hrefLugar({ id: "a1" })).toBe("/lugares/a1");
     expect(hrefLugar({ id: "a1", slug: "" })).toBe("/lugares/a1");
+  });
+});
+
+describe("qué es un lugar (OL-555)", () => {
+  it("«Otro» con su detalle dice qué es; sin él, o en los demás tipos, el tipo", () => {
+    expect(queEsLugar({ tipo: "otro", detalle: "Mercado público" })).toBe("Mercado público");
+    expect(queEsLugar({ tipo: "otro", detalle: "  taller de cerámica " })).toBe("Taller de cerámica");
+    expect(queEsLugar({ tipo: "otro", detalle: " " })).toBe("Otro");
+    expect(queEsLugar({ tipo: "otro", detalle: null })).toBe("Otro");
+    expect(queEsLugar({ tipo: "museo", detalle: "Lo que quedó de antes" })).toBe("Museo");
+  });
+  it("lo que se comparte dice lo mismo que la ficha; el alta y Administración siguen con «Otro · …»", () => {
+    const mercado = { id: "a1", slug: "mercado", nombre: "Mercado Jardín", tipo: "otro", detalle: "Mercado público", direccion: "Calle 1" };
+    expect(compartirLugar(mercado)).toEqual({ url: "https://somosnosotros.org/lugares/mercado", texto: "Mercado Jardín · Mercado público · Calle 1" });
+    expect(etiquetaLugar(mercado)).toBe("Otro · Mercado público");
   });
 });
 

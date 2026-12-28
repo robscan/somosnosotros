@@ -82,6 +82,8 @@ describe("tarjetas", () => {
     expect(tarjetaLugar(lugar({ proximo: { id: "e1", inicio: MANANA_19, zona: ZONA, titulo: "Concierto" } }), AHORA)).toMatchObject({ href: "/lugares/l1", foto: null, detalle: "Próximo: mañana · 7:00 pm", cuando: true });
     expect(tarjetaLugar(lugar({ portada: "/casa.jpg" }), AHORA)).toMatchObject({ foto: "/casa.jpg", detalle: "Casa de cultura" });
     expect(tarjetaLugar(lugar({ portada: "/casa.jpg" }), AHORA).cuando).toBeUndefined();
+    // Uno de tipo «Otro» dice qué es, no «Otro» (OL-555).
+    expect(tarjetaLugar(lugar({ tipo: "otro", detalle: "Mercado público" }), AHORA).detalle).toBe("Mercado público");
   });
   it("lugar con lo próximo con hora y una exposición abierta: dice solo lo próximo; con solo la exposición, la exposición (OL-400)", () => {
     const expo = { id: "x1", inicio: "2026-09-01T06:00:00Z", fin: "2026-10-31T05:59:00Z", zona: ZONA, titulo: "Expo", clase: "exposicion" as const };

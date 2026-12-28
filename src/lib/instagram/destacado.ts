@@ -1,6 +1,6 @@
 import { etiquetaDisciplina } from "../artistas";
 import { conMayuscula, diaConMes, diaLargo, diaLocal, horaCorta } from "../fechas";
-import { etiquetaTipo } from "../lugares";
+import { queEsLugar } from "../lugares";
 import { bloqueDeLaSemana, TOPE_EVENTOS_FICHA, type ObraEnTexto } from "./semanaDeFicha";
 import { conCreditoDeFoto, CUENTA_INSTAGRAM, hashtag, revisarTexto, usuarioDeInstagram } from "./texto";
 
@@ -55,9 +55,7 @@ export function cejaArtista(a: { disciplina: string; detalle: string | null }): 
   const detalle = a.detalle?.trim() ? a.detalle.trim()[0].toLocaleUpperCase("es-MX") + a.detalle.trim().slice(1) : null;
   return [etiquetaDisciplina(a.disciplina), detalle].filter(Boolean).join(" · ");
 }
-export function cejaLugar(l: { tipo: string; detalle?: string | null }): string {
-  return l.tipo === "otro" && l.detalle?.trim() ? l.detalle.trim()[0].toLocaleUpperCase("es-MX") + l.detalle.trim().slice(1) : etiquetaTipo(l.tipo);
-}
+export const cejaLugar = queEsLugar;
 
 /** Una fecha que viene: cuándo empieza y dónde (con la cuenta del lugar, si la tiene). */
 export type Proxima = { inicio: string; zona: string; lugar: string | null; lugarRedes?: unknown };
