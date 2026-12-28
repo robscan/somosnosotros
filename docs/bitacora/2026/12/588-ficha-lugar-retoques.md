@@ -1,8 +1,8 @@
 # 588 · OL-555 · Un lugar «Otro» dice qué es, y la hora se lee completa en las listas
 
 **Fecha:** 2026-12-27. **Rama:** `ficha-lugar-retoques` (desde `origin/main` `d68ebba6`; lleva también los registros 85, 86 y 87). **Quién:** el chat que
-hace de gestor estos días, sin agentes. **Sin migración.** **Producción:** solo se leyó la agenda pública. **Estado:** construido y comprobado en esta Mac;
-falta que el founder lo vea y diga «publica».
+hace de gestor estos días, sin agentes. **Sin migración.** **Producción:** cinco textos de fichas corregidos el 28 de diciembre con el «Si» del founder; lo
+demás, solo lectura. **Estado:** el founder vio el antes y el ahora y el 28 de diciembre dijo «Si» a publicarlo.
 
 ## El pedido (founder, 27 de diciembre de 2026)
 
@@ -43,13 +43,22 @@ fichas de lugares (bitácora [587](587-fichas-de-lugares.md)).
 Lo que ya cabía se ve igual: 1009 líneas miden lo mismo que antes. Solo crece una, y solo a 320: «Últimos días · hasta el dom 3 de ene de 2027» pasa de dos a
 tres renglones.
 
+## El «Si» del founder (28 de diciembre)
+
+«Si y dame estatus», a esta pregunta: «¿Corrijo esos cinco textos en la base de producción, subo la rama «ficha-lugar-retoques» a GitHub (lleva también el
+registro de hoy) y la publico en somosnosotros.org cuando pasen las comprobaciones?».
+
+**Los cinco textos, corregidos en la base** esa mañana: con respaldo, en una sola transacción que se detiene si algo cambió desde que se preparó, y mirados
+después en el sitio real. Catedral Metropolitana («Catedral de Nuestra Señora de la Expectación»), Templo del Carmen («Templo de Nuestra Señora del Carmen»),
+Arena Potosí («Recinto de espectáculos y conciertos de gran formato»), Templo del Señor de las Agonías, en San Miguel de Allende («Templo de la colonia
+Guadiana») y el nombre de la Casa Fuerte de Emilio "El Indio Fernández", que traía una barra antes de cada comilla. Sus direcciones en el sitio no cambian y
+no salió ningún aviso.
+
 ## Por confirmar con el founder
 
-1. **Los cuatro textos cortados y un nombre con barras de más** se corrigen en la base, si dice que sí:
-   Catedral Metropolitana («Catedral de Nuestra Señora de la Expectación»), Templo del Carmen («Templo de Nuestra Señora del Carmen»), Arena Potosí («Recinto
-   de espectáculos y conciertos de gran formato»), Templo del Señor de las Agonías («Templo de la colonia Guadiana») y la Casa Fuerte de Emilio "El Indio
-   Fernández", que hoy enseña una barra antes de cada comilla.
-2. **87 lugares siguen diciendo «Otro»**: nadie anotó qué son. Son 85 de Ciudad de México y 2 de San Luis. No se inventa: haría falta una lista para revisar.
+1. **87 lugares siguen diciendo «Otro»**: nadie anotó qué son. Son 85 de Ciudad de México y 2 de San Luis. No se inventa: haría falta una lista para revisar.
+2. **La Casa Fuerte del Indio Fernández tiene dos fichas** con la misma calle y número: la del nombre corregido (tipo «Otro», con una actividad que ya pasó) y
+   otra de tipo «Museo», sin actividades. Se suma a las seis repetidas de la bitácora [587](587-fichas-de-lugares.md). No se tocó.
 
 ## Dónde todavía se corta una fecha, y por qué
 
