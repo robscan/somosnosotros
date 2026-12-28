@@ -1,6 +1,6 @@
 import { LIMITES_LUGAR } from "../limites";
 import { TIPOS, type Tipo } from "../lugares";
-import { urlSegura } from "../propuestas";
+import { enCorto, urlSegura } from "../propuestas";
 
 /**
  * Un candidato a lugar, tal como lo deja una fuente de «Buscar lugares» (OL-428), y cómo se vuelve `propuestas.datos` con el contrato de
@@ -8,7 +8,7 @@ import { urlSegura } from "../propuestas";
  *
  * `ciudad` lleva el NOMBRE de la ciudad («San Luis Potosí»), no su slug: así lo lee `entradaDeLugar` al aceptar y así se guarda en
  * `lugares.ciudad`; el slug ya está en la corrida. `detalle` es una frase corta y propia (nunca copiada de la fuente) de hasta 60 caracteres:
- * en un lugar de tipo «Otro» es lo que la ficha dice después de «Otro · » (por eso el tope), en los demás tipos la ficha no la usa.
+ * en un lugar de tipo «Otro» es lo que dicen su ficha y las listas en vez de «Otro» (por eso el tope), en los demás tipos la ficha no la usa.
  */
 
 export type ClaveFuente = "guias" | "sic" | "cultura" | "web";
@@ -156,7 +156,7 @@ export function limpiarCandidato(c: {
     fuente: c.fuente,
     nombre,
     tipo,
-    detalle: texto(c.detalle, LIMITES_LUGAR.detalle) || null,
+    detalle: enCorto(texto(c.detalle, 300), LIMITES_LUGAR.detalle) || null,
     direccion: limpiarDireccion(c.direccion, LIMITES_LUGAR.direccion) || null,
     municipio: texto(c.municipio, 80) || null,
     lat: lat !== null && lng !== null ? lat : null,

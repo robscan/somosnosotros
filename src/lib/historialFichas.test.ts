@@ -124,8 +124,8 @@ describe("quiénes pasaron (Q1)", () => {
       evento("d", "2026-10-05T18:00:00Z", { sitio_texto: "Jardín Colón" }),
     ];
     expect(lugaresDeTrayectoria(eventos)).toEqual([
-      { id: CDC.id, href: `/lugares/${CDC.slug}`, nombre: CDC.nombre, foto: CDC.portada, veces: 2, lugar: { slug: CDC.slug, tipo: "otro", direccion: null, privado: false } },
-      { id: COSSIO.id, href: `/lugares/${COSSIO.slug}`, nombre: COSSIO.nombre, foto: null, veces: 1, lugar: { slug: COSSIO.slug, tipo: "otro", direccion: null, privado: false } },
+      { id: CDC.id, href: `/lugares/${CDC.slug}`, nombre: CDC.nombre, foto: CDC.portada, veces: 2, lugar: { slug: CDC.slug, tipo: "otro", detalle: null, direccion: null, privado: false } },
+      { id: COSSIO.id, href: `/lugares/${COSSIO.slug}`, nombre: COSSIO.nombre, foto: null, veces: 1, lugar: { slug: COSSIO.slug, tipo: "otro", detalle: null, direccion: null, privado: false } },
     ]);
     expect(lugaresDeTrayectoria([evento("d", "2026-10-05T18:00:00Z", { sitio_texto: "Jardín Colón" })])).toEqual([]);
   });

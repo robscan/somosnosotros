@@ -4,7 +4,7 @@ import type { EventoAgenda } from "./agenda";
 import { etiquetaArtista, hrefArtista, type ArtistaLista } from "./artistas";
 import { cortoDeClase, fotoDeEvento, hrefEvento, sitioEnLista } from "./eventos";
 import { diaCorto, formatearCuando, ZONA_INICIAL } from "./fechas";
-import { etiquetaTipo, hrefLugar, textoProximo, vidaDeLugar, type LugarLista } from "./lugares";
+import { hrefLugar, queEsLugar, textoProximo, vidaDeLugar, type LugarLista } from "./lugares";
 import { cuandoDePeriodo, festivalComoEvento, HORARIO_POR_CONFIRMAR, soloInteres, textoProgramaRegistrado } from "./claseEvento";
 import { textoParte } from "./ocurrencias";
 import { textoActosEnSede } from "./sedesFestival";
@@ -157,7 +157,7 @@ export function nombreDeFestival(eventos: readonly Pick<EventoAgenda, "id" | "ti
 /** La tarjeta dice una sola cosa: lo próximo con hora y, si no hay, lo que está abierto (OL-400, `vidaDeLugar`); sin nada, qué es. */
 export function tarjetaLugar(l: LugarLista, ahora = new Date()): Tarjeta {
   const vida = vidaDeLugar(l);
-  return { id: l.id, href: hrefLugar(l), foto: l.portada, titulo: l.nombre, detalle: vida ? textoProximo(vida, ahora) : etiquetaTipo(l.tipo), van: 0, ...(vida ? { cuando: true } : {}) };
+  return { id: l.id, href: hrefLugar(l), foto: l.portada, titulo: l.nombre, detalle: vida ? textoProximo(vida, ahora) : queEsLugar(l), van: 0, ...(vida ? { cuando: true } : {}) };
 }
 
 /** La tarjeta de artista usa el mismo rectángulo que eventos; la fecha va sin el sitio. */

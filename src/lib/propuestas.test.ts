@@ -4,6 +4,7 @@ import { validarLugar } from "./lugares";
 import {
   agruparConActos,
   agruparPorFuente,
+  enCorto,
   enOrdenDeAceptar,
   entradaDeArtista,
   entradaDeLugar,
@@ -68,6 +69,16 @@ describe("de la propuesta a la ficha (la misma validación de las altas)", () =>
     expect(datos).toMatchObject({ nombre: "Galería Siete Regiones", tipo: "galeria", ciudad: "Oaxaca", lat: 17.07, lng: -96.72 });
     // Los enlaces pasan por la misma normalización del alta (Instagram con su forma canónica); el `javascript:` no llega.
     expect(datos.redes.map((r) => r.url)).toEqual(["https://www.instagram.com/siete/", "https://siete.example"]);
+  });
+  it("qué es, si no cabe en el campo, se queda en una frase entera: la ficha lo enseña tal cual (OL-555)", () => {
+    const detalle = "Catedral de Nuestra Señora de la Expectación, sede de la arquidiócesis de San Luis Potosí"; // se había guardado «…sede de la arq»
+    expect(entradaDeLugar({ datos: { nombre: "Catedral", tipo: "otro", detalle } }, "San Luis Potosí").detalle).toBe("Catedral de Nuestra Señora de la Expectación");
+    expect(enCorto("Mercado público", 60)).toBe("Mercado público");
+    expect(enCorto("Centro cultural de barrio. Talleres y conciertos para toda la comunidad cada semana", 60)).toBe("Centro cultural de barrio");
+    // Sin pausas, palabras enteras; el punto de una abreviatura no es una pausa.
+    expect(enCorto("Casa del Dr. Mora con talleres de teatro y danza para toda la comunidad", 60)).toBe("Casa del Dr. Mora con talleres de teatro y danza para toda");
+    expect(enCorto("x".repeat(80), 60)).toHaveLength(60);
+    expect(enCorto(null, 60)).toBe("");
   });
   it("sin ubicación no se crea: lo dice la validación del alta", () => {
     const { errores } = validarLugar(entradaDeLugar({ datos: { nombre: "Sin punto", tipo: "foro" } }, "Oaxaca"), { esAdmin: true });

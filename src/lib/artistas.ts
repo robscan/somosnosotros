@@ -276,16 +276,15 @@ export function artistaIgual<T extends { nombre: string }>(artistas: T[], nombre
   return artistas.find((a) => normalizarNombre(a.nombre) === q) ?? null;
 }
 
-/** "Próximo: hoy · 19:30 · Casa Ocho Ventanas", con la hora de la zona del evento. */
+/** «Próximo: hoy · 7:30 pm», con la hora de la zona del evento; el sitio lo pone el renglón detrás. */
 export function textoProximaFecha(f: ProximaFecha, ahora: Date = new Date()): string {
   // «Próximo:» es solo para lo que no ha empezado (OL-528). Una exposición o un festival ya abiertos dicen hasta cuándo, como en «Con eventos esta
   // semana» («Hasta el vie 8 de ene»); un evento que ya empezó, su día y su hora, sin «Próximo».
   if (Date.parse(f.inicio) <= ahora.getTime()) {
-    const enCurso = f.clase === "exposicion" || f.clase === "festival" ? cuandoDePeriodo({ inicio: f.inicio, fin: f.fin ?? null, zona: f.zona, clase: f.clase }, ahora) : formatearCuando(f.inicio, null, ahora, f.zona);
-    return `${enCurso} · ${f.sitio}`;
+    return f.clase === "exposicion" || f.clase === "festival" ? cuandoDePeriodo({ inicio: f.inicio, fin: f.fin ?? null, zona: f.zona, clase: f.clase }, ahora) : formatearCuando(f.inicio, null, ahora, f.zona);
   }
   const cuando = formatearCuando(f.inicio, null, ahora, f.zona);
-  return `Próximo: ${cuando.charAt(0).toLowerCase()}${cuando.slice(1)} · ${f.sitio}`;
+  return `Próximo: ${cuando.charAt(0).toLowerCase()}${cuando.slice(1)}`;
 }
 
 /** Una fecha de un artista como llega de la base: el evento, con el título que desempata, y dónde es. */

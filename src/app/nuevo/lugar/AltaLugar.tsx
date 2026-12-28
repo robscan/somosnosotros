@@ -206,7 +206,7 @@ function AltaPorPasos({ accion, lugares, ciudadContexto, conCiudad, ciudades, us
       )}
       {paso === "mas" && <PasoMas r={r} usuarioId={usuarioId} esAdmin={esAdmin} errores={errores} onCambio={cambiar} onListo={() => despachar({ tipo: "seguir" })} />}
       {paso === "publicado" && creado && r.tipo && (
-        <Publicado lugar={{ id: creado.id, slug: creado.slug, nombre: r.nombre.trim(), tipo: r.tipo, direccion: r.sitio?.direccion || null, portada: r.portada, privado: r.privado }} />
+        <Publicado lugar={{ id: creado.id, slug: creado.slug, nombre: r.nombre.trim(), tipo: r.tipo, detalle: r.detalle.trim() || null, direccion: r.sitio?.direccion || null, portada: r.portada, privado: r.privado }} />
       )}
       {hoja === "horario" && (
         <HojaHorario

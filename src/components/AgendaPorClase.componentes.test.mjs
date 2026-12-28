@@ -158,7 +158,7 @@ test("Filtros: «Qué» elige una sola cosa, cada opción dice cuántos resultad
   assert.deepEqual(await page.getByRole("button", { name: /^Quitar / }).evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label"))), ["Quitar Exposiciones"]);
   assert.equal(await page.getByRole("status").innerText(), "2 resultados");
   assert.deepEqual(await titulos(page), ["Exposiciones· 2"]);
-  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+Nueva · hasta el sáb 31 de oct\s+MUNI[\s\S]*Fotovisión\s+Nueva · hasta el dom 20 de dic\s+· Horario por confirmar\s+Foro/, "sin fecha elegida, hasta cuándo está, como en Inicio");
+  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+Nueva ·\s+hasta el sáb 31 de oct\s+MUNI[\s\S]*Fotovisión\s+Nueva ·\s+hasta el dom 20 de dic\s+· Horario por confirmar\s+Foro/, "sin fecha elegida, hasta cuándo está, como en Inicio");
   assert.equal(await page.evaluate(() => history.length), largo, "filtrar no es navegar");
   // El chip para quitarlo y, con él, la agenda de siempre.
   await page.getByRole("button", { name: "Quitar Exposiciones" }).click();

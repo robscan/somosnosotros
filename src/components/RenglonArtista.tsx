@@ -3,8 +3,8 @@ import { Chip } from "./ui/Chip";
 import { etiquetaArtista, hrefArtista, textoProximaFecha, type ArtistaResumen, type Disciplina, type ProximaFecha } from "@/lib/artistas";
 import BotonRenglon, { type EstadoBotonRenglon } from "./ui/BotonRenglon";
 import { IconoCalendario, IconoEstrella, IconoMascara, IconoNota, IconoPincel, IconoPin, IconoPluma } from "./ui/Iconos";
+import LineaCuando from "./ui/LineaCuando";
 import Renglon from "./ui/Renglon";
-import renglonCss from "./ui/Renglon.module.css";
 import styles from "./RenglonArtista.module.css";
 
 /** Icono de lo que hace: nota (música), máscara (teatro, danza, circo), pincel (artes visuales, cine), pluma (letras). */
@@ -50,10 +50,7 @@ export default function RenglonArtista({ artista: a, boton, veces, cita }: Props
   if (cita)
     return (
       <Renglon href={hrefArtista(a)} foto={a.foto} redonda perezosa titulo={a.nombre} accion={boton && <BotonRenglon {...boton} />}>
-        <span className={renglonCss.corrido}>
-          <IconoCalendario width={15} height={15} />
-          <b>{cita.cuando}</b>
-        </span>
+        <LineaCuando texto={cita.cuando} />
         <span className={styles.donde}>
           <IconoPin width={15} height={15} />
           <span className={styles.lugar}>{cita.sitio}</span>
@@ -68,12 +65,7 @@ export default function RenglonArtista({ artista: a, boton, veces, cita }: Props
         <IconoDisciplina disciplina={a.disciplina} />
         <span>{etiquetaArtista(a)}</span>
       </span>
-      {a.proxima && (
-        <span>
-          <IconoCalendario width={15} height={15} />
-          <b>{textoProximaFecha(a.proxima)}</b>
-        </span>
-      )}
+      {a.proxima && <LineaCuando texto={textoProximaFecha(a.proxima)} despues={a.proxima.sitio} />}
       {veces && (
         <span>
           <IconoCalendario width={15} height={15} />
