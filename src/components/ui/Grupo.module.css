@@ -22,24 +22,11 @@
 .suelto {
   position: static;
 }
-/* Con un botón a la derecha (`accion`, OL-548) la línea que se pega es la caja, y el título va dentro junto a él, los dos apoyados en la misma línea. El
-   botón (ui/Boton de texto) aquí es solo su texto, que termina donde los renglones; su `::before` lleva el toque a 44 sin darle más alto a la línea. */
+/* Con un botón a la derecha (`accion`, OL-548; un ui/Boton `suelto`, solo su texto, que termina donde los renglones) la línea que se pega es la caja,
+   y el título va dentro junto a él, los dos apoyados en la misma línea. */
 .conAccion > h2 {
   flex: 1 1 0;
   min-width: min-content;
-}
-.conAccion > button {
-  position: relative;
-  flex: none;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  line-height: 1; /* con más, su línea asoma bajo la del título y la fila crece 1px */
-}
-.conAccion > button::before {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--espacio-4)) calc(-1 * var(--espacio-3));
 }
 /* La cuenta nunca se parte: con un título largo que se dobla («Exposiciones para visitar el sáb 12 de dic», OL-521), «· 9» queda entero a su lado. */
 .titulo > span,

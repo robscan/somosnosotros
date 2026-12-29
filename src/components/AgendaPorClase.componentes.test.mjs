@@ -128,10 +128,10 @@ test("el festival es un bloque con sus actos del día, el taller dice «Sesión 
   assert.match(await bloque.innerText(), /Festival de Cine de Invierno\s+Programa registrado: 4 actividades · 2 este día/);
   assert.deepEqual(await bloque.locator("a[href^='/eventos/cine']").evaluateAll((as) => as.map((x) => x.getAttribute("href"))), ["/eventos/cine", "/eventos/cine2", "/eventos/cine3"]);
   assert.equal(await bloque.getByRole("button", { name: /^Voy/ }).count(), 2);
-  assert.match(await sabado.locator("a[href='/eventos/taller']").innerText(), /6:00–8:00 pm\s+· Sesión 2 de 3 · \$300/);
+  assert.match(await sabado.locator("a[href='/eventos/taller']").innerText(), /6:00–8:00 pm\s+Sesión 2 de 3\s+\$300/);
   // «Para visitar hoy»: la abierta hoy según su horario y, después, la que no tiene horario, sin prometer horas (OL-381).
   const visitar = grupo(page, "Exposiciones para visitar hoy");
-  assert.match(await visitar.innerText(), /Ecos de papel\s+10:00 am–6:00 pm\s+· hasta el sáb 31 de oct\s+MUNI[\s\S]*Fotovisión\s+Horario por confirmar\s+· hasta el dom 20 de dic\s+Foro/);
+  assert.match(await visitar.innerText(), /Ecos de papel\s+10:00 am–6:00 pm\s+hasta el sáb 31 de oct\s+MUNI[\s\S]*Fotovisión\s+Horario por confirmar\s+hasta el dom 20 de dic\s+Foro/);
   assert.equal(await visitar.getByRole("button").count(), 0, "sin «Voy»");
   // Ninguna exposición ni el marco salen como renglón de un día; nada dice «00:00».
   assert.equal(await page.locator("a[href='/eventos/ecos']").count(), 1);
@@ -157,8 +157,8 @@ test("Filtros: «Qué» elige una sola cosa, cada opción dice cuántos resultad
   await abierta.getByRole("button", { name: /^Exposiciones/ }).click();
   assert.deepEqual(await page.getByRole("button", { name: /^Quitar / }).evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label"))), ["Quitar Exposiciones"]);
   assert.equal(await page.getByRole("status").innerText(), "2 resultados");
-  assert.deepEqual(await titulos(page), ["Exposiciones· 2"]);
-  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+Nueva ·\s+hasta el sáb 31 de oct\s+MUNI[\s\S]*Fotovisión\s+Nueva ·\s+hasta el dom 20 de dic\s+· Horario por confirmar\s+Foro/, "sin fecha elegida, hasta cuándo está, como en Inicio");
+  assert.deepEqual(await titulos(page), [], "son todo lo que hay en pantalla: el chip puesto y «2 resultados» ya dicen qué son y cuántas, y su título no lo repite (OL-562)");
+  assert.match(await page.locator("#root section").last().innerText(), /Ecos de papel\s+Nueva\s+hasta el sáb 31 de oct\s+MUNI[\s\S]*Fotovisión\s+Nueva\s+hasta el dom 20 de dic\s+Horario por confirmar\s+Foro/, "sin fecha elegida, hasta cuándo está, como en Inicio");
   assert.equal(await page.evaluate(() => history.length), largo, "filtrar no es navegar");
   // El chip para quitarlo y, con él, la agenda de siempre.
   await page.getByRole("button", { name: "Quitar Exposiciones" }).click();
@@ -179,7 +179,8 @@ test("con filtros, primero lo que tiene día y al final tres exposiciones; «Ver
   await context.close();
 
   const solas = await abrir({ ruta: "/agenda?expos=1&que=exposiciones" });
-  assert.equal(await grupo(solas.page, "Exposiciones").locator("li").count(), 5);
+  assert.equal(await solas.page.locator("#root section li").count(), 5);
+  assert.deepEqual(await titulos(solas.page), [], "y sin título");
   await solas.context.close();
 });
 
@@ -212,7 +213,7 @@ test("Cuándo: sin punto por la exposición ni por el marco; un día cuenta sus 
   await dia(page, "2026-10-10").click();
   await hoja(page, "Cuándo").getByRole("button", { name: "Ver 5 resultados" }).click();
   assert.deepEqual(await titulos(page), ["sáb 10 de oct· 3", "Exposiciones· 2"]);
-  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+10:00 am–6:00 pm\s+· hasta el sáb 31 de oct/, "con un solo día, primero a qué horas abre");
+  assert.match(await grupo(page, "Exposiciones").innerText(), /Ecos de papel\s+10:00 am–6:00 pm\s+hasta el sáb 31 de oct/, "con un solo día, primero a qué horas abre");
   await context.close();
 });
 

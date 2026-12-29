@@ -44,6 +44,7 @@ try {
     const r = spawnSync(process.execPath, [NEXT, "build"], { cwd: RAIZ, env: { ...process.env, ...app }, encoding: "utf8", maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(`next build falló\n${(r.stdout + r.stderr).slice(-3000)}`);
   }
+  fs.rmSync(path.join(RAIZ, ".next/cache/fetch-cache"), { recursive: true, force: true }); // lo que guardó otra corrida (con ello, el viernes salía con o sin «Tu fin de semana»)
   lanzar([NEXT, "start", "-p", String(puertoApp)], { ...app, ...reloj });
   lanzar([NEXT, "start", "-p", String(puertoViernes)], { ...app, ...reloj, RELOJ_FIJO: VIERNES });
   const base = `http://127.0.0.1:${puertoApp}`;
@@ -320,20 +321,23 @@ try {
     await llevarA(p, fila, 300);
     const medida = await fila.evaluate((li) => {
       const caja = (x) => x.getBoundingClientRect();
-      const botones = [...li.querySelectorAll(":scope > button")].map((b) => ({ nombre: b.getAttribute("aria-label"), izq: Math.round(caja(b).left), der: Math.round(caja(b).right), ancho: Math.round(caja(b).width), alto: Math.round(caja(b).height) }));
+      const botones = [...li.querySelectorAll(":scope > button")].map((b) => ({ nombre: b.getAttribute("aria-label"), izq: Math.round(caja(b).left), der: Math.round(caja(b).right), arriba: Math.round(caja(b).top), abajo: Math.round(caja(b).bottom), ancho: Math.round(caja(b).width), alto: Math.round(caja(b).height) }));
       const titulo = li.querySelector("a b");
       return { botones, enlaceDer: Math.round(caja(li.querySelector("a")).right), tituloAncho: Math.round(caja(titulo).width), tituloEntero: titulo.scrollHeight <= titulo.clientHeight + 1, meta: li.querySelector("a small").innerText.replace(/\s+/g, " ").trim() };
     });
     console.log("  ", JSON.stringify(medida));
     comprobar(medida.botones.length === 2 && medida.botones[0].nombre === `Más acciones — ${TALLER}` && /^Voy/.test(medida.botones[1].nombre), "«···» y «Voy», en ese orden");
-    comprobar(medida.botones.every((b) => b.ancho >= 44 && b.alto >= 44) && medida.botones[0].der === medida.botones[1].izq, "de 44 cada uno y pegados");
+    // Lado a lado y pegados; en un teléfono angosto (360 o menos), uno sobre otro (OL-548).
+    const [mas, voy] = medida.botones;
+    comprobar(medida.botones.every((b) => b.ancho >= 44 && b.alto >= 44) && (ancho > 360 ? mas.der === voy.izq : mas.izq === voy.izq && mas.abajo <= voy.arriba), ancho > 360 ? "de 44 cada uno y pegados" : "de 44 cada uno, «···» sobre «Voy»");
     comprobar(medida.botones[1].der === ancho - 20 && medida.enlaceDer <= medida.botones[0].izq, `«Voy» sigue en el borde (termina en ${medida.botones[1].der}) y el enlace no pisa los botones`);
     // A 320 el título de este taller no cabe en sus dos líneas y termina en «…» (lo que cuesta el segundo botón); a 390, entero.
     if (ancho === 390) comprobar(medida.tituloEntero, `el título cabe en sus dos líneas (${medida.tituloAncho} px de ancho)`);
     else console.log(`   a ${ancho} al título le quedan ${medida.tituloAncho} px: ${medida.tituloEntero ? "cabe" : "se corta con «…»"}`);
     const lineas = await fila.locator("a small > span").evaluateAll((ss) => ss.map((x) => ({ texto: x.innerText.replace(/\s+/g, " ").trim(), cortada: [...x.children].some((h) => h.scrollWidth > h.clientWidth + 1) })));
     console.log("  ", JSON.stringify(lineas));
-    comprobar(lineas.length === 3 && /^Sesión \d de \d/.test(lineas[1].texto) && (ancho === 320 || !lineas[1].cortada), `la sesión va en su línea, entera: «${lineas[1]?.texto}»`);
+    // La sesión y el precio van en la línea del cuándo, tras la hora, y bajan enteros si no caben a su lado (OL-562).
+    comprobar(lineas.length === 2 && /Sesión \d de \d\s+\$300$/.test(lineas[0].texto) && !lineas[0].cortada, `la sesión y el precio se leen enteros: «${lineas[0]?.texto}»`);
     const toque = await medidaToque(masDe(p, TALLER).first());
     comprobar(toque.arriba && toque.abajo && toque.izquierda && toque.derecha, "todo el «···» responde al toque");
     await foto(p, "15-taller-con-mas");

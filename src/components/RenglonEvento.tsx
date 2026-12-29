@@ -11,7 +11,6 @@ import { Chip } from "./ui/Chip";
 import { IconoPin } from "./ui/Iconos";
 import LineaCuando from "./ui/LineaCuando";
 import Renglon from "./ui/Renglon";
-import renglonCss from "./ui/Renglon.module.css";
 import SeCancelo from "./ui/SeCancelo";
 
 type Props = {
@@ -78,7 +77,6 @@ export default function RenglonEvento({ evento: e, sinSitio = false, estado = nu
   const cuando = dado ?? (e.clase === "exposicion" || (e.clase === "festival" && !festivalComoEvento(e)) ? cuandoDeTarjeta(e) : undefined);
   // Un evento de varios días dice sus días y su horario de cada día; la lista lo ubica en el día en que empieza.
   const varios = cuandoDeVarios(e);
-  const dosAcciones = Boolean(boton && accion);
   const ademas = [cancelado ? null : (nota ?? notaDeClase(e)), textoParte(e), costoEnLista(e.precio), e.van !== null && e.van > 0 ? `${e.van} ${e.van === 1 ? "va" : "van"}` : null].filter(Boolean).join(" · ");
   return (
     <Renglon
@@ -86,13 +84,11 @@ export default function RenglonEvento({ evento: e, sinSitio = false, estado = nu
       foto={fotoDeEvento(e)}
       titulo={e.titulo}
       accion={
-        boton && accion ? (
+        boton ? (
           <>
             {accion}
             <BotonRenglon {...boton} />
           </>
-        ) : boton ? (
-          <BotonRenglon {...boton} />
         ) : (
           accion
         )
@@ -103,15 +99,8 @@ export default function RenglonEvento({ evento: e, sinSitio = false, estado = nu
         reloj={horas || !(conDia || varios || cuando)}
         etiqueta={estado === "me_interesa" && <Chip variante="estado">Te interesa</Chip>}
         sello={cancelado && <SeCancelo />}
-        despues={dosAcciones ? null : ademas}
+        despues={ademas}
       />
-      {/* Con dos acciones (un taller: «···» y «Voy») a la línea del cuándo le quedan unos 160 px a 390 y «Sesión 1 de 3» se cortaba en «Sesión 1 de
-          …»: lo demás baja a su propia línea, alineado con la hora. */}
-      {dosAcciones && ademas && (
-        <span className={renglonCss.bajoElCuando}>
-          <span>{ademas}</span>
-        </span>
-      )}
       {!sinSitio && (
         <span>
           <IconoPin width={15} height={15} />

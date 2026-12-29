@@ -172,45 +172,42 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* El cuándo y el precio de «Tu fin de semana» (OL-548), que no pierden nada: texto corrido con su icono delante, que parte renglón donde haga falta.
-   Lo que no cabe baja alineado con el texto, no bajo el icono, y el precio es una pieza: baja entera, sin partirse ni llevarse el «pm». */
-.frente > small > .corrido {
+/* La línea del cuándo (`ui/LineaCuando`; OL-555 y OL-562): texto corrido hecho de piezas (la fecha, la hora, el precio, cuántos van) que ni se cortan
+   ni se parten. Mientras quepa es una línea, como la firmada; si no, la pieza que no cabe baja entera a otro renglón, alineada con la fecha y no
+   bajo el icono, que vive en la sangría. Solo una pieza más larga que el renglón entero cambia: la del cuándo parte por dentro («Exposición hasta
+   el vie 12 de feb de 2027» en un teléfono angosto) y la de después se corta con «…» (H-09). */
+.frente > small > .cuando {
+  position: relative;
   display: block;
+  align-self: stretch; /* a todo el ancho: lo que cabe se mide sobre la línea, no sobre lo que ella misma ocupa */
   padding-left: var(--sangria);
-  text-indent: calc(-1 * var(--sangria));
   white-space: normal;
 }
-.frente > small > .corrido > :not(:last-child) {
-  margin-right: var(--espacio-1);
-}
-.frente > small > .corrido > svg {
-  vertical-align: middle;
-}
-.frente > small > .corrido > span {
+.frente > small > .cuando > :is(b, span:not([class])) {
   display: inline-block;
-  text-indent: 0;
-  overflow: visible; /* con `hidden` se apoyaría en su borde de abajo y no en la línea de la letra */
-}
-/* La línea del cuándo (`ui/LineaCuando`; OL-543 en Inicio, OL-555 en todas las listas): la fecha y la hora no se cortan, a ningún ancho. Mientras
-   quepa es una línea, como la firmada, y lo de después (el precio, cuántos van) cede con «…» (H-09). Si el cuándo solo no cabe junto al botón («vie
-   22 de ene de 2027 · 8:00–9:30 pm»), parte entre sus piezas: la hora baja entera, alineada con la fecha y no bajo el icono, y lo de después la
-   sigue. Una pieza más larga que la línea («Exposición hasta el vie 12 de feb de 2027» en un teléfono angosto) parte renglón dentro de su sitio. */
-.frente > small > .cuando {
-  --entre: 0.2em; /* el espacio de la letra: entre sus piezas se lee de corrido */
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
-  align-self: stretch; /* a todo el ancho: lo que cabe se mide sobre la línea, no sobre lo que ella misma ocupa */
-  padding-left: calc(var(--sangria) - var(--entre));
-}
-/* Cada pieza, una `b`: ellas y lo de después se reparten en las mismas líneas. */
-.frente > small > .cuando > b {
   max-width: 100%;
+  vertical-align: top; /* la de después recorta (`overflow`) y, por su línea de base, quedaría un poco más arriba que las demás */
+}
+.frente > small > .cuando > b {
   overflow: visible;
-  white-space: normal; /* antes que `text-wrap`: en un Safari que no lo trae, la línea heredaría el `nowrap` de la meta y se cortaría */
   text-wrap: balance; /* si parte por dentro, sin dejar el año solo («hasta el vie 12 de feb de / 2027») */
-  padding-left: var(--entre); /* delante y no detrás: al final de un renglón no gasta sitio, y al principio lo descuenta la sangría */
+}
+.frente > small > .cuando > span:not([class]) {
+  white-space: nowrap;
+}
+/* El punto entre dos piezas es un espacio (`<i> </i>`) ensanchado hasta lo que mide « · », con el punto pintado encima. Un espacio al borde de un
+   renglón no ocupa nada, y lo pintado encima se recorta a ese nada: ningún renglón termina ni empieza en un punto suelto. */
+.frente > small > .cuando > i {
+  position: relative;
+  font-style: normal;
+  word-spacing: 0.35em; /* lo que le falta a un espacio para medir « · » en la letra de la lista: el punto y otro espacio */
+}
+.frente > small > .cuando > i::before {
+  content: "·";
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-align: center;
 }
 /* El icono, en la sangría del primer renglón. */
 .frente > small > .cuando > svg,
@@ -225,20 +222,10 @@
 }
 .frente > small > .cuando:has(> b > svg) > :first-child {
   margin-right: var(--espacio-1);
+  vertical-align: middle;
 }
 .frente > small > .cuando > b:has(> svg) {
   position: relative;
-  padding-left: var(--sangria);
-}
-/* Lo de después ocupa lo que quede de la línea del cuándo y no pide sitio propio, ni el del espacio que lo separa: si el cuándo cabe justo, cede
-   él, y no baja solo a un renglón que empezaría con un punto («· $660»). */
-.frente > small > .cuando > span:last-child {
-  flex: 1 1 0;
-  text-indent: var(--espacio-1); /* el mismo aire que en las demás líneas */
-}
-/* Lo demás de un evento en su propia línea, bajo el cuándo y alineado con su texto (OL-543: un taller con «···» y «Voy»; «Sesión 1 de 3 · $300»
-   no cabe ya junto a la hora). Sin icono: deja libre el sitio del icono de arriba y su aire. */
-.frente > small > .bajoElCuando {
   padding-left: var(--sangria);
 }
 /* La línea del estado (OL-506, prototipo firmado `publicar-sin-recargar.html`): lo que está pasando ahora con el renglón, en su color y con su
@@ -266,27 +253,21 @@
 .frente > small > .estado[data-estado="fallido"] {
   color: var(--error);
 }
-/* Con la letra grande (OL-373; la pantalla mide menos de 19¾ letras, ver globals.css) el cuándo ya no cabe en su renglón y se recortaba al borde
-   («Próximo: hoy · 18:0»): la línea pasa a texto corrido, con su icono delante, y parte renglón donde haga falta. */
+/* Con la letra grande (OL-373; la pantalla mide menos de 19¾ letras, ver globals.css) un dato ya no cabe en su renglón y se recortaba al borde: la
+   línea pasa a texto corrido, con su icono delante, y parte renglón donde haga falta. La del cuándo ya lo es; aquí lo de después tampoco se corta. */
 @container (max-width: 19.75rem) {
   .frente > small > span {
     display: block;
     white-space: normal;
   }
-  .frente > small > span > :not(:last-child) {
+  .frente > small > span:not(.cuando) > :not(:last-child) {
     margin-right: var(--espacio-1); /* el aire que ponía el `gap` de la fila */
   }
   .frente > small > span > svg {
     vertical-align: middle;
   }
-  /* La del cuándo también, sin partir sus piezas: aquí lo de después no cede, sigue de corrido. */
-  .frente > small > .cuando {
-    --entre: 0em; /* de corrido, el espacio ya es el del texto */
-    display: block;
-  }
-  .frente > small > .cuando > b {
-    display: inline-block;
-    margin-right: 0;
+  .frente > small > .cuando > span:not([class]) {
+    white-space: normal;
   }
 }
 .frente > small b {
@@ -302,7 +283,7 @@
 .frente > small > span:has(> b) > b {
   color: inherit;
 }
-.frente > small > span:has(> b) > span:not([class]) {
+.frente > small > span:has(> b) > :is(span:not([class]), i:has(+ span)) {
   color: var(--texto-suave);
 }
 /* Pulsado y, con ratón, al pasar por encima: la fila entera se levanta en blanco con una marca del color de acción a

@@ -321,7 +321,7 @@ test("OL-384: si ya hay uno parecido ese día en el mismo sitio, «¿Es este?» 
   const enlace = caja.getByRole("link");
   assert.equal(await enlace.getAttribute("href"), "/eventos/lectura-en-voz-alta-de-poesia-x1");
   assert.equal(await enlace.locator("img").getAttribute("src"), "/cartel.svg");
-  assert.deepEqual((await enlace.innerText()).replace(/·\n/g, "· ").split("\n").map((x) => x.trim()).filter(Boolean), ["Lectura de poesía en voz alta", "vie 9 de oct · 6:30 pm", "Teatro de la Paz"]);
+  assert.deepEqual((await enlace.innerText()).split("\n").map((x) => x.trim()).filter(Boolean), ["Lectura de poesía en voz alta", "vie 9 de oct 6:30 pm", "Teatro de la Paz"]);
   // Nada se publicó: lo dice el botón de siempre y la guardia sigue puesta.
   assert.equal(await p.evaluate(() => window.qa.envios.length), 1);
   assert.equal(await avisa(p), true);
@@ -2063,7 +2063,7 @@ test("publicar no sale de la pantalla: «Evento publicado» con la tarjeta como 
   assert.equal(await tarjeta(p).getAttribute("href"), "/eventos/lectura-en-voz-alta-ab11");
   const texto = await tarjeta(p).innerText();
   assert.match(texto, /Lectura en voz alta/);
-  assert.match(texto, /vie 9 de oct ·\s+7:00–9:00 pm/);
+  assert.match(texto, /vie 9 de oct\s+7:00–9:00 pm/);
   assert.match(texto, /Teatro de la Paz/);
   // Pie (OL-365): las dos salidas, «Ver el evento» (la principal, abre la ficha) y «Compartir»; nada de descargar (no hay cartel) ni «Publicar otro».
   const ver = p.getByRole("link", { name: "Ver el evento" });
@@ -2142,7 +2142,7 @@ test("con cartel: la tarjeta lleva su miniatura y «Descargar el cartel» descar
   const miniatura = tarjeta(p).locator("img");
   assert.equal(await miniatura.getAttribute("src"), "/cartel.svg");
   assert.equal(await miniatura.evaluate((e) => e.naturalWidth > 0), true);
-  assert.match(await tarjeta(p).innerText(), /jue 5 de nov ·\s+7:00 pm/);
+  assert.match(await tarjeta(p).innerText(), /jue 5 de nov\s+7:00 pm/);
   // Con cartel propio no se ofrece crear otro (OL-365: «Si ya existe no debería de sugerirlo») y las salidas son las mismas dos.
   assert.equal(await p.getByRole("heading", { name: "Crea su cartel" }).count(), 0);
   assert.equal(await p.getByRole("link", { name: /Crear (su )?cartel/ }).count(), 0);

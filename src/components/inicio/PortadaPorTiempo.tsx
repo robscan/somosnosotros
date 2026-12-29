@@ -137,7 +137,7 @@ export default function PortadaPorTiempo({ datos, arriba, ciudad, hoy, zona, avi
     if (piezas.length < MINIMO_HOY_CARRIL) {
       const n = dias.hoy.eventos.length;
       return (
-        <Grupo titulo="Hoy" aparte={arriba.size > 0} cuenta={n} detalle={n === 1 ? "1" : undefined}>
+        <Grupo titulo="Hoy" aparte={arriba.size > 0} cuenta={n} desdeUno>
           {piezas.map((p) => pieza(p, hoy))}
         </Grupo>
       );
@@ -156,7 +156,7 @@ export default function PortadaPorTiempo({ datos, arriba, ciudad, hoy, zona, avi
     if (expos.total === 0 && expos.contestadas.length === 0) return <PieRespuestas contestadas={contestadas} onQuitar={contestado.quitar} />;
     return (
       <>
-        <Grupo titulo="Exposiciones" aparte cuenta={expos.total} detalle={expos.total === 1 ? "1" : undefined}>
+        <Grupo titulo="Exposiciones" aparte cuenta={expos.total} desdeUno>
           {expos.aLaVista.map(({ evento: e, motivo }) => (
             <RenglonEvento key={e.id} evento={e} cuando={cuandoDeExposicion(e, motivo, ahora) ?? undefined} estado={asistencia.estado(e.id)} accion={masDe(e, puedeDecirYaFui(e, ahora))} />
           ))}
@@ -184,7 +184,7 @@ export default function PortadaPorTiempo({ datos, arriba, ciudad, hoy, zona, avi
         const { vista, resto } = estado.verMas.includes(clave) ? { vista: piezas, resto: [] } : partirDia(piezas);
         const n = g.eventos.length;
         return [
-          <Grupo key={clave} titulo={g.titulo} aparte={clave === primero} cuenta={n} detalle={n === 1 ? "1" : undefined}>
+          <Grupo key={clave} titulo={g.titulo} aparte={clave === primero} cuenta={n} desdeUno>
             {vista.map((p) => pieza(p, clave))}
           </Grupo>,
           resto.length > 0 && <CargarMas key={`${clave}-mas`} hayMas esqueleto={false} texto={`Ver ${resto.length} más`} onVerMas={() => onEstado({ ...estado, verMas: con(estado.verMas, clave, true) })} />,

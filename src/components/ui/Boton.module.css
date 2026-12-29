@@ -1,4 +1,4 @@
-/* El botón de la app (ui/Boton): cuatro variantes, dos formas, dos altos y dos anchos. Solo dibuja y mide: dónde va y
+/* El botón de la app (ui/Boton): seis variantes, dos formas, dos altos y dos anchos. Solo dibuja y mide: dónde va y
    cuánto aire lo separa de lo de al lado lo decide quien lo usa. El pulsado y el foco visible son los de todos los
    controles (globals.css). Lo único que se le ajusta desde fuera, sin pelear con sus reglas (dos módulos de la misma
    fuerza se pisan según el orden en que llegue cada uno), son dos variables: `--boton-relleno` y `--boton-hueco`
@@ -72,6 +72,29 @@
   color: var(--texto-suave);
   font-size: var(--letra-sm);
   text-decoration: underline;
+}
+
+/* Suelto: solo su texto, en el color de acción, dentro de una línea que ya tiene su alto. No mide más que sus letras ni le da alto a la línea
+   (con más interlínea asomaría bajo la del título de al lado y la fila crecería 1px); su `::before` lleva el toque a 44. */
+.suelto {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primario);
+  font-size: var(--letra-sm);
+  line-height: 1;
+}
+.suelto::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - var(--toque-min)) / 2)) calc(-1 * var(--espacio-3));
+}
+/* Con `alto="control"`, en una línea que mide justo un control («Quitar todo» junto a «N resultados»), su caja la llena y el toque es la línea
+   entera, sin depender del `::before`. */
+.suelto.control {
+  min-height: var(--control);
 }
 
 /* Flotante: la pastilla de una acción principal (Me interesa, Voy, Seguir): píldora de una línea con la letra de los títulos y la

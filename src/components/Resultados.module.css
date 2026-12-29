@@ -9,12 +9,6 @@
   color: var(--texto-suave);
   font-size: var(--letra-sm);
 }
-/* El botón (ui/Boton de texto) aquí es solo su texto, que termina donde los renglones. */
-.linea > button {
-  flex: none;
-  padding: 0;
-  border: 0;
-}
 
 /* Sin resultados (sobre `.vacio` de Lista.module.css): las salidas, una debajo de otra, con aire abajo (en la hoja de Lugares lo que sigue es la
    navegación). Sin título, van pegadas al de la pantalla. */
