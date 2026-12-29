@@ -228,8 +228,8 @@ test("Exposiciones: las notas a la vista y «Siguen abiertas» se abre con un to
   await bloque.waitFor();
   assert.match(await bloque.getByRole("heading").innerText(), /^Exposiciones\s*·\s*4$/, "el bloque cuenta todas las vigentes");
   const texto = await bloque.innerText();
-  assert.match(texto, /Ecos de papel[\s\S]*Últimos días ·\s+hasta el mié 9 de dic/);
-  assert.match(texto, /Grabado potosino[\s\S]*Nueva ·\s+hasta el jue 31 de dic/);
+  assert.match(texto, /Ecos de papel[\s\S]*Últimos días\s+hasta el mié 9 de dic/);
+  assert.match(texto, /Grabado potosino[\s\S]*Nueva\s+hasta el jue 31 de dic/);
   // Mínimo fijo de tres (OL-542; founder, 2026-12-22): cumplen dos, así que sube la que cierra antes de las que siguen abiertas, sin nota y al final
   // (cierra después que las otras dos); la cuarta queda plegada.
   assert.match(texto, /Ecos de papel[\s\S]*Grabado potosino[\s\S]*Fotovisión[\s\S]*Hasta el dom 10 de ene de 2027/);

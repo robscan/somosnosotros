@@ -39,9 +39,11 @@ export default function ListaFiltrada({ agenda, filtros, hoy, asistencia, bloque
   const resultado = resultadoDe(agenda, valor, ahora);
   const abajo = (e: EventoAgenda) => !enBloque?.has(claveDe(e));
   const expos = resultado.expos.filter(abajo);
+  const n = cuantosHay(resultado);
+  const elegidas = queDeFiltros(valor) === "exposiciones";
   return (
     <>
-      <Resultados filtros={filtros} n={cuantosHay(resultado)} contar={(f) => cuantosHay(resultadoDe(agenda, f, ahora))} nota={notaSinSeguir(agenda, valor)} />
+      <Resultados filtros={filtros} n={n} contar={(f) => cuantosHay(resultadoDe(agenda, f, ahora))} nota={notaSinSeguir(agenda, valor)} />
       {bloque}
       <ListaPorDia
         // Con otros filtros es otra lista: empieza por su primera tanda y con sus exposiciones sin abrir.
@@ -51,7 +53,9 @@ export default function ListaFiltrada({ agenda, filtros, hoy, asistencia, bloque
         hoy={hoy}
         desde={valor.cuando?.desde}
         asistencia={asistencia}
-        alFinal={expos.length > 0 && <Exposiciones expos={expos} filtros={valor} ahora={ahora} asistencia={asistencia} menu={menu} />}
+        // Con Exposiciones elegido salen todas; y si son todo lo que hay en pantalla, sin título: el chip puesto y «15 resultados» ya dicen qué son y
+        // cuántas (OL-562: se leía «Exposiciones ✕», «15 resultados», «Exposiciones · 15»).
+        alFinal={expos.length > 0 && <Exposiciones expos={expos} cuando={valor.cuando} todas={elegidas} sinTitulo={elegidas && expos.length === n} ahora={ahora} asistencia={asistencia} menu={menu} />}
       />
     </>
   );
@@ -60,17 +64,18 @@ export default function ListaFiltrada({ agenda, filtros, hoy, asistencia, bloque
 /** Exposiciones a la vista junto a lo que tiene día: las demás, con «Ver N más». */
 const A_LA_VISTA = 3;
 
-/** Las exposiciones que cumplen, al final de la lista. Eligiendo Exposiciones salen todas. */
-function Exposiciones({ expos, filtros, ahora, asistencia, menu }: Pick<Props, "asistencia" | "menu"> & { expos: EventoAgenda[]; filtros: FiltrosAgenda; ahora: Date }) {
+type DeExposiciones = Pick<Props, "asistencia" | "menu"> & { expos: EventoAgenda[]; cuando: FiltrosAgenda["cuando"]; todas: boolean; sinTitulo: boolean; ahora: Date };
+
+/** Las exposiciones que cumplen, al final de la lista: tres y «Ver N más», o `todas`. */
+function Exposiciones({ expos, cuando, todas, sinTitulo, ahora, asistencia, menu }: DeExposiciones) {
   const [abiertas, setAbiertas] = useState(false);
   useMemoriaPantalla<boolean>(null, abiertas, (r) => setAbiertas(r === true), "exposiciones");
-  const { cuando } = filtros;
-  const vista = abiertas || queDeFiltros(filtros) === "exposiciones" ? expos : expos.slice(0, A_LA_VISTA);
+  const vista = abiertas || todas ? expos : expos.slice(0, A_LA_VISTA);
   // Con un solo día elegido, lo primero es a qué horas abre, como en «Exposiciones para visitar hoy»; sin fecha o con varios días, hasta cuándo está.
   const dia = cuando?.desde === cuando?.hasta ? cuando?.desde : undefined;
   return (
     <>
-      <Grupo titulo="Exposiciones" cuenta={expos.length} detalle={expos.length === 1 ? "1" : undefined}>
+      <Grupo titulo={sinTitulo ? undefined : "Exposiciones"} cuenta={expos.length} desdeUno>
         {vista.map((e) => (
           <RenglonEvento
             key={e.id}

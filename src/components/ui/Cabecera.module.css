@@ -39,20 +39,24 @@
 :is(.contexto, .puestos)::-webkit-scrollbar {
   display: none;
 }
-/* La primera son siempre los mismos y caben: cede el primero, el botón de la ciudad, que corta su nombre con puntos suspensivos. Donde tras ella va algo
-   que elegir (las semanas de Instagram), la fila se desliza y el nombre se lee entero. */
-.contexto:not(:has(> [aria-pressed])) > button:first-child {
-  flex: 0 1 auto;
-  min-width: 0;
+/* La primera son siempre los mismos y caben. En un teléfono sus chips (los que abren una hoja) van sin el icono de delante: lo que no puede faltar es
+   el nombre de la ciudad, que con los tres iconos ya no cabía («San Luis Potosí» desde 388 de ancho, «San Miguel de Allende» desde 428; OL-562). La
+   flecha de la ciudad se queda: dice que abre algo. En uno angosto, además, llevan menos aire (10px). */
+@media (max-width: 440px) {
+  .contexto:not(:has(> [aria-pressed])) > [aria-haspopup] > svg:first-child {
+    display: none;
+  }
 }
-/* En un teléfono angosto sus chips (los que abren una hoja) van sin icono y con menos aire (10px): así «San Luis Potosí» se lee entero. */
 @media (max-width: 360px) {
   .contexto:not(:has(> [aria-pressed])) > [aria-haspopup] {
     padding-inline: calc(var(--espacio-5) / 2);
   }
-  .contexto:not(:has(> [aria-pressed])) > [aria-haspopup] > svg:first-child {
-    display: none;
-  }
+}
+/* El último recurso: cede el primero, el botón de la ciudad, que corta su nombre con puntos suspensivos («San Miguel de Allende» a 320). Donde tras ella
+   va algo que elegir (las semanas de Instagram), la fila se desliza y el nombre se lee entero. */
+.contexto:not(:has(> [aria-pressed])) > button:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 /* Entre lo puesto y lo que va encima quedan 12px, contando los 4 que esa fila trae arriba: la primera cede parte de su aire de abajo, y las pestañas, que
    no traen, se separan (con margen: al bajar, la fila queda igual en todas, `--fila-recogida`). */

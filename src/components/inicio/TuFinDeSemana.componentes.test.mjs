@@ -165,9 +165,9 @@ test("es lo primero de Inicio, sin cuenta: los tres planes con por qué, cuándo
   assert.match(await bloque(p).getByRole("heading").innerText(), /^Tu fin de semana\s*·\s*3$/);
   assert.deepEqual((await titulos(p)).slice(0, 2), ["Tu fin de semana", "Hoy"], "antes que «Hoy»");
   const texto = await filas(p).allInnerTexts();
-  assert.match(texto[0], /Sigues a Luna Hermoso[\s\S]*Mañana · 8:00 pm[\s\S]*· \$60[\s\S]*Cineteca/);
-  assert.match(texto[1], /Sigues este lugar[\s\S]*sáb 12 · 12:00–2:00 pm[\s\S]*Teatro/, "la obra, en su función del plan");
-  assert.match(texto[2], /Nueva · hasta el mié 20 de ene[\s\S]*Foro/);
+  assert.match(texto[0], /Sigues a Luna Hermoso\s+Mañana\s+8:00 pm\s+\$60\s+Cineteca/);
+  assert.match(texto[1], /Sigues este lugar\s+sáb 12\s+12:00–2:00 pm[\s\S]*Teatro/, "la obra, en su función del plan");
+  assert.match(texto[2], /Nueva\s+hasta el mié 20 de ene[\s\S]*Foro/);
   assert.doesNotMatch(texto[2], /Sigues|Te interesa/, "sin un porqué que decir, no se inventa");
   // «···» en los tres; «Voy», solo donde se va un día a una hora. De 44, hermanos del enlace y sin que nada los tape.
   const botones = await filas(p).evaluateAll((ls) =>
@@ -226,7 +226,7 @@ test("el sábado: lo que ya terminó se fue y no trae a otro; lo de hoy va por s
   const p = await abrir(t, "?dia=sab");
   assert.deepEqual(await planes(p), ["Fábula para niños", "Barro negro"]);
   assert.match(await bloque(p).getByRole("heading").innerText(), /·\s*2$/);
-  assert.match(await filas(p).first().innerText(), /Hoy · 12:00–2:00 pm/);
+  assert.match(await filas(p).first().innerText(), /Hoy\s+12:00–2:00 pm/);
 });
 
 test("una exposición que cierra sábado y domingo no se recomienda aunque su plan se guardara; de la que no se sabe el horario, se dice (OL-552)", async (t) => {
@@ -341,13 +341,16 @@ test("la dirección manda: al volver a Inicio sin filtros (la pestaña, el logot
 test("a 320 los dos botones van uno sobre otro, el título gana el ancho de uno y nada se sale de lado", async (t) => {
   const p = await abrir(t, "", 320);
   await planes(p);
-  // Lo que no cabe en la línea de la hora baja alineado con ella, no bajo el icono: el precio entero y sin llevarse el «pm» (la película), o el resto de la
-  // hora (la obra).
-  const lineas = (i) => filas(p).nth(i).evaluate((l) => [l.querySelector("small b"), l.querySelector("small b + span")].map((x) => [...x.getClientRects()].map((r) => [Math.round(r.left), Math.round(r.top)])));
-  const [peli, precio] = await lineas(0);
-  assert.ok(peli.length === 1 && precio.length === 1 && precio[0][0] === peli[0][0] && precio[0][1] > peli[0][1], JSON.stringify({ peli, precio }));
-  const [obra] = await lineas(1);
-  assert.ok(obra.length === 2 && obra[0][0] === obra[1][0], JSON.stringify({ obra }));
+  // Lo que no cabe en la línea de la hora baja entero y alineado con ella, no bajo el icono: ni el día, ni la hora, ni el precio se parten o se cortan
+  // (`ui/LineaCuando`, OL-562).
+  const piezas = (i) => filas(p).nth(i).evaluate((l) => [...l.querySelectorAll("small > span:has(> b) > :is(b, span:not([class]))")].map((x) => ({ t: x.textContent, cajas: [...x.getClientRects()].map((r) => [Math.round(r.left), Math.round(r.top)]), cortada: x.scrollWidth > x.clientWidth })));
+  for (const [i, dice] of [[0, ["Mañana", "8:00 pm", "$60"]], [1, ["sáb 12", "12:00–2:00 pm", "$150"]]]) {
+    const fila = await piezas(i);
+    assert.deepEqual(fila.map((x) => x.t), dice);
+    assert.ok(fila.every((x) => x.cajas.length === 1 && !x.cortada), JSON.stringify(fila));
+    const dondeEmpiezan = Object.values(Object.groupBy(fila, (x) => x.cajas[0][1])).map((renglon) => renglon[0].cajas[0][0]);
+    assert.ok(dondeEmpiezan.every((x) => x === dondeEmpiezan[0]), `cada renglón empieza donde el primero: ${JSON.stringify(fila)}`);
+  }
   const [ancho, cajas] = await filas(p).first().evaluate((l) => [document.documentElement.scrollWidth, [l.querySelector("a b"), ...l.querySelectorAll("button")].map((x) => x.getBoundingClientRect())].map((x) => JSON.parse(JSON.stringify(x))));
   assert.equal(ancho, 320);
   const [titulo, mas, voy] = cajas;

@@ -5,9 +5,9 @@ import BotonIcono from "@/components/ui/BotonIcono";
 import BotonRenglon from "@/components/ui/BotonRenglon";
 import { Chip } from "@/components/ui/Chip";
 import Grupo from "@/components/ui/Grupo";
-import { IconoCalendario, IconoCerrar, IconoPin, IconoReloj } from "@/components/ui/Iconos";
+import { IconoCerrar, IconoPin } from "@/components/ui/Iconos";
+import LineaCuando from "@/components/ui/LineaCuando";
 import Renglon from "@/components/ui/Renglon";
-import lineas from "@/components/ui/Renglon.module.css";
 import type { useAsistenciaEnLista } from "@/components/useAsistenciaEnLista";
 import type { useRespuestasEvento } from "@/components/useRespuestasEvento";
 import { sumarDiasIso } from "@/lib/calendario";
@@ -40,7 +40,7 @@ export default function TuFinde({ planes, hoy, asistencia, contestado, onVerTodo
   if (!planes.length) return null;
   return (
     <div className={css.bloque}>
-      <Grupo titulo="Tu fin de semana" aparte={onVerTodo ? "primero" : false} cuenta={planes.length} detalle={planes.length === 1 ? "1" : undefined}>
+      <Grupo titulo="Tu fin de semana" aparte={onVerTodo ? "primero" : false} cuenta={planes.length} desdeUno>
         {planes.map(({ plan, evento: e }) => {
           const { evento, cuando } = renglonDelPlan(plan, e, ahora);
           const cerca = plan.dia === hoy ? "Hoy" : plan.dia === sumarDiasIso(hoy, 1) ? "Mañana" : null;
@@ -66,11 +66,7 @@ export default function TuFinde({ planes, hoy, asistencia, contestado, onVerTodo
                   <Chip variante="estado">{recortar(porque, 26)}</Chip>
                 </span>
               )}
-              <span className={lineas.corrido}>
-                {expo ? <IconoCalendario width={15} height={15} /> : <IconoReloj width={15} height={15} />}
-                <b>{(cerca && !expo ? cuando?.replace(/^\S+ \d+/, cerca) : cuando) ?? cuandoDeTarjeta(evento)}</b>
-                {costo && <span>· {costo}</span>}
-              </span>
+              <LineaCuando texto={(cerca && !expo ? cuando?.replace(/^\S+ \d+/, cerca) : cuando) ?? cuandoDeTarjeta(evento)} reloj={!expo} despues={costo} />
               <span>
                 <IconoPin width={15} height={15} />
                 <span>{sitioEnLista(e)}</span>
