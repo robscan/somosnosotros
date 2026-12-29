@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { contarRespuestas, etiquetaRespuesta, pieDeRespuestas, type RespuestaEvento } from "@/lib/respuestasEvento";
+import Boton from "../ui/Boton";
 import BotonIcono from "../ui/BotonIcono";
 import Hoja from "../ui/Hoja";
 import { IconoOjoTachado, IconoOk, IconoPuntos } from "../ui/Iconos";
@@ -72,20 +73,21 @@ export function PieRespuestas({ contestadas, onQuitar }: { contestadas: readonly
     <>
       <p className={estilos.pie}>
         {texto} ·{" "}
-        <button type="button" aria-haspopup="dialog" aria-label="Ver lo que ya no sale en tu Inicio" onClick={() => setAbierta(true)}>
+        <Boton variante="suelto" ancho="contenido" aria-haspopup="dialog" aria-label="Ver lo que ya no sale en tu Inicio" onClick={() => setAbierta(true)}>
           Ver
-        </button>
+        </Boton>
       </p>
       {abierta && (
         <Hoja etiqueta="Ya no salen en tu Inicio" titulo="Ya no salen en tu Inicio" onCerrar={() => setAbierta(false)}>
           <ul className={renglon.tarjeta}>
             {contestadas.map(({ evento, respuesta }) => (
-              <li key={evento.id} className={`${renglon.ajuste} ${estilos.contestada}`}>
+              <li key={evento.id} className={renglon.ajuste}>
                 {respuesta === "fui" ? <IconoOk /> : <IconoOjoTachado />}
                 <b>{evento.titulo}</b>
                 <small>{etiquetaRespuesta(respuesta)}</small>
-                <button
-                  type="button"
+                <Boton
+                  variante="texto"
+                  ancho="contenido"
                   aria-label={`Deshacer — ${evento.titulo}`}
                   onClick={() => {
                     // Al deshacer la última, la hoja se cierra con el pie (y no se reabre sola con la siguiente respuesta).
@@ -94,7 +96,7 @@ export function PieRespuestas({ contestadas, onQuitar }: { contestadas: readonly
                   }}
                 >
                   Deshacer
-                </button>
+                </Boton>
               </li>
             ))}
           </ul>

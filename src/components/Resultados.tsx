@@ -29,7 +29,7 @@ export default function Resultados<F>({ n, ...props }: Props<F>) {
     <p className={styles.linea}>
       <span role="status">{contarCon(n, props.nombres)}</span>
       {props.filtros.puestos.length > 1 && (
-        <Boton variante="texto" ancho="contenido" onClick={quitarTodo}>
+        <Boton variante="suelto" alto="control" ancho="contenido" onClick={quitarTodo}>
           Quitar todo
         </Boton>
       )}

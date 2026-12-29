@@ -5,8 +5,10 @@ import styles from "./Boton.module.css";
 
 type Opciones = {
   /** `quieto`: la salida secundaria que no compite con la principal (el «enlace quieto» del alta por pasos: «Dura varios días»,
-   *  «Agregar artistas, descripción o enlace»), en gris y subrayada. */
-  variante?: "primario" | "secundario" | "texto" | "peligro" | "quieto";
+   *  «Agregar artistas, descripción o enlace»), en gris y subrayada. `suelto`: solo su texto, dentro de una línea que ya tiene su alto
+   *  («Ver todo» junto al título de un grupo, «Ver» al final de un pie): se toca de 44 sin crecer. Con `alto="control"` llena una línea que ya
+   *  mide 44 («Quitar todo» junto a «N resultados»). */
+  variante?: "primario" | "secundario" | "texto" | "peligro" | "quieto" | "suelto";
   /** `recta` (la de los campos) o `pildora` (la de los chips y los botones de las barras). */
   forma?: "recta" | "pildora";
   /** `toque` (48, el del pulgar) o `control` (44, el mínimo: barras, cabeceras y renglones). */

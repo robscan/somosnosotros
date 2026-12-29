@@ -145,7 +145,7 @@ function AgendaEntera({ datos, ciudad, hoy, asistencia }: { datos: Agenda; ciuda
       asistencia={asistencia}
       trasHoy={
         paraVisitar.length > 0 && (
-          <Grupo key="para-visitar" titulo="Exposiciones para visitar hoy" cuenta={paraVisitar.length} detalle={paraVisitar.length === 1 ? "1" : undefined}>
+          <Grupo key="para-visitar" titulo="Exposiciones para visitar hoy" cuenta={paraVisitar.length} desdeUno>
             {paraVisitar.map((e) => (
               <RenglonEvento key={e.id} evento={e} cuando={cuandoParaVisitar(e, hoy)} horas nota={textoHastaEl(e, ahora)} estado={asistencia.estado(e.id)} />
             ))}

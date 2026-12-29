@@ -50,7 +50,7 @@ before(async () => {
       const sin = new Set(params.get('sin')?.split(',') ?? []);
       window.qa = { cambios: [] };
       const agenda = Promise.resolve({ eventos: ${JSON.stringify(EVENTOS)}, seguidos: ['L1'], eventosSeguidos: [], asistencias: null, destacados: [] });
-      const ciudad = { slug: 'san-luis-potosi', nombre: 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 5, zona: 'America/Mexico_City' };
+      const ciudad = { slug: 'san-luis-potosi', nombre: params.get('ciudad') ?? 'San Luis Potosí', centro: { lng: -100.97, lat: 22.14 }, centroConocido: true, zoom: 13, lugares: 9, eventos: 5, zona: 'America/Mexico_City' };
       const queretaro = { slug: 'queretaro', nombre: 'Querétaro', centro: { lng: -100.39, lat: 20.59 }, centroConocido: true, zoom: 13, lugares: 3, eventos: 12, zona: 'America/Mexico_City' };
       function App(){
         const [valor,setValor]=useState(inicial);
@@ -360,6 +360,30 @@ test("la primera fila cabe entera hasta en 320, y la de lo puesto se desliza y a
   await puestos.evaluate((e) => e.scrollTo({ left: e.scrollWidth }));
   await page.waitForFunction(() => document.querySelectorAll("header > div")[1].getAttribute("data-sigue") === null);
   assert.equal(await puestos.evaluate((e) => getComputedStyle(e).maskImage), "none", "al final, sin desvanecer");
+  await context.close();
+});
+
+test("en un teléfono el nombre de la ciudad se lee entero: lo que cede son los iconos de delante (OL-562)", async () => {
+  /** El primer chip: si su nombre se corta, cuántos iconos lleva él y cuántos los otros dos. */
+  const ciudad = (page) => fila(page, 0).evaluate((f) => {
+    const [chip, ...otros] = f.querySelectorAll(":scope > button");
+    const nombre = chip.querySelector("span");
+    const visibles = (b) => [...b.querySelectorAll(":scope > svg")].filter((s) => getComputedStyle(s).display !== "none").length;
+    return { cortado: nombre.scrollWidth > nombre.clientWidth, iconos: visibles(chip), deOtros: otros.map(visibles), cabe: f.scrollWidth <= f.clientWidth, toque: chip.getBoundingClientRect().height };
+  });
+  // Con la letra de la prueba (más ancha que la de la app) y sus tres iconos, «San Luis Potosí» no cabe ni a 390.
+  for (const [nombre, anchos] of [["San Luis Potosí", [430, 390, 375, 360]], ["San Miguel de Allende", [430]]]) {
+    for (const ancho of anchos) {
+      const { context, page } = await abrir(`/?ciudad=${encodeURIComponent(nombre)}`, false, ancho);
+      await page.getByRole("button", { name: nombre }).waitFor();
+      assert.deepEqual(await ciudad(page), { cortado: false, iconos: 1, deOtros: [0, 0], cabe: true, toque: 36 }, `${nombre} a ${ancho}: entero, con su flecha y sin iconos delante`);
+      await context.close();
+    }
+  }
+  // Donde hay sitio, los iconos siguen.
+  const { context, page } = await abrir("", false, 768);
+  await page.getByRole("button", { name: "San Luis Potosí" }).waitFor();
+  assert.deepEqual(await ciudad(page), { cortado: false, iconos: 2, deOtros: [1, 1], cabe: true, toque: 36 });
   await context.close();
 });
 

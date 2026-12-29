@@ -37,7 +37,7 @@ export default function PortadaArtistas({ portada, boton, siguenAbierto, onSigue
   const destacados = portada.destacados.length > 0 && <Destacados key="destacados" tarjetas={portada.destacados} forma="artista" encabezado="Artistas destacadxs" memoria="artistas-destacados" enSuOrden />;
   const semana = [
     n > 0 && (
-      <Grupo key="semana" titulo="Con eventos esta semana" cuenta={n} detalle={n === 1 ? "1" : undefined} aparte={portada.semanaPrimero ? "primero" : true}>
+      <Grupo key="semana" titulo="Con eventos esta semana" cuenta={n} desdeUno aparte={portada.semanaPrimero ? "primero" : true}>
         {vista.map(renglon)}
       </Grupo>
     ),

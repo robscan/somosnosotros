@@ -6,6 +6,8 @@ type Props = {
   titulo?: string;
   /** Cuántos renglones trae el grupo; con más de uno se dice junto al título («Hoy · 2»). */
   cuenta?: number;
+  /** La cuenta se dice también cuando es uno («Tu fin de semana · 1»): los bloques de Inicio y los días de una lista. */
+  desdeUno?: boolean;
   /** Lo que se dice junto al título en vez de la cuenta («Del 5 al 11 de octubre · 7 días», la semana de Instagram, OL-479). */
   detalle?: string;
   /** El ancla del grupo: la tira de letras salta a ella. */
@@ -27,12 +29,12 @@ type Props = {
  * Un grupo de una lista de pantalla raíz: un día en Agenda y Perfil, una letra en Artistas (doc 50, 5.3). Su título se
  * queda pegado bajo lo que esté pegado arriba y los renglones pasan por debajo; un solo estilo para todas las listas (H-10).
  */
-export default function Grupo({ titulo, cuenta = 0, detalle, id, aparte = false, fijo = true, accion, children }: Props) {
+export default function Grupo({ titulo, cuenta = 0, desdeUno = false, detalle, id, aparte = false, fijo = true, accion, children }: Props) {
   const clase = [styles.titulo, !fijo && styles.suelto, !!accion && styles.conAccion].filter(Boolean).join(" ");
   const texto = (
     <>
       {titulo}
-      {detalle ? <span>· {detalle}</span> : cuenta > 1 && <span>· {cuenta}</span>}
+      {detalle ? <span>· {detalle}</span> : cuenta > (desdeUno ? 0 : 1) && <span>· {cuenta}</span>}
     </>
   );
   return (

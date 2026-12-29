@@ -50,5 +50,5 @@ test("error visible ofrece reintento y recupera contenido sin una cifra falsa",a
   }finally{await page.close()}
 });
 test("el recuento confirmado se sigue mostrando",async()=>{
-  const page=await browser.newPage();try{await page.goto(origin+"/?van=3");await page.getByText("· Entrada libre · 3 van",{exact:true}).waitFor()}finally{await page.close()}
+  const page=await browser.newPage();try{await page.goto(origin+"/?van=3");await page.getByText("3 van",{exact:true}).waitFor()}finally{await page.close()}
 });

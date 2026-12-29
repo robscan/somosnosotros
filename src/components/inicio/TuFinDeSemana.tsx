@@ -9,9 +9,9 @@ import Boton from "../ui/Boton";
 import BotonRenglon from "../ui/BotonRenglon";
 import { Chip } from "../ui/Chip";
 import Grupo from "../ui/Grupo";
-import { IconoCalendario, IconoPin, IconoReloj } from "../ui/Iconos";
+import { IconoPin, IconoReloj } from "../ui/Iconos";
+import LineaCuando from "../ui/LineaCuando";
 import Renglon from "../ui/Renglon";
-import lineas from "../ui/Renglon.module.css";
 import type { useAsistenciaEnLista } from "../useAsistenciaEnLista";
 import type { useRespuestasEvento } from "../useRespuestasEvento";
 import { MenuExposicion } from "./RespuestasExposicion";
@@ -41,10 +41,10 @@ export default function TuFinDeSemana({ planes, ahora, asistencia, contestado, o
         titulo="Tu fin de semana"
         aparte={onVerTodo && "primero"}
         cuenta={planes.length}
-        detalle={planes.length === 1 ? "1" : undefined}
+        desdeUno
         accion={
           onVerTodo && (
-            <Boton variante="texto" alto="control" ancho="contenido" aria-label="Ver todo el fin de semana" onClick={onVerTodo}>
+            <Boton variante="suelto" ancho="contenido" aria-label="Ver todo el fin de semana" onClick={onVerTodo}>
               Ver todo
             </Boton>
           )
@@ -69,16 +69,8 @@ export default function TuFinDeSemana({ planes, ahora, asistencia, contestado, o
                 </>
               }
             >
-              {porque && (
-                <span>
-                  <Chip variante="estado">{recortar(porque, 26)}</Chip>
-                </span>
-              )}
-              <span className={lineas.corrido}>
-                {e.clase === "exposicion" ? <IconoCalendario width={15} height={15} /> : <IconoReloj width={15} height={15} />}
-                <b>{cuando ?? cuandoDeTarjeta(evento, ahora)}</b>
-                {costo && <span>· {costo}</span>}
-              </span>
+              {porque && <Chip variante="estado">{recortar(porque, 26)}</Chip>}
+              <LineaCuando texto={cuando ?? cuandoDeTarjeta(evento, ahora)} reloj={e.clase !== "exposicion"} despues={costo} />
               {nota && (
                 <span>
                   <IconoReloj width={15} height={15} />
