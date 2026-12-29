@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 // OL-424 (bitácora 457, migración 20261020120000_eventos_procedencia.sql): de dónde salió cada evento, y la garantía de que una carga
 // histórica no avisa a nadie. El importador (`scripts/instituciones/importar-eventos.ts --historico`) inserta con la llave de servicio, sin
 // sesión, a nombre de la administración; aquí se inserta igual, con todos los avisos encendidos (captura, entrega y recordatorios), una
-// seguidora del lugar y del artista, y alguien que dijo «voy». Contraste: un alta desde la app en el mismo lugar sí crea su aviso, y una
-// carga a nombre de una cuenta que no es la administración avisa a la administración (por eso el importador exige un autor admin).
+// seguidora del lugar y del artista, y alguien que dijo «voy». Contraste: un alta desde la app en el mismo lugar sí es nueva para la seguidora
+// (OL-549: publicar no crea un aviso al momento; lo nuevo lo dice `lo_nuevo_de`, la regla del resumen y de Novedades), y una carga a nombre de
+// una cuenta que no es la administración avisa a la administración (por eso el importador exige un autor admin).
 const ADMIN = randomUUID();
 const AUTORA = randomUUID();
 const SEGUIDORA = randomUUID();
@@ -91,7 +92,9 @@ export async function run({ as, check, expectError, query }) {
   });
   check((await jobs(conMarca)).length === 0, "ni con la marca del outbox: sin sesión no hay job", await jobs(conMarca));
 
-  // --- 3. Contrastes: el banco sí ve un aviso cuando lo hay.
+  // --- 3. Contrastes: el banco sí ve lo nuevo cuando lo hay; de lo cargado, solo lo que no ha pasado.
+  const nuevoPara = async () => (await servicio("select evento->>'titulo' as t from public.lo_nuevo_de($1, null) where nueva order by orden", [SEGUIDORA])).rows.map((r) => r.t);
+  const antesDeNuevos = await nuevoPara();
   const datosApp = {
     titulo: "Concierto desde la app OL-424", inicio: new Date(Date.now() + 4 * 86400000).toISOString(), fin: null, lugar_id: lugar,
     sitio_texto: null, sitio_lat: null, sitio_lng: null, sitio_reservado: false, sitio_revelar_desde: null, ciudad: "San Luis Potosí",
@@ -100,8 +103,11 @@ export async function run({ as, check, expectError, query }) {
   const nativo = (await as("authenticated", AUTORA, () =>
     query("select public.guardar_evento_con_avisos(null, $1::jsonb, null, '[]'::jsonb, null, $2) as r", [JSON.stringify(datosApp), randomUUID()]),
   )).rows[0].r.id;
-  const jobsNativo = await jobs(nativo);
-  check(jobsNativo.length === 1 && jobsNativo[0].tipo === "nuevo_evento", "contraste: un alta desde la app en el mismo lugar sí crea su «nuevo evento»", jobsNativo);
+  check((await jobs(nativo)).length === 0, "un alta desde la app no crea un aviso al momento (OL-549)", await jobs(nativo));
+  const porVenir = (await cargar("Concierto por venir OL-424", new Date(Date.now() + 5 * 86400000).toISOString(), ADMIN)).rows[0].id;
+  check(antesDeNuevos.join() === "Ensayo abierto OL-424", "de lo cargado de enero, nada es nuevo para la seguidora: ya pasó", antesDeNuevos);
+  check((await nuevoPara()).join() === "Concierto desde la app OL-424,Ensayo abierto OL-424,Concierto por venir OL-424" && (await jobs(porVenir)).length === 0,
+    "contraste: lo publicado desde la app y lo cargado que está por venir sí son nuevos para ella", await nuevoPara());
   const antesAjeno = await avisosAdmin();
   const ajeno = (await cargar("Recital de enero OL-424", "2026-01-23T01:00:00Z", AUTORA)).rows[0].id;
   check((await jobs(ajeno)).length === 0 && (await avisosAdmin()) !== antesAjeno,

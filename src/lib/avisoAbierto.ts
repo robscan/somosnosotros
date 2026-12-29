@@ -6,7 +6,7 @@
  */
 
 /** Lista cerrada: lo que dice la dirección de un aviso y lo que se cuenta. */
-export const TIPOS_AVISO_ABIERTO = ["nuevo", "cambio", "recordatorio", "cancelado", "fin_de_semana"] as const;
+export const TIPOS_AVISO_ABIERTO = ["nuevo", "cambio", "recordatorio", "cancelado", "fin_de_semana", "resumen"] as const;
 export type TipoAvisoAbierto = (typeof TIPOS_AVISO_ABIERTO)[number];
 
 export function esTipoAvisoAbierto(valor: unknown): valor is TipoAvisoAbierto {

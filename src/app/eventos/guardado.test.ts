@@ -58,7 +58,6 @@ describe("horario por día al publicar (OL-311)", () => {
     }));
     // Las sesiones no se cuelan en la fila del evento.
     expect(m.rpc.mock.calls[0][1].p_datos).not.toHaveProperty("sesiones");
-    expect(m.after).toHaveBeenCalledTimes(1);
   });
 
   it("sin el campo (la casilla marcada) guarda como siempre, con la función de siempre", async () => {
@@ -140,17 +139,16 @@ describe("guardado completo del evento", () => {
       p_evento: null, p_privado: null, p_datos: expect.objectContaining({ titulo: "Evento" }),
       p_quien: [expect.objectContaining({ nombre: "Trio de prueba" })],
     }));
-    expect(m.after).toHaveBeenCalledTimes(1);
     expect(m.redirect).not.toHaveBeenCalled();
   });
 
-  it("publicar devuelve lo publicado (el alta por pasos se queda en «Publicado»), sin redirigir, con el mismo guardado y los mismos avisos", async () => {
+  it("publicar devuelve lo publicado (el alta por pasos se queda en «Publicado»), sin redirigir, con el mismo guardado y sin avisos que mandar (OL-549)", async () => {
     m.maybeSingle.mockResolvedValue({ data: { slug: "evento-ab12" } });
     const fd = formulario();
     expect(await crearEvento(null, fd)).toEqual({ ok: true, id: ID, slug: "evento-ab12", href: "/eventos/evento-ab12", volver: "/eventos/evento-ab12" });
     expect(m.redirect).not.toHaveBeenCalled();
     expect(m.rpc).toHaveBeenCalledTimes(1);
-    expect(m.after).toHaveBeenCalledTimes(1);
+    expect(m.after).not.toHaveBeenCalled();
     expect(m.invalidar).toHaveBeenCalledWith("/eventos/evento-ab12");
   });
 
@@ -205,10 +203,9 @@ describe("guardado completo del evento", () => {
     expect(m.rpc).not.toHaveBeenCalled();
   });
 
-  it("recuperar un alta confirmada drena la misma cola sin crear otro aviso", async () => {
+  it("recuperar un alta ya confirmada la da por publicada", async () => {
     m.rpc.mockResolvedValue({ data: { id: ID, artistas: [], repetido: true }, error: null });
     expect((await crearEvento(null, formulario())).ok).toBe(true);
-    expect(m.after).toHaveBeenCalledTimes(1);
     expect(m.redirect).not.toHaveBeenCalled();
   });
 

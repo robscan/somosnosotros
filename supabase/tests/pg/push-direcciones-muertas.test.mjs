@@ -28,21 +28,25 @@ export async function run({ as, check, expectError, query }) {
     `insert into public.artistas(nombre,disciplina,creado_por) values('Artista muertas','musica',auth.uid()) returning id`,
   ))).rows[0].id;
   await query("update public.perfiles set avisos_push=true where id=$1", [PERSONA]);
-  await query("insert into public.seguimientos(usuario_id,artista_id) values($1,$2)", [PERSONA, artista]);
   await as("authenticated", PERSONA, async () => {
     for (const e of [web("viva"), web("muere")]) await query(INSERT_WEB, [e, KEY, AUTH]);
     for (const t of [apns("c"), apns("d")]) await query(INSERT_APNS, [t]);
   });
 
+  // OL-549: publicar ya no avisa al momento; se publica, la persona dice «Voy» y se le cambia la fecha: ese aviso va a cada aparato vivo.
   const publicar = async (titulo) => {
     const op = randomUUID();
     const datos = { titulo, inicio: new Date(Date.now() + 3 * 86400000).toISOString(), fin: null,
       lugar_id: null, sitio_texto: "Zona pública", sitio_lat: 22.15, sitio_lng: -100.98, sitio_reservado: false,
       sitio_revelar_desde: null, ciudad: "Prueba", zona: "America/Mexico_City", descripcion: null, imagen: null, precio: null, enlace: null };
-    await as("authenticated", AUTOR, () => query(
-      "select public.guardar_evento_con_avisos(null,$1::jsonb,null,$2::jsonb,null,$3) as r",
-      [JSON.stringify(datos), JSON.stringify([{ id: artista, nombre: "Artista muertas" }]), op],
+    const guardar = (id, campos, revision, operacion) => as("authenticated", AUTOR, () => query(
+      "select public.guardar_evento_con_avisos($1,$2::jsonb,null,$3::jsonb,$4,$5) as r",
+      [id, JSON.stringify({ ...datos, ...campos }), JSON.stringify([{ id: artista, nombre: "Artista muertas" }]), revision, operacion],
     ));
+    await guardar(null, {}, null, op);
+    await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$2,'voy')", [PERSONA, op]);
+    const revision = (await query("select actualizado_en::text as r from public.eventos where id=$1", [op])).rows[0].r;
+    await guardar(op, { inicio: new Date(Date.now() + 4 * 86400000).toISOString() }, revision, randomUUID());
     for (let n = 0; n < 100; n++) if (!(await query("select public.avisos_expandir() as r")).rows[0].r) break;
     const job = (await query("select id from public.avisos_jobs where evento_id=$1", [op])).rows[0].id;
     return (await query("select id,endpoint from public.avisos_entregas where job_id=$1 and canal='push' and usuario_id=$2", [job, PERSONA])).rows;

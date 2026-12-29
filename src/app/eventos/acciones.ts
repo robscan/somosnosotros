@@ -290,8 +290,6 @@ export async function crearEvento(_previo: ResultadoEvento | null, formData: For
   // no publicar con la dirección vieja desde el primer instante.
   const { data: creado } = await supabase.from("eventos").select("slug").eq("id", data.id).maybeSingle();
   revalidar(data.id, datos.lugar_id, data.artistas, creado?.slug);
-  // La transaccion ya encolo: tambien un reintento puede acelerar su drenaje.
-  after(intentarDrenarAvisos);
   const href = hrefEvento({ id: data.id, slug: creado?.slug });
   return { ok: true, id: data.id, slug: creado?.slug ?? null, href, volver: href };
 }
@@ -338,6 +336,7 @@ export async function actualizarEvento(id: string, _previo: ResultadoEvento | nu
   revalidar(id, datos.lugar_id, [...data.artistas, ...data.artistas_anteriores]);
   if (data.lugar_anterior && data.lugar_anterior !== datos.lugar_id) revalidatePath(`/lugares/${data.lugar_anterior}`);
   if (data.padre) revalidatePath(`/eventos/${data.padre}`);
+  // La transacción ya encoló el aviso del cambio, si lo hay: sale ahora (de noche espera a las 9) y no en la siguiente pasada. Un alta no avisa (OL-549).
   after(intentarDrenarAvisos);
   return { ok: true, id, volver: `/eventos/${id}` };
 }
@@ -395,7 +394,6 @@ async function publicarPrograma(supabase: Cliente, formData: FormData, esAdmin: 
   const { data: creado } = await supabase.from("eventos").select("slug").eq("id", hecho.id).maybeSingle();
   revalidar(hecho.id, null, [], creado?.slug);
   for (const acto of hecho.actos) revalidatePath(`/eventos/${acto}`);
-  after(intentarDrenarAvisos);
   const href = hrefEvento({ id: hecho.id, slug: creado?.slug });
   return { ok: true, id: hecho.id, slug: creado?.slug ?? null, href, volver: href, programa: { actos: hecho.actos.length, borradores: hecho.borradores.length } };
 }

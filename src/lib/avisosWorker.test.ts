@@ -19,6 +19,7 @@ function banco(filas = [entrega()]) {
     const fila = filas.find((f) => f.id === args?.p_id);
     if (nombre === "avisos_expandir") return false;
     if (nombre === "avisos_estado") return {};
+    if (nombre === "avisos_resumen_crear") return { creados: 0, sigue: null };
     if (nombre === "avisos_tomar") {
       const f = filas.find((f) => estados.get(f.id) === "pendiente");
       if (!f) return null;
@@ -381,5 +382,58 @@ describe("OL-547: «Tu fin de semana» en la misma pasada", () => {
     expect(await procesarEntrega(claim("w"), b.d)).toBe(true);
     expect(JSON.parse(cuerpos[0])).toMatchObject({ titulo: "Tu fin de semana", subtitulo: "Vie · Plan 0", cuerpo: "Sáb · Plan 1\nExpo nueva · Plan 2", tag: "aviso-job" });
     expect(JSON.parse(cuerpos[1])).toMatchObject({ titulo: "Tu fin de semana", cuerpo: "Vie · Plan 0\nSáb · Plan 1\nExpo nueva · Plan 2", tag: "fin-de-semana", aviso: "job" });
+  });
+});
+
+describe("OL-549: lo nuevo de lo que sigues, en la misma pasada", () => {
+  it("después de «Tu fin de semana» y antes de repartir; de cien en cien, hasta que la base dice que no hay más; no al guardar un evento", async () => {
+    const b = banco([]);
+    const original = b.d.rpc;
+    const desde: unknown[] = [];
+    b.d.rpc = async <T>(n: string, a?: Record<string, unknown>) => {
+      if (n !== "avisos_resumen_crear") return original<T>(n, a);
+      b.orden.push(n); desde.push(a!.p_despues);
+      return { creados: 100, sigue: desde.length < 3 ? `persona-${desde.length}` : null } as T;
+    };
+    await drenarAvisos({ recordatorios: true }, b.d);
+    expect(desde).toEqual([null, "persona-1", "persona-2"]);
+    expect(b.orden.filter((n, i) => b.orden.indexOf(n) === i)).toEqual(["avisos_recordatorios", "avisos_finde_pendientes", "avisos_resumen_crear", "avisos_expandir", "avisos_tomar", "avisos_estado"]);
+    b.orden.length = 0;
+    await drenarAvisos({}, b.d);
+    expect(b.orden).not.toContain("avisos_resumen_crear");
+  });
+  it("si falla, o se acaba su tiempo, los demás avisos salen igual", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const b = banco([entrega("p", "push")]);
+    const original = b.d.rpc;
+    b.d.rpc = async (n, a) => { if (n === "avisos_resumen_crear") throw new Error("avisos_base_resumen_crear_PGRST202"); return original(n, a); };
+    expect((await drenarAvisos({ recordatorios: true }, b.d)).enviados).toBe(1);
+    expect(error.mock.calls.flat().join(" ")).toContain("«Lo que sigo» se aplaza");
+    error.mockRestore();
+    const lento = banco([entrega("p", "push")]);
+    let reloj = NOW, vueltas = 0;
+    lento.d.ahora = () => reloj;
+    const deLento = lento.d.rpc;
+    lento.d.rpc = async <T>(n: string, a?: Record<string, unknown>) => {
+      if (n !== "avisos_resumen_crear") return deLento<T>(n, a);
+      vueltas++; reloj += 4_000;
+      return { creados: 100, sigue: "siempre-hay-mas" } as T;
+    };
+    expect((await drenarAvisos({ ms: 40_000, recordatorios: true }, lento.d)).enviados).toBe(1);
+    expect(vueltas).toBe(5); // la mitad de los 39 s, de 4 en 4
+  });
+  it("la entrega se escribe a la hora en que sale, distinta en la app y en la web, y una guardada no cambia", async () => {
+    const primero = { evento: { ...entrega().evento!, id: "danzon", titulo: "Noche de danzón", inicio: new Date(NOW + 10 * 3600_000).toISOString(), sitio_reservado: false }, motivo: "lugar:Sede" };
+    const eventos = [{ id: "danzon", titulo: "Noche de danzón", inicio: "" }, { id: "otro", titulo: "Otro", inicio: "" }];
+    const fila = (id: string, suscripcion: unknown): Entrega => ({ ...entrega(id, "push"), suscripcion, tipo: "resumen", evento: null, resumen: { eventos, primero } });
+    const guardada = { ...fila("g", { endpoint: "https://fcm.googleapis.com/fcm/send/g" }), cuerpo: '{"titulo":"El de antes"}' };
+    const b = banco([fila("a", { apns: { token: "a".repeat(64), entorno: "produccion" } }), fila("w", { endpoint: "https://fcm.googleapis.com/fcm/send/w" }), guardada]);
+    const cuerpos: string[] = [];
+    b.d.push = vi.fn(async (_s: unknown, cuerpo: string) => { cuerpos.push(cuerpo); return { estado: "enviada" as const, codigo: "aceptado" }; });
+    for (const id of ["a", "w", "g"]) expect(await procesarEntrega(claim(id), b.d)).toBe(true);
+    const [app, web, antes] = cuerpos.map((c) => JSON.parse(c));
+    expect(app).toMatchObject({ titulo: "2 nuevos de lo que sigues", cuerpo: "Noche de danzón · Sede · hoy a las 4 pm, y 1 más", tag: "aviso-job", hilo: "lo-nuevo" });
+    expect(web).toMatchObject({ titulo: "2 nuevos de lo que sigues", cuerpo: "Noche de danzón · Sede · hoy a las 4 pm, y 1 más", tag: "lo-nuevo", aviso: "job" });
+    expect(antes).toEqual({ titulo: "El de antes" });
   });
 });

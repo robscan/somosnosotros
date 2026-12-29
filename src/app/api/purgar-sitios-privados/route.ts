@@ -5,8 +5,9 @@ export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 /**
- * Vercel Cron diario. El plazo y los cerrojos se resuelven en PostgreSQL. Borra las direcciones reservadas vencidas y, antes, los planes guardados de
- * «Tu fin de semana» con más de 30 días (OL-547; lo promete `/privacidad`). Si una de las dos falla, la otra se hace igual y la respuesta es 503.
+ * Vercel Cron diario. El plazo y los cerrojos se resuelven en PostgreSQL. Borra las direcciones reservadas vencidas y, antes, lo que se guardó hace más de
+ * 30 días de los avisos de cada persona: los planes de «Tu fin de semana» (OL-547) y qué eventos llevaban los de «Lo que sigo» (OL-549); lo promete
+ * `/privacidad`. Si una de las dos falla, la otra se hace igual y la respuesta es 503.
  */
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };

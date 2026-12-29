@@ -71,6 +71,7 @@ const sinSuscripcion = () => () => {};
  *   tocarse: lo elegido se conserva.
  * - **Ciudad** es la de los avisos. Sin elegirla, es la que este teléfono recuerda en la app; se guarda en la cuenta al encender «Mi fin de semana» o al
  *   elegirla aquí. Cambiarla no cambia la que se está viendo en Inicio.
+ * - **La nota** de abajo dice cuándo llegan (OL-549): el horario y los topes viven en la base (`avisos_hora_permitida`, `avisos_topes`); si cambian, cambia.
  *
  * El boletín por correo ya no sale aquí (firmado): no existe todavía; lo que cada quien había elegido sigue en `perfiles.avisos_correo`.
  */
@@ -196,7 +197,13 @@ export default function AvisosPerfil({ elegido, ciudades, llavePush }: Props) {
           {nota}
         </p>
       ) : (
-        mios && estado === "apagado" && <p className={ajustes.pie}>Apagados {enEste(plataforma)}: no llega ninguno. Lo que elegiste se conserva para cuando los enciendas.</p>
+        mios && (
+          <p className={ajustes.pie}>
+            {estado === "apagado"
+              ? `Apagados ${enEste(plataforma)}: no llega ninguno. Lo que elegiste se conserva para cuando los enciendas.`
+              : "Nunca de 9 pm a 9 am. Máximo uno al día, sin contar los de tus planes."}
+          </p>
+        )
       )}
       {instalar && <HojaInstalar onCerrar={cerrarInstalar} />}
       {eligiendo && (

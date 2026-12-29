@@ -174,37 +174,31 @@ export async function run({ as, check, connection, expectError, query }) {
   check((await servicio("select public.avisos_finde_limpiar() as r")).rows[0].r === 0, "la segunda vez no hay nada que borrar");
 
   // ---------- «Mis planes» y «Lo que sigo» en la cola de siempre ----------
-  // Publica LEJOS: AUTORA ya pasó el tope de eventos con aviso por día con los de arriba.
-  const publicar = async (titulo) => {
-    const id = randomUUID();
-    await as("authenticated", LEJOS, () => query("select public.guardar_evento_con_avisos(null,$1::jsonb,null,'[]'::jsonb,null,$2)", [JSON.stringify({
-      titulo, inicio: new Date(Date.now() + 20 * 3600000).toISOString(), fin: null, lugar_id: foro, sitio_texto: null, sitio_lat: null, sitio_lng: null, sitio_reservado: false,
-      sitio_revelar_desde: null, ciudad: CIUDAD, zona: "America/Mexico_City", descripcion: null, imagen: null, precio: null, enlace: null }), id]));
-    return id;
-  };
-  const expandir = async () => { for (let n = 0; n < 100; n++) if (!(await servicio("select public.avisos_expandir() as r")).rows[0].r) break; };
+  // OL-549: publicar ya no avisa al momento, y el recordatorio y los cambios esperan a su hora: por eso, reloj fijo (el viernes de esa semana).
+  const quiere = async (p, tipo) => (await query("select public.avisos_quiere($1,$2) as r", [p, tipo])).rows[0].r;
+  const expandir = async (cuando) => { for (let n = 0; n < 100; n++) if (!(await query("select public.avisos_expandir_en($1) as r", [cuando])).rows[0].r) break; };
   const deTipo = async (e, tipo) => (await query(`select e.id, e.usuario_id from public.avisos_entregas e join public.avisos_jobs j on j.id=e.job_id where j.evento_id=$1 and j.tipo=$2`, [e, tipo])).rows;
-  await query("insert into public.seguimientos(usuario_id,lugar_id) values($1,$2)", [CALLADA, foro]);
   await poner(CALLADA, { lo_que_sigo: false, mis_planes: false });
-  const nuevo = await publicar("Nuevo finde");
-  await expandir();
-  const nuevos = await deTipo(nuevo, "nuevo_evento");
-  check(nuevos.length === 1 && nuevos[0].usuario_id === WEB, "«Lo que sigo» apagada calla el evento nuevo; encendida (por omisión), llega", nuevos);
-  await poner(WEB, { mi_fin_de_semana: true, ciudad: CIUDAD, lo_que_sigo: false });
-  check(await autorizar(await tomarPropia(nuevos[0].id)) === null, "apagarla antes de que salga también lo calla");
+  check(await quiere(WEB, "resumen") && await quiere(WEB, "nuevo_evento") && !(await quiere(CALLADA, "resumen")) && !(await quiere(CALLADA, "nuevo_evento")), "«Lo que sigo» manda en lo nuevo (encendida por omisión), junto o suelto");
+  const nuevo = planes[1].id; // el sábado a las 8 pm
   for (const p of [WEB, CALLADA]) await query("insert into public.asistencias(usuario_id,evento_id,estado) values($1,$2,'voy')", [p, nuevo]);
-  await servicio("select public.avisos_recordatorios()");
-  await expandir();
+  const sabado9 = (await query("select (($1::date + 1 + time '09:00') at time zone 'America/Mexico_City') as r", [viernes])).rows[0].r;
+  await query("select public.avisos_recordatorios_en($1)", [sabado9]);
+  await expandir(sabado9);
   const recordados = await deTipo(nuevo, "recordatorio");
   check(recordados.length === 1 && recordados[0].usuario_id === WEB, "«Mis planes» apagada calla el recordatorio; encendida, llega", recordados);
   const rev = (await query("select actualizado_en::text as r from public.eventos where id=$1", [nuevo])).rows[0].r;
-  await as("authenticated", LEJOS, () => query("select public.guardar_evento_con_avisos($1,$2::jsonb,null,'[]'::jsonb,$3,$4)", [nuevo, JSON.stringify({
-    titulo: "Nuevo finde", inicio: new Date(Date.now() + 22 * 3600000).toISOString(), fin: null, lugar_id: foro, sitio_texto: null, sitio_lat: null, sitio_lng: null, sitio_reservado: false,
+  await as("authenticated", AUTORA, () => query("select public.guardar_evento_con_avisos($1,$2::jsonb,null,'[]'::jsonb,$3,$4)", [nuevo, JSON.stringify({
+    titulo: planes[1].titulo, inicio: new Date(new Date(planes[1].inicio).getTime() + 3600000).toISOString(), fin: null, lugar_id: foro, sitio_texto: null, sitio_lat: null, sitio_lng: null, sitio_reservado: false,
     sitio_revelar_desde: null, ciudad: CIUDAD, zona: "America/Mexico_City", descripcion: null, imagen: null, precio: null, enlace: null }), rev, randomUUID()]));
-  await expandir();
+  await expandir(new Date());
   const cambios = await deTipo(nuevo, "cambio");
   check(cambios.length === 1 && cambios[0].usuario_id === WEB, "y calla el cambio de fecha", cambios);
   check((await query("select count(*)::int as n from public.novedades where usuario_id=$1 and evento_id=$2 and tipo='cambio'", [CALLADA, nuevo])).rows[0].n === 1, "pero el cambio queda en sus Novedades");
+  // Apagarla después de crear el aviso y antes de que salga también lo calla.
+  await poner(WEB, { mi_fin_de_semana: true, ciudad: CIUDAD, mis_planes: false });
+  check(await autorizar(await tomarPropia(cambios[0].id)) === null, "apagarla antes de que salga también lo calla");
+  await poner(WEB, { mi_fin_de_semana: true, ciudad: CIUDAD });
 
   // ---------- la medida ----------
   const panel = (await as("authenticated", ADMIN, () => query("select public.panel_avisos() as r"))).rows[0].r;
