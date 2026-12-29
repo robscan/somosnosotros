@@ -1,8 +1,8 @@
 # 589 · OL-562 · Lo que va tras la fecha se lee entero, la ciudad cabe en la cabecera y la cuenta no se repite
 
 **Fecha:** 2026-12-28. **Rama:** `lineas-sin-aplastar` (desde `origin/main` `cc33372c`). **Quién:** el chat que revisó las entregas del 24 al 28 de
-diciembre (OL-544 a OL-561), sin agentes. **Sin migración.** **Producción:** solo lectura, sin sesión. **Estado:** rama subida el 2026-12-29 («Sí, súbela»), sin PR;
-falta que el founder lo vea en su iPhone, en la vista previa.
+diciembre (OL-544 a OL-561), sin agentes. **Sin migración.** **Producción:** solo lectura, sin sesión. **Estado:** rama subida el 2026-12-29 («Sí, súbela») y PR #695
+abierto ese día («Sí, abre el PR»), sin unir; falta que el founder lo vea en su iPhone, en la vista previa.
 
 ## El pedido (founder, 28 de diciembre de 2026)
 
@@ -200,7 +200,8 @@ reglas de la rama puestas encima; «la rama», la app compilada contra el respal
 
 ## Para el gestor
 
-- Rama `lineas-sin-aplastar`, subida el 2026-12-29 por pedido del founder («Sí, súbela»), sin PR. Sin migración ni cambios en la base.
+- Rama `lineas-sin-aplastar`, subida el 2026-12-29 por pedido del founder («Sí, súbela»); PR #695 abierto ese día («Sí, abre el PR»), sin unir. Sin
+  migración ni cambios en la base.
 - Diez archivos de pruebas de pantalla cambian porque leían « · » como texto, o el título «Exposiciones» que ya no sale con el filtro puesto.
 - `OPEN_LOOPS.md`: solo la línea de OL-562 y el `Last updated`.
 - `scripts/ops/auditoria-ui/medidas.aceptadas.json`: los topes de 31 pantallas, anotados con `npm run medir -- --aceptar` (14 suben, 17 bajan). Si
